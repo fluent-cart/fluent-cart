@@ -854,6 +854,10 @@ class ProductController extends Controller
 
         $isSaved = PlanUpgradeService::saveUpgradeSetting($data);
 
+        if (is_wp_error($isSaved)) {
+            return $this->sendError(['message' => $isSaved->get_error_message()], 422);
+        }
+
         if ($isSaved) {
             return $this->sendSuccess(
                 [
@@ -895,6 +899,10 @@ class ProductController extends Controller
         );
 
         $isUpdated = PlanUpgradeService::updateUpgradeSetting($id, $data);
+
+        if (is_wp_error($isUpdated)) {
+            return $this->sendError(['message' => $isUpdated->get_error_message()], 422);
+        }
 
         if ($isUpdated) {
             return $this->sendSuccess(

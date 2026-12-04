@@ -88,6 +88,7 @@ const InspectorSettings = ({ attributes, setAttributes, selectedVariant }) => {
                                 setIsSelectingProduct( false );
 
                             }}
+                            onModalDismissed={() => setIsSelectingProduct( false )}
                         />
                     ) }
 

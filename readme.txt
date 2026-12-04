@@ -4,7 +4,7 @@ Tags: ecommerce, online store, subscriptions, digital downloads, licensing
 Requires at least: 6.7
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 2.3.3
+Stable tag: 2.3.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -328,6 +328,25 @@ This service is provided by PayPal: [Terms of Service](https://www.paypal.com/le
 8. VAT/TAX Settings
 
 == Changelog ==
+
+= 2.3.4 (Dec 3, 2026) =
+* Adds Add-on for Stripe Managed Payments with Merchant of Record (MoR) support.
+* Adds S3-compatible storage providers, including DigitalOcean Spaces, Wasabi, Backblaze B2, and MinIO.
+* Adds Signup fee inclusion in prorated subscription upgrade credits.
+* Adds Subscription cancellation dates across the admin, customer portal, and reports.
+* Improves Email verification and FluentCRM integration.
+* Improves Payment gateway configuration and payment processing.
+* Improves Checkout tax calculation, Tax ID handling, and shipping validation.
+* Improves Checkout block product selection and modal checkout.
+* Improves Product module, including sorting, pagination, categories, and advanced variation selection.
+* Improves Subscription billing, renewals, reactivations, and invoice generation.
+* Improves Subscription email translations and renewal notifications.
+* Improves Admin UI, responsive layouts, accessibility, and report filters.
+* Improves File management and Cloudflare R2 integration.
+* Fixes Recurring fixed-amount coupon discounts.
+* Fixes Missing entity error pages.
+* Fixes FluentHub download link.
+* Fixes Regular security audits
 
 = 2.3.3 (Nov 20, 2026) =
 * Adds emails for subscription payment method and plan changes.

@@ -24,9 +24,13 @@ class FileUploadController extends Controller
             return $error;
         }
 
-        return [
-            'files' => (new FileManager($driver))->listFiles($request->all())
-        ];
+        $files = (new FileManager($driver))->listFiles($request->all());
+
+        if (is_wp_error($files)) {
+            return $this->sendError(['message' => $files->get_error_message()], 422);
+        }
+
+        return ['files' => $files];
     }
 
     public function getBucketList(Request $request)
@@ -158,6 +162,18 @@ class FileUploadController extends Controller
             return $this->sendError([
                 'message' => $result->get_error_message()
             ]);
+        }
+
+        if (empty($result)) {
+            return $this->sendError([
+                'message' => __('Failed To Delete File', 'fluent-cart')
+            ]);
+        }
+
+        // Some drivers answer a bare `true`; the admin toast reads `message`.
+        $result = is_array($result) ? $result : [];
+        if (empty($result['message'])) {
+            $result['message'] = __('File Deleted Successfully', 'fluent-cart');
         }
 
         return $this->sendSuccess($result);

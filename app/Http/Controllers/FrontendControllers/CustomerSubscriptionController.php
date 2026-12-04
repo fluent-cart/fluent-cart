@@ -111,6 +111,8 @@ class CustomerSubscriptionController extends BaseFrontendController
             'overridden_status'         => $subscription->overridden_status,
             'vendor_subscription_id'    => $subscription->vendor_subscription_id,
             'next_billing_date'         => $subscription->next_billing_date,
+            'canceled_at'               => $subscription->canceled_at,
+            'cancel_scheduled'          => $subscription->isCancelScheduled(),
             'billing_info'              => $subscription->billingInfo,
             'current_payment_method'    => $subscription->current_payment_method,
             'payment_method'            => $subscription->payment_method,

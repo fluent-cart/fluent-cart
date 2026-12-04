@@ -58,6 +58,20 @@ class SubscriptionReportService extends ReportService
     }
 
     /**
+     * A live subscription whose scheduled cancel falls in the current period: it ends at its next billing date,
+     * as a period-end cancel saved as canceled does. A free trial that never paid is left out (needs `lr` joined).
+     *
+     * @param string $now UTC 'Y-m-d H:i:s' the cancel must still be ahead of; defaults to now
+     */
+    private static function cancelsThisPeriodSql(string $p = '', string $now = ''): string
+    {
+        return "({$p}status IN ('" . Status::SUBSCRIPTION_ACTIVE . "', '" . Status::SUBSCRIPTION_EXPIRING . "', '" . Status::SUBSCRIPTION_TRIALING . "')
+            AND {$p}canceled_at > '" . ($now ?: gmdate('Y-m-d H:i:s')) . "'
+            AND {$p}canceled_at <= {$p}next_billing_date
+            AND NOT ({$p}trial_days > 0 AND lr.paid_at IS NULL AND NOT (" . self::simulatedTrialSql($p) . ')))';
+    }
+
+    /**
      * Billing cycles a year: an amount per cycle times this is twelve times its monthly amount.
      */
     public static function cyclesPerYearSql(string $prefix = ''): string
@@ -206,11 +220,14 @@ class SubscriptionReportService extends ReportService
      */
     private function healthRows(array $params, bool $byVariation)
     {
+        // 'trial_canceled': a free trial that cancels at trial end never converts, so no card reads it
         $kind = "(CASE
             WHEN hs.status = '" . Status::SUBSCRIPTION_CANCELED . "' THEN 'canceling'
+            WHEN " . self::cancelsThisPeriodSql('hs.') . " THEN 'canceling'
             WHEN hs.status IN ('" . Status::SUBSCRIPTION_ACTIVE . "', '" . Status::SUBSCRIPTION_EXPIRING . "') THEN 'active'
             WHEN hs.status = '" . Status::SUBSCRIPTION_TRIALING . "' AND " . self::movedToSql('hs.') . " THEN 'active'
             WHEN hs.status = '" . Status::SUBSCRIPTION_TRIALING . "' AND " . self::simulatedTrialSql('hs.') . " THEN 'discounted'
+            WHEN hs.status = '" . Status::SUBSCRIPTION_TRIALING . "' AND hs.canceled_at > '" . gmdate('Y-m-d H:i:s') . "' AND hs.canceled_at <= hs.next_billing_date THEN 'trial_canceled'
             WHEN hs.status = '" . Status::SUBSCRIPTION_TRIALING . "' THEN 'trial'
             WHEN hs.status = '" . Status::SUBSCRIPTION_PAUSED . "' THEN 'paused'
             ELSE 'failing'

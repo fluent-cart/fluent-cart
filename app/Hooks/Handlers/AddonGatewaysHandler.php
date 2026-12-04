@@ -10,6 +10,7 @@ use FluentCart\App\Modules\PaymentMethods\PromoGateways\Addons\FlutterwaveAddon;
 use FluentCart\App\Modules\PaymentMethods\PromoGateways\Addons\SquareAddon;
 use FluentCart\App\Modules\PaymentMethods\PromoGateways\Addons\AirwallexAddon;
 use FluentCart\App\Modules\PaymentMethods\PromoGateways\Addons\SslcommerzAddon;
+use FluentCart\App\Modules\PaymentMethods\PromoGateways\Addons\StripeManagedPaymentsAddon;
 
 class AddonGatewaysHandler
 {
@@ -25,6 +26,7 @@ class AddonGatewaysHandler
         'square'      => SquareAddon::class,
         'airwallex'   => AirwallexAddon::class,
         'sslcommerz'  => SslcommerzAddon::class,
+        'stripe_managed_payments' => StripeManagedPaymentsAddon::class,
     ];
     
     public function register()

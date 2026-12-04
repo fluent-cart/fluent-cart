@@ -9,6 +9,7 @@ use FluentCart\App\Modules\PaymentMethods\StripeGateway\StripeHelper;
 use FluentCart\App\Modules\Tax\TaxCalculator;
 use FluentCart\App\Services\Coupon\DiscountService;
 use FluentCart\App\Services\Payments\Refund;
+use FluentCart\Framework\Support\Arr;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\Factory\CartFactory;
 use Tests\Support\Factory\CouponFactory;
@@ -75,6 +76,52 @@ class ZeroDecimalAmountsTest extends DatabaseTestCase
             $this->assertSame(0, $item['coupon_discount'] % 100, 'Coupon shares contain whole yen');
             $this->assertSame(0, $item['line_total'] % 100, 'Net lines contain whole yen');
         }
+    }
+
+    /**
+     * Spec: Cases/Integration/coupons.md [147]
+     */
+    public function test_fixed_recurring_coupon_renews_with_its_exact_whole_yen_amount(): void
+    {
+        $this->setStoreCurrency('JPY');
+        $firstPaymentOnly = (new CouponFactory())->create(['amount' => 100000, 'priority' => 1]);
+        $recurring = (new CouponFactory())->create(['amount' => 200000, 'priority' => 2, 'conditions' => ['is_recurring' => 'yes']]);
+        foreach ([[$recurring->code], [$firstPaymentOnly->code, $recurring->code]] as $codes) {
+            $plan = CartFactory::makeSubscriptionItem(['unit_price' => 3240000, 'subtotal' => 3240000, 'line_total' => 3240000]);
+            $cart = (new CartFactory())->withCartItems([$plan])->create();
+            $result = (new DiscountService($cart))->applyCouponCodes($codes);
+            $this->assertSame(200000, Arr::get($result, 'cart_items.0.recurring_discounts.amount'), 'Renewal discount with ' . implode(' + ', $codes));
+        }
+    }
+
+    /**
+     * Spec: Cases/Integration/coupons.md [148]
+     */
+    public function test_fixed_recurring_coupon_cap_keeps_whole_yen_on_renewals(): void
+    {
+        $this->setStoreCurrency('JPY');
+        $coupon = (new CouponFactory())->create([
+            'amount'     => 200000,
+            'conditions' => ['is_recurring' => 'yes', 'max_discount_amount' => 150050],
+        ]);
+        $plan = CartFactory::makeSubscriptionItem(['unit_price' => 3240000, 'subtotal' => 3240000, 'line_total' => 3240000]);
+        $cart = (new CartFactory())->withCartItems([$plan])->create();
+        $result = (new DiscountService($cart))->applyCouponCodes([$coupon->code]);
+        $this->assertSame(150000, Arr::get($result, 'cart_items.0.coupon_discount'), 'First payment discount');
+        $this->assertSame(150000, Arr::get($result, 'cart_items.0.recurring_discounts.amount'), 'Renewal discount');
+    }
+
+    /**
+     * Spec: Cases/Integration/coupons.md [149]
+     */
+    public function test_fractional_fixed_recurring_coupon_renews_with_whole_yen(): void
+    {
+        $this->setStoreCurrency('JPY');
+        $coupon = (new CouponFactory())->create(['amount' => 199950, 'conditions' => ['is_recurring' => 'yes']]);
+        $plan = CartFactory::makeSubscriptionItem(['unit_price' => 3240000, 'subtotal' => 3240000, 'line_total' => 3240000]);
+        $cart = (new CartFactory())->withCartItems([$plan])->create();
+        $result = (new DiscountService($cart))->applyCouponCodes([$coupon->code]);
+        $this->assertSame(199900, Arr::get($result, 'cart_items.0.recurring_discounts.amount'), 'Renewal discount');
     }
 
     /** @dataProvider shippingPaths */

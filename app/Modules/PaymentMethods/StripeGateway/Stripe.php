@@ -10,6 +10,7 @@ use FluentCart\App\Helpers\CartHelper;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Hooks\Cart\WebCheckoutHandler;
+use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use FluentCart\App\Modules\PaymentMethods\Core\AbstractPaymentGateway;
@@ -52,6 +53,113 @@ class Stripe extends AbstractPaymentGateway
         (new IPN)->init();
         (new Confirmations)->init();
         add_filter('fluent_cart/payment_methods/stripe_pub_key', [$this, 'getPublicKey'], 10);
+        add_filter('fluent_cart/checkout/validate_payment_method_switch', [$this, 'releaseIntentOnMethodSwitch'], 10, 2);
+    }
+
+    /**
+     * A switch away from Stripe on a reused order cancels the old PaymentIntent first, so it
+     * cannot settle against a row the stripe webhook no longer matches. An intent that may
+     * still take money blocks the switch.
+     */
+    public function releaseIntentOnMethodSwitch($validation, $args)
+    {
+        $order = Arr::get($args, 'order');
+        if (is_wp_error($validation) || !$order || Arr::get($args, 'payment_method') === 'stripe') {
+            return $validation;
+        }
+
+        $transaction = OrderTransaction::query()->where('order_id', $order->id)->first();
+        if (!$transaction || !in_array($transaction->payment_method, StripeHelper::PAYMENT_METHODS, true)) {
+            return $validation;
+        }
+
+        $intentId = (string) $transaction->vendor_charge_id;
+        if (strpos($intentId, 'pi_') !== 0) {
+            return $validation;
+        }
+
+        $mode = $transaction->payment_mode ?: 'current';
+        $intent = (new API())->getStripeObject('payment_intents/' . $intentId, [], $mode);
+        $status = is_wp_error($intent) ? '' : (string) Arr::get($intent, 'status');
+
+        $releaseNote = '';
+
+        // The store removed the key (often moving buyers off Stripe): blocking would strand the order,
+        // so release it and tell the admin the intent may still be paid.
+        if (is_wp_error($intent) && $intent->get_error_code() === 'stripe_missing_api_key') {
+            $status = 'canceled';
+            $releaseNote = sprintf(
+                /* translators: %1$s: payment mode (test or live), %2$s: Stripe PaymentIntent ID */
+                __('Customer switched payment method. The Stripe secret key for %1$s mode is missing, so the earlier card payment %2$s was not cancelled in Stripe. If it gets paid, refund it in your Stripe dashboard.', 'fluent-cart'),
+                $transaction->payment_mode ?: $this->settings->getMode(),
+                $intentId
+            );
+        }
+
+        // The connected account does not have the intent (Stripe account changed): nothing here can
+        // verify or cancel it, and blocking would leave the order unpayable.
+        if (is_wp_error($intent) && Arr::get((array) $intent->get_error_data(), 'error.code') === 'resource_missing') {
+            $status = 'canceled';
+            $releaseNote = sprintf(
+                /* translators: %1$s: Stripe PaymentIntent ID */
+                __('Customer switched payment method. The connected Stripe account does not have the earlier card payment %1$s, so it was not cancelled. If it gets paid in your previous Stripe account, refund it there.', 'fluent-cart'),
+                $intentId
+            );
+        }
+
+        if (in_array($status, ['requires_payment_method', 'requires_confirmation', 'requires_action'], true)) {
+            $intent = (new API())->createStripeObject('payment_intents/' . $intentId . '/cancel', [], $mode);
+            $status = is_wp_error($intent) ? '' : (string) Arr::get($intent, 'status');
+        }
+
+        if ($status === 'canceled') {
+            $meta = $transaction->meta ?: [];
+            $meta['previous_vendor_charge_id'] = $intentId;
+            $transaction->meta = $meta;
+            $transaction->vendor_charge_id = '';
+            $transaction->save();
+
+            if ($releaseNote) {
+                $logTitle = 'Stripe payment intent released without cancel on method switch';
+                fluent_cart_warning_log($logTitle, $releaseNote, [
+                    'module_name' => 'order',
+                    'module_id'   => $order->id,
+                    'log_type'    => 'api'
+                ]);
+
+                $subscriptions = Subscription::query()
+                    ->where('parent_order_id', $order->id)
+                    ->orWhere('id', (int) $transaction->subscription_id)
+                    ->get();
+                foreach ($subscriptions as $subscription) {
+                    $subscription->addLog($logTitle, $releaseNote, 'warning');
+                }
+            }
+
+            return $validation;
+        }
+
+        if (in_array($status, ['processing', 'requires_capture', 'succeeded'], true)) {
+            return new \WP_Error(
+                'stripe_payment_in_flight',
+                __('Your previous payment attempt is still being processed. Please wait a moment before trying again — do not resubmit.', 'fluent-cart')
+            );
+        }
+
+        fluent_cart_warning_log(
+            'Stripe payment intent not released on method switch',
+            (is_wp_error($intent) ? $intent->get_error_message() : 'Unexpected status ' . $status) . ' (' . $intentId . ')',
+            [
+                'module_name' => 'order',
+                'module_id'   => $order->id,
+                'log_type'    => 'api'
+            ]
+        );
+
+        return new \WP_Error(
+            'stripe_payment_intent_cancel_failed',
+            __('We could not update your previous payment attempt. Please wait a moment and try again.', 'fluent-cart')
+        );
     }
 
     public function meta(): array
@@ -64,6 +172,7 @@ class Stripe extends AbstractPaymentGateway
             'admin_title'        => 'Stripe',
             'description'        => __("Stripe's payments platform lets you accept credit cards, debit cards, and popular payment methods around the world all with a single integration.", "fluent-cart"),
             'logo'               => Vite::getAssetUrl('images/payment-methods/card.svg'),
+            'admin_logo'         => Vite::getAssetUrl('images/payment-methods/stripe.svg'),
             'icon'               => Vite::getAssetUrl('images/payment-methods/stripe-icon.svg'),
             'status'             => $this->settings->get('is_active') === 'yes',
             'brand_color'        => '#635bff',
@@ -109,10 +218,23 @@ class Stripe extends AbstractPaymentGateway
         if ($paymentInstance->subscription) {
             $subscription = $paymentInstance->subscription;
 
+            $chargesOneTime = $this->shouldChargeSubscriptionAsOneTime($paymentInstance);
+            $convertsFrom = !$chargesOneTime && in_array($subscription->collection_method, ['manual', 'system'], true)
+                ? $subscription->collection_method
+                : '';
+
+            if ($convertsFrom && $subscription->status === Status::SUBSCRIPTION_COMPLETED) {
+                return new \WP_Error('subscription_invalid_status', __('Cannot convert completed subscriptions', 'fluent-cart'));
+            }
+
+            // A manual/system sub turns automatic only when Stripe confirms the new
+            // subscription; until then the renewal engine keeps billing it.
+            SubscriptionManagementMode::flagAutomaticConversion($paymentInstance->transaction, $convertsFrom);
+
             // Store-managed mode: charge the first order / renewal invoice one-time.
             // No Stripe subscription object, no manual→automatic conversion — the
             // invoice engine owns all future renewals.
-            if ($this->shouldChargeSubscriptionAsOneTime($paymentInstance)) {
+            if ($chargesOneTime) {
                 // System subscriptions save the payment method for off-session
                 // auto-charging of future renewal invoices (consent shown at checkout).
                 if ($subscription->collection_method === 'system') {
@@ -138,57 +260,13 @@ class Stripe extends AbstractPaymentGateway
                 return (new Processor())->handleSinglePayment($paymentInstance, $paymentArgs);
             }
 
-            if ($subscription->collection_method === 'manual') {
-                $previousPaymentMethod = $subscription->current_payment_method;
-                $conversionResult = $this->convertManualSubscription($paymentInstance, $paymentArgs);
-                if (is_wp_error($conversionResult)) {
-                    return $conversionResult;
-                }
-                
-                $result = (new Processor())->handleSubscription($paymentInstance, $paymentArgs);
-
-                if (is_wp_error($result)) {
-                    $subscription->update([
-                        'collection_method'      => 'manual',
-                        'current_payment_method' => $previousPaymentMethod,
-                    ]);
-                } else {
-                    $subscription->addLog(
-                        'Converted to automatic billing',
-                        sprintf('Subscription converted from manual to automatic billing via %s', 'Stripe'),
-                        'info'
-                    );
-                    do_action('fluent_cart/subscription_converted_to_automatic', [
-                        'subscription'   => $subscription,
-                        'payment_method' => 'stripe',
-                    ]);
-                }
-                return $result;
-            }
+            // Clears a convert_to_system flag left by an earlier one-time attempt on this transaction.
+            SubscriptionManagementMode::flagSystemConversion($paymentInstance, $this);
 
             return (new Processor())->handleSubscription($paymentInstance, $paymentArgs);
         }
 
         return (new Processor())->handleSinglePayment($paymentInstance, $paymentArgs);
-    }
-
-    public function convertManualSubscription($paymentInstance, $paymentArgs)
-    {
-        $subscription = $paymentInstance->subscription;
-
-        if (!$subscription || $subscription->collection_method !== 'manual') {
-            return new \WP_Error('invalid_subscription', __('Subscription is not manual or does not exist', 'fluent-cart'));
-        }
-
-        if (in_array($subscription->status, ['completed'])) {
-            return new \WP_Error('subscription_invalid_status', __('Cannot convert completed subscriptions', 'fluent-cart'));
-        }
-
-        $subscription->collection_method = 'automatic';
-        $subscription->current_payment_method = 'stripe';
-        $subscription->save();
-
-        return true;
     }
 
     /**
@@ -306,6 +384,8 @@ class Stripe extends AbstractPaymentGateway
         if ($intentStatus === 'succeeded') {
             $transaction->update(['vendor_charge_id' => Arr::get($intent, 'id')]);
 
+            // A saved-card charge starts no Stripe subscription; drop a failed pay-link attempt's conversion mark.
+            SubscriptionManagementMode::flagAutomaticConversion($transaction, '');
             (new Confirmations())->confirmPaymentSuccessByCharge($transaction, [
                 'charge'    => Arr::get($intent, 'latest_charge', []),
                 'intent_id' => Arr::get($intent, 'id'),
@@ -320,6 +400,7 @@ class Stripe extends AbstractPaymentGateway
             // distinct return keeps the success contract honest: the service fires
             // system_charge_succeeded only once the payment is actually confirmed.
             $transaction->update(['vendor_charge_id' => Arr::get($intent, 'id')]);
+            SubscriptionManagementMode::flagAutomaticConversion($transaction, '');
             return 'processing';
         }
 
@@ -372,6 +453,7 @@ class Stripe extends AbstractPaymentGateway
         $intentStatus = Arr::get($intent, 'status');
 
         if ($intentStatus === 'succeeded') {
+            SubscriptionManagementMode::flagAutomaticConversion($transaction, '');
             (new Confirmations())->confirmPaymentSuccessByCharge($transaction, [
                 'charge'    => Arr::get($intent, 'latest_charge', []),
                 'intent_id' => Arr::get($intent, 'id'),

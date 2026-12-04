@@ -19,8 +19,12 @@ class McpSettingsController extends Controller
 {
     const TOOLKIT_PLUGIN_FILE = 'fluent-toolkit/fluent-toolkit.php';
 
-    /** GitHub link shown when no Pro plugin can auto-install the toolkit. */
-    const TOOLKIT_DOWNLOAD_URL = 'https://github.com/WPManageNinja/fluent-toolkit';
+    /**
+     * Canonical FluentHub zip, shown as a manual download when no Pro plugin can
+     * auto-install the toolkit. Fixed URL — it always serves the latest version,
+     * and every Fluent plugin points at this same link.
+     */
+    const TOOLKIT_DOWNLOAD_URL = 'https://static.wpmanageninja.com/fluent-toolkit.zip';
 
     /** Status payload for the MCP card: enabled state, endpoint, adapter, snippet helpers. */
     public function status()

@@ -130,7 +130,7 @@ const deleteFile = async (file, index) => {
     fileList.value.splice(index, 1);
     onSelectFile([])
   }).catch(error => {
-    Notify.error(error.message);
+    Notify.error(error?.data?.message);
   }).finally(() => {
     file.deleting = false;
   });

@@ -13,6 +13,14 @@ class UpgradePathSettingRequest extends RequestGuard
             'from_variant'    => 'required|exists:fct_product_variations,id',
             'to_variants'     => 'required|array',
             'discount_amount' => 'numeric',
+            'include_signup_fee' => [
+                'choice' => function ($attribute, $value, $rules, $data) {
+                    if (array_key_exists($attribute, $data) && !in_array($value, [0, 1, '0', '1'], true)) {
+                        return __('Signup fee credit must be enabled or disabled.', 'fluent-cart');
+                    }
+                    return null;
+                },
+            ],
             'to_variants.*'   => 'required|exists:fct_product_variations,id',
         ];
     }

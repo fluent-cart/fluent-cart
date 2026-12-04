@@ -6,6 +6,7 @@ use FluentCart\App\App;
 use FluentCart\App\Helpers\CartHelper;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\Order;
+use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Models\Subscription;
 use FluentCart\Framework\Support\Arr;
 
@@ -32,6 +33,18 @@ class SubscriptionManagementMode
 
     /** Transaction meta: this renewal payment saves the method and converts manual → system. */
     const CONVERT_TO_SYSTEM_META = 'convert_to_system';
+
+    /** Transaction meta: this payment starts a gateway subscription; holds the collection method it replaces. */
+    const CONVERT_TO_AUTOMATIC_META = 'convert_to_automatic';
+
+    /** Transaction meta: this payment started a gateway subscription; holds the collection method it replaced. */
+    const CONVERTED_TO_AUTOMATIC_META = 'converted_to_automatic_from';
+
+    /** Transaction meta: this one-time payment moves an automatic sub to store billing. */
+    const CONVERT_TO_STORE_META = 'convert_to_store';
+
+    /** Subscription meta: gateway subscription ids replaced by store billing. */
+    const REPLACED_VENDOR_IDS_META = 'replaced_vendor_subscription_ids';
 
     public static function getMode(): string
     {
@@ -94,6 +107,27 @@ class SubscriptionManagementMode
         return $method;
     }
 
+    public static function rememberReplacedVendorId(Subscription $subscription, string $vendorSubscriptionId): void
+    {
+        if (!$vendorSubscriptionId || self::isReplacedVendorId($subscription, $vendorSubscriptionId)) {
+            return;
+        }
+
+        $ids = $subscription->getMeta(self::REPLACED_VENDOR_IDS_META, []);
+        $ids = is_array($ids) ? $ids : [];
+        $ids[] = $vendorSubscriptionId;
+        $subscription->updateMeta(self::REPLACED_VENDOR_IDS_META, $ids);
+    }
+
+    // The old gateway subscription still names this row (PayPal custom_id) after the
+    // vendor id is cleared; its late webhooks must not adopt the store-billed row.
+    public static function isReplacedVendorId(Subscription $subscription, string $vendorSubscriptionId): bool
+    {
+        $ids = $subscription->getMeta(self::REPLACED_VENDOR_IDS_META, []);
+
+        return $vendorSubscriptionId !== '' && is_array($ids) && in_array($vendorSubscriptionId, $ids, true);
+    }
+
     public static function isSubscriptionStoreManaged($subscription): bool
     {
         if (!$subscription) {
@@ -132,11 +166,19 @@ class SubscriptionManagementMode
      */
     public static function canConvertToSystem($subscription, $gateway): bool
     {
-        if (!$subscription || $subscription->collection_method !== 'manual') {
+        if (!$subscription) {
             return false;
         }
 
-        if (in_array($subscription->status, [Status::SUBSCRIPTION_COMPLETED, Status::SUBSCRIPTION_CANCELED], true)) {
+        // An automatic sub reaches a one-time renewal payment only as a store-managed
+        // reactivation, which may follow a cancel.
+        if ($subscription->collection_method === 'automatic') {
+            if (!self::isStoreManaged() || $subscription->status === Status::SUBSCRIPTION_COMPLETED) {
+                return false;
+            }
+        } elseif ($subscription->collection_method !== 'manual'
+            || in_array($subscription->status, [Status::SUBSCRIPTION_COMPLETED, Status::SUBSCRIPTION_CANCELED], true)
+        ) {
             return false;
         }
 
@@ -145,7 +187,12 @@ class SubscriptionManagementMode
 
     public static function currentCheckoutCanConvertToSystem($gateway): bool
     {
-        return self::canConvertToSystem(self::resolveRenewalSubscription(CartHelper::getCart()), $gateway);
+        $cart = CartHelper::getCart();
+
+        return self::canConvertToSystem(
+            self::resolveRenewalSubscription($cart) ?: self::resolveReactivationSubscription($cart),
+            $gateway
+        );
     }
 
     /**
@@ -189,6 +236,221 @@ class SubscriptionManagementMode
     }
 
     /**
+     * Set at payment start for every gateway, cleared otherwise: a retried payment
+     * reuses the transaction.
+     *
+     * @param \FluentCart\App\Services\Payments\PaymentInstance $paymentInstance
+     */
+    public static function flagStoreConversion($paymentInstance): void
+    {
+        $transaction = $paymentInstance->transaction;
+        $subscription = $paymentInstance->subscription;
+        $order = $paymentInstance->order;
+
+        if (!$transaction) {
+            return;
+        }
+
+        $convert = $subscription
+            && $subscription->collection_method === 'automatic'
+            && $order
+            && $order->type === Status::ORDER_TYPE_RENEWAL
+            && self::isStoreManaged();
+
+        $meta = is_array($transaction->meta) ? $transaction->meta : [];
+
+        if ($convert === (Arr::get($meta, self::CONVERT_TO_STORE_META) === 'yes')) {
+            return;
+        }
+
+        if ($convert) {
+            $meta[self::CONVERT_TO_STORE_META] = 'yes';
+        } else {
+            unset($meta[self::CONVERT_TO_STORE_META]);
+        }
+
+        $transaction->meta = $meta;
+        $transaction->save();
+    }
+
+    public static function transactionConvertsToStore($transaction): bool
+    {
+        return $transaction && Arr::get((array) $transaction->meta, self::CONVERT_TO_STORE_META) === 'yes';
+    }
+
+    /**
+     * automatic → manual once a flagged payment is paid. Must run before the renewal is
+     * booked: handleRenewalPaid() only advances manual/system subs. Clearing the vendor
+     * id stops the old gateway subscription's webhooks from matching this sub, and lets
+     * Pro's reactivation handler cancel it. A saved card then promotes it to system.
+     *
+     * @param \FluentCart\App\Models\OrderTransaction $transaction
+     * @param Subscription|null $subscription updated in memory when given
+     */
+    public static function completeStoreConversion($transaction, $subscription = null): bool
+    {
+        if (!self::transactionConvertsToStore($transaction)) {
+            return false;
+        }
+
+        if (!$subscription) {
+            $subscription = Subscription::query()->find($transaction->subscription_id);
+        }
+
+        if (!$subscription || $subscription->collection_method !== 'automatic') {
+            return false;
+        }
+
+        $oldVendorId = (string) $subscription->vendor_subscription_id;
+        $config = is_array($subscription->config) ? $subscription->config : [];
+        $config[self::CONFIG_KEY] = self::STORE_MANAGED;
+
+        $changes = [
+            'collection_method'      => 'manual',
+            'vendor_subscription_id' => null,
+        ];
+
+        // Before the id is cleared, so a crash cannot leave late PayPal webhooks unguarded.
+        // Whatever beats the update below has already replaced or cancelled this id.
+        self::rememberReplacedVendorId($subscription, $oldVendorId);
+
+        // Return URL and webhook may confirm at once; only one converts. Same config
+        // encoding as Subscription::setConfigAttribute(); the builder skips the mutator.
+        $converted = (bool) Subscription::query()
+            ->where('id', $subscription->id)
+            ->where('collection_method', 'automatic')
+            ->update($changes + [
+                'config' => json_encode($config, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+            ]);
+
+        if (!$converted) {
+            $fresh = Subscription::query()->find($subscription->id);
+            if ($fresh) {
+                $subscription->setRawAttributes($fresh->getAttributes(), true);
+            }
+            return false;
+        }
+
+        $subscription->fill($changes);
+        $subscription->setAttribute('config', $config);
+        $subscription->syncOriginalAttributes(array_merge(array_keys($changes), ['config']));
+
+        $subscription->addLog(
+            'Converted to store billing',
+            sprintf('Reactivation paid as a one-time charge. FluentCart now bills the renewals; gateway subscription %s is replaced.', $oldVendorId ?: '-'),
+            'info'
+        );
+
+        return true;
+    }
+
+    /**
+     * Set when a manual/system sub starts a gateway subscription, cleared otherwise:
+     * a retried payment reuses the transaction.
+     *
+     * @param string $fromMethod the collection method being replaced, '' to clear
+     */
+    public static function flagAutomaticConversion($transaction, string $fromMethod): void
+    {
+        $meta = is_array($transaction->meta) ? $transaction->meta : [];
+
+        if ((string) Arr::get($meta, self::CONVERT_TO_AUTOMATIC_META, '') === $fromMethod) {
+            return;
+        }
+
+        if ($fromMethod) {
+            $meta[self::CONVERT_TO_AUTOMATIC_META] = $fromMethod;
+        } else {
+            unset($meta[self::CONVERT_TO_AUTOMATIC_META]);
+        }
+
+        $transaction->meta = $meta;
+        $transaction->save();
+    }
+
+    public static function transactionConvertsToAutomatic($transaction): bool
+    {
+        return $transaction && in_array(Arr::get((array) $transaction->meta, self::CONVERT_TO_AUTOMATIC_META), ['manual', 'system'], true);
+    }
+
+    public static function orderConvertedToAutomatic(Order $order): bool
+    {
+        $transactions = OrderTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('status', Status::TRANSACTION_SUCCEEDED)
+            ->get();
+
+        foreach ($transactions as $transaction) {
+            if (in_array(Arr::get((array) $transaction->meta, self::CONVERTED_TO_AUTOMATIC_META), ['manual', 'system'], true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Called by every confirmation entry once the gateway subscription is live; a
+     * no-op on an unflagged transaction. Until then the sub stays store-billed, so a
+     * declined or abandoned payment keeps its renewal charges.
+     *
+     * @param \FluentCart\App\Models\OrderTransaction $transaction
+     * @param Subscription|null $subscription updated in memory when given
+     */
+    public static function completeAutomaticConversion($transaction, string $gateway, string $gatewayTitle, $subscription = null): bool
+    {
+        if (!self::transactionConvertsToAutomatic($transaction)) {
+            return false;
+        }
+
+        $fromMethod = Arr::get((array) $transaction->meta, self::CONVERT_TO_AUTOMATIC_META);
+
+        if (!$subscription) {
+            $subscription = Subscription::query()->find($transaction->subscription_id);
+        }
+
+        if (!$subscription || !in_array($subscription->collection_method, ['manual', 'system'], true)) {
+            return false;
+        }
+
+        // Saved before the sub flips: a racer that reads the sub as automatic and fires
+        // renewal_paid must find it in RenewalService::handleRenewalPaid().
+        $meta = (array) $transaction->meta;
+        $meta[self::CONVERTED_TO_AUTOMATIC_META] = $fromMethod;
+        $transaction->meta = $meta;
+        $transaction->save();
+
+        // Conditional update: the return URL and the webhook may confirm at once; only one logs.
+        $converted = (bool) Subscription::query()
+            ->where('id', $subscription->id)
+            ->whereIn('collection_method', ['manual', 'system'])
+            ->update(['collection_method' => 'automatic', 'current_payment_method' => $gateway]);
+
+        $subscription->collection_method = 'automatic';
+        $subscription->current_payment_method = $gateway;
+
+        if ($converted) {
+            $subscription->addLog(
+                'Converted to automatic billing',
+                sprintf('Subscription converted from %s to automatic billing via %s', $fromMethod, $gatewayTitle),
+                'info'
+            );
+
+            do_action('fluent_cart/subscription_converted_to_automatic', [
+                'subscription'   => $subscription,
+                'payment_method' => $gateway,
+            ]);
+        }
+
+        // Cleared last: a crash before the flip leaves the flag, so a retry converts.
+        unset($meta[self::CONVERT_TO_AUTOMATIC_META]);
+        $transaction->meta = $meta;
+        $transaction->save();
+
+        return $converted;
+    }
+
+    /**
      * Mirrors AbstractPaymentGateway::shouldChargeSubscriptionAsOneTime() so the
      * client payment UI matches what makePaymentFromPaymentInstance will do.
      */
@@ -199,15 +461,13 @@ class SubscriptionManagementMode
         $subscription = self::resolveRenewalSubscription($cart)
             ?: self::resolveReactivationSubscription($cart);
 
-        if ($subscription) {
-            if (!in_array($subscription->collection_method, ['manual', 'system'], true)) {
-                return false;
-            }
-
-            return self::isSubscriptionStoreManaged($subscription) || self::isStoreManaged();
+        if (self::isStoreManaged()) {
+            return true;
         }
 
-        return self::isStoreManaged();
+        return $subscription
+            && in_array($subscription->collection_method, ['manual', 'system'], true)
+            && self::isSubscriptionStoreManaged($subscription);
     }
 
     public static function resolveRenewalSubscription($cart)

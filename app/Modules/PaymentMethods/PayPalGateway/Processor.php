@@ -712,6 +712,13 @@ class Processor
             }
         }
 
+        if (PayPalHelper::isPlanOverridden($paypalSubscription, 'order', $order->id)) {
+            return $subscriptionModel; // Do not activate
+        }
+
+        // Before recordManualRenewal(): it books the renewal by collection method.
+        SubscriptionManagementMode::completeAutomaticConversion($transaction, 'paypal', 'PayPal', $subscriptionModel);
+
         $nextBillingDate = Arr::get($paypalSubscription, 'billing_info.next_billing_time') ?? null;
         if ($nextBillingDate) {
             $nextBillingDate = gmdate('Y-m-d H:i:s', strtotime($nextBillingDate));

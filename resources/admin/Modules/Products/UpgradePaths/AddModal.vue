@@ -9,6 +9,8 @@ import translate from "@/utils/translator/Translator";
 import AppConfig from "@/utils/Config/AppConfig";
 
 
+import SignupFeeCredit from "./SignupFeeCredit.vue";
+
 const props = defineProps({
   pathOptions: Object,
   allVariants: Object,
@@ -29,6 +31,7 @@ const dummyForm = {
   from_variant: '',
   to_variants: [],
   is_prorate: '0',
+  include_signup_fee: '1',
   discount_amount: '0'
 };
 
@@ -145,6 +148,12 @@ defineExpose({
       <div class="fct-form-group">
         <fct-choice true-value="1" false-value="0" v-model="form.is_prorate">{{ translate('Prorate') }}</fct-choice>
       </div>
+
+      <SignupFeeCredit
+          v-if="String(form.is_prorate) === '1'"
+          v-model="form.include_signup_fee"
+          :validation-errors="validationErrors"
+      />
 
       <div class="fct-form-group">
         <label>{{ translate('Discount Amount') }}</label>

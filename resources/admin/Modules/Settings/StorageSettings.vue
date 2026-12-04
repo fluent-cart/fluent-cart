@@ -1,5 +1,10 @@
 <template>
     <SettingsPage :heading="translate('Storage Providers')" :show-save-button="false">
+      <!-- Header actions from plugins, e.g. Pro's Add provider. -->
+      <template #action>
+        <ExtensionComponent name="storage_providers_actions"/>
+      </template>
+
       <AdminNotice/>
 
       <LayoutSection>
@@ -88,6 +93,7 @@
   import ListItem from "@/Bits/Components/Layout/ListItem.vue";
   import AdminNotice from "@/Bits/Components/AdminNotice.vue";
   import DynamicIcon from "@/Bits/Components/Icons/DynamicIcon.vue";
+  import ExtensionComponent from "@/Bits/Components/Extension/ExtensionComponent.vue";
 
   export default {
     name: 'StorageSettings',
@@ -98,7 +104,8 @@
       ListItem,
       SettingsPage,
       AdminNotice,
-      DynamicIcon
+      DynamicIcon,
+      ExtensionComponent
     },
     props: ['settings'],
     data() {

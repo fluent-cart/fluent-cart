@@ -126,14 +126,15 @@ export const saveResponseSequence = new SaveResponseSequence();
 
 /**
  * Starts a save_checkout_data request: takes its sequence and holds the
- * place-order button while the save may re-quote shipping.
+ * place-order button while the save may re-quote shipping or move the tax to a gateway.
  */
 export function startCheckoutSave(formData, column, value, shipToDifferent, uiService) {
     const sequence = saveResponseSequence.next();
     const destination = destinationSignature(formData, column, value, shipToDifferent);
     const hold = isShippingDestinationKey(column, shipToDifferent)
         || isShippingQuoteFormKey(column)
-        || destinationTracker.needsHold(destination);
+        || destinationTracker.needsHold(destination)
+        || (column === '_fct_pay_method' && !!document.querySelector('#fluent_payment_methods[data-fct-tax-by-gateway]'));
     const holdOwner = hold ? 'shipping_destination_' + sequence : null;
 
     if (holdOwner && uiService?.holdCheckoutButton) {

@@ -5,8 +5,8 @@
         <el-breadcrumb-item :to="{ name: 'storage' }">
           {{ translate("Storage Providers") }}
         </el-breadcrumb-item>
-        <el-breadcrumb-item v-if="Str.headline(route_name)">
-          <span role="heading" aria-level="1">{{ Str.headline(route_name) }}</span>
+        <el-breadcrumb-item v-if="pageTitle">
+          <span role="heading" aria-level="1">{{ pageTitle }}</span>
         </el-breadcrumb-item>
       </el-breadcrumb>
       <div class="fct-setting-header-action" v-if="!hasCustomScreen">
@@ -90,6 +90,8 @@ const hasCustomScreen = computed(() => extensionScreen.value || hasDynamicTempla
 
 // Vue instances and composables
 const route = useRoute()
+// A driver's own title (e.g. a provider name); a slug like s3c_1 reads badly as a headline.
+const pageTitle = computed(() => route.meta?.title || Str.headline(route_name.value));
 const saveShortcut = useSaveShortcut()
 
 // Methods

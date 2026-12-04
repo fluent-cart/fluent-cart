@@ -130,6 +130,31 @@ class PaymentMethodControllerTest extends RestTestCase
         $this->assertSame(['offline_payment', 'stripe', 'paypal'], $routes);
     }
 
+    public function test_get_all_gives_stripe_its_brand_logo_for_admin_and_card_logo_for_checkout(): void
+    {
+        $request = new \WP_REST_Request('GET', '/fluent-cart/v2/settings/payment-methods/all');
+        $data = $this->dispatchRequest($request)->get_data();
+
+        $stripe = null;
+        foreach ($data['gateways'] as $gateway) {
+            if ($gateway['route'] === 'stripe') {
+                $stripe = $gateway;
+            }
+        }
+
+        $this->assertNotNull($stripe, 'stripe must appear in /all');
+        $this->assertStringEndsWith('images/payment-methods/stripe.svg', $stripe['admin_logo'] ?? '');
+        $this->assertStringEndsWith('images/payment-methods/card.svg', $stripe['logo']);
+    }
+
+    public function test_stripe_managed_payments_install_card_uses_its_own_logo(): void
+    {
+        $meta = (new \FluentCart\App\Modules\PaymentMethods\PromoGateways\Addons\StripeManagedPaymentsAddon())->meta();
+
+        $this->assertStringEndsWith('images/payment-methods/stripe-mor-badge.svg', $meta['logo']);
+        $this->assertFileExists(FLUENTCART_PLUGIN_PATH . 'resources/images/payment-methods/stripe-mor-badge.svg');
+    }
+
     // =========================================================================
     // Spec 183: POST /settings/payment-methods/reorder persists option
     // =========================================================================

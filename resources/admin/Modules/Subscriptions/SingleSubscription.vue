@@ -18,6 +18,10 @@
             </el-breadcrumb>
             <div class="single-page-header-status-wrap">
               <Badge :status="subscriptionStatus" kind="subscription"/>
+              <el-tag v-if="subscription.permissions?.cancelScheduled" type="info" size="small" effect="light" round>
+                {{ $t("Cancels") }}
+                <ConvertedTime :date-time="subscription.canceled_at" :withTime="false"/>
+              </el-tag>
             </div>
           </div>
           <div class="pt-2 text-xs text-system-mid dark:text-gray-300">
@@ -206,7 +210,7 @@ import Str from "../../utils/support/Str";
 import SubscriptionDetails from "@/Modules/Subscriptions/Components/SubscriptionDetails.vue";
 import SingleSubscriptionLoader from "@/Modules/Subscriptions/Components/SingleSubscriptionLoader.vue";
 import NotFound from "@/Pages/NotFound.vue";
-import Arr from "@/utils/support/Arr";
+import {restNotFound} from "@/utils/http/restError";
 import Badge from "@/Bits/Components/Badge.vue";
 import ConvertedTime from "@/Bits/Components/ConvertedTime.vue";
 import {getCardBrand, handleError} from "@/Bits/common";
@@ -306,11 +310,9 @@ export default {
             this.getParentOrder();
           })
           .catch((errors) => {
-            if (errors.code === 'fluent_cart_entity_not_found') {
-              this.notFound.show = true;
-              this.notFound.buttonText = Arr.get(errors, 'data.buttonText');
-              this.notFound.message = Arr.get(errors, 'data.message');
-              this.notFound.route = Arr.get(errors, 'data.route');
+            const notFound = restNotFound(errors);
+            if (notFound) {
+              this.notFound = {show: true, ...notFound};
             } else {
               if (errors.status_code == '422') {
                 Notify.validationErrors(errors);

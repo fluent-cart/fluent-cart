@@ -1,7 +1,7 @@
 <script setup>
 import CustomerTable from "@/utils/table-new/CustomerTable";
 import TableWrapper from "@/Bits/Components/TableNew/TableWrapper.vue";
-import PageHeading from "@/Bits/Components/Layout/PageHeading.vue";
+import Page from "@/Bits/Components/Layout/Page.vue";
 import {onMounted, onUnmounted, ref} from "vue";
 import {ArrowDown} from '@element-plus/icons-vue';
 import NewCustomerModal from "@/Modules/Orders/Modals/NewCustomerModal.vue";
@@ -84,10 +84,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="fct-all-customers-page fct-layout-width">
-
-    <PageHeading :title="translate('Customers')">
-      <template #action>
+  <Page class="fct-all-customers-page fct-layout-width" :title="translate('Customers')">
+      <template #actions>
         <UserCan permission="customers/export">
           <fct-dropdown
               trigger="click"
@@ -110,8 +108,6 @@ onUnmounted(() => {
           </fct-button>
         </UserCan>
       </template>
-    </PageHeading>
-
 
     <UserCan permission="customers/view">
       <div class="fct-all-customers-wrap">
@@ -156,5 +152,5 @@ onUnmounted(() => {
         :export-state="exportInstance"
         @export="handleExport"
     />
-  </div>
+  </Page>
 </template>

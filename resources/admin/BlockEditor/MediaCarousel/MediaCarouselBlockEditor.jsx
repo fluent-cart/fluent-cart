@@ -216,6 +216,8 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
             if (isInsideProductInfo) return;
             if (!attributes.product_id || !attributes.variation_ids.length) return;
 
+            let isStale = false;
+
             const fetchVariations = () => {
                 const fetchUrl = rest.url + '/products/' + safeProductId(attributes.product_id);
                 apiFetch({
@@ -228,7 +230,7 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
                         'X-WP-Nonce': rest.nonce
                     }
                 }).then((response) => {
-                    if (!response?.product) return;
+                    if (isStale || !response?.product) return;
 
                     const variationIds = (attributes.variation_ids || []).map(Number);
                     const product = response.product;
@@ -254,6 +256,11 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
             };
 
             fetchVariations();
+
+            // A load for a selection the author has since changed or cleared must not restore it.
+            return () => {
+                isStale = true;
+            };
         }, [isInsideProductInfo, attributes.product_id, attributes.variation_ids]);
         
         useEffect(() => {

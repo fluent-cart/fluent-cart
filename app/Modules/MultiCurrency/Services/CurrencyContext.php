@@ -146,11 +146,12 @@ class CurrencyContext
         }
 
         if (!headers_sent()) {
+            $cookie = self::cookieAttributes();
             setcookie(self::COOKIE, $currency, [
-                'expires'  => time() + 30 * DAY_IN_SECONDS,
-                'path'     => defined('COOKIEPATH') && COOKIEPATH ? COOKIEPATH : '/',
-                'domain'   => defined('COOKIE_DOMAIN') ? COOKIE_DOMAIN : '',
-                'secure'   => is_ssl(),
+                'expires'  => time() + $cookie['max_age'],
+                'path'     => $cookie['path'],
+                'domain'   => $cookie['domain'],
+                'secure'   => $cookie['secure'],
                 'httponly' => false,
                 'samesite' => 'Lax',
             ]);
@@ -159,6 +160,31 @@ class CurrencyContext
         self::$current = null;
 
         return true;
+    }
+
+    /**
+     * The cookie as a switcher script writes it, %s for the currency. It has
+     * choose()'s path and domain, so the browser replaces that cookie instead
+     * of keeping a second one for the page's own path.
+     */
+    public static function cookieTemplate(): string
+    {
+        $cookie = self::cookieAttributes();
+
+        return self::COOKIE . '=%s; path=' . $cookie['path']
+            . ($cookie['domain'] !== '' ? '; domain=' . $cookie['domain'] : '')
+            . '; max-age=' . $cookie['max_age'] . '; SameSite=Lax'
+            . ($cookie['secure'] ? '; Secure' : '');
+    }
+
+    private static function cookieAttributes(): array
+    {
+        return [
+            'max_age' => 30 * DAY_IN_SECONDS,
+            'path'    => defined('COOKIEPATH') && COOKIEPATH ? COOKIEPATH : '/',
+            'domain'  => defined('COOKIE_DOMAIN') ? (string) COOKIE_DOMAIN : '',
+            'secure'  => is_ssl(),
+        ];
     }
 
     /**

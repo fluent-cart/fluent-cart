@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {clearShippingMethodError, shippingMethodMissing, showShippingMethodError} from '../../resources/public/checkout/ShippingMethodHold.js';
 
 const HANDLER = new URL('../../resources/public/checkout/FluentCartCheckoutHandler.js', import.meta.url);
 
@@ -92,6 +93,9 @@ function checkout({responseBody = {status: 'success'}} = {}) {
             this.reset = vi.fn();
         },
         CheckoutUIService: {init: () => checkoutUiService},
+        shippingMethodMissing,
+        showShippingMethodError,
+        clearShippingMethodError,
         PaymentLoader: function () { return paymentLoader; },
         document: {
             addEventListener: vi.fn(),

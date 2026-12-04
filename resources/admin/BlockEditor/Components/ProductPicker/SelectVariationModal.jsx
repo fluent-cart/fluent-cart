@@ -15,9 +15,14 @@ const SelectVariationModal = (props) => {
     const {
         preSelectedVariations,
         setAttributes,
+        // Called with the picks when the author confirms. Not called when the dialog is dismissed.
         onModalClosed,
+        // Called when the author cancels, closes or presses Escape; the picks are discarded.
+        onModalDismissed,
         isMultiple = true,
         buttonLabel,
+        // Label of the button that opens the modal; buttonLabel is the confirm button inside it.
+        triggerLabel,
         allow_subscription = true,
         button = false,
         not_subscribable = false,
@@ -34,6 +39,10 @@ const SelectVariationModal = (props) => {
 
     // const [selectedVariations, setSelectedVariations] = useState(preSelectedVariations);
     const [selectedVariations, setSelectedVariations] = useState(preSelectedVariations || {});
+    // What the selector shows as ticked on open. Changes only when the picks are re-seeded, so a
+    // caller re-render (often a new object) cannot reset the ticks on screen.
+    const [selectorSeed, setSelectorSeed] = useState(preSelectedVariations || {});
+    const hasPickedRef = useRef(false);
 
 
     const openPopup = (event) => {
@@ -42,23 +51,46 @@ const SelectVariationModal = (props) => {
         // The trigger can sit in the editor iframe, where document.activeElement
         // would only be the iframe itself.
         restoreFocusRef.current = event?.currentTarget || document.activeElement;
+        hasPickedRef.current = false;
+        // Seed before the dialog renders, so its first paint is not the last session's ticks.
+        setSelectedVariations(preSelectedVariations || {});
+        setSelectorSeed(preSelectedVariations || {});
         setIsPopupOpen(true);
     };
 
-    const closePopup = () => {
+    // Cancel, X, overlay click and Escape. The picks stay in the dialog's own state and are
+    // reset from preSelectedVariations the next time it opens.
+    const dismissPopup = () => {
+        setIsPopupOpen(false);
+        if (typeof onModalDismissed === 'function') {
+            onModalDismissed();
+        }
+    };
+
+    const confirmPopup = () => {
         setIsPopupOpen(false);
         if (typeof onModalClosed === 'function') {
             onModalClosed({ ...selectedVariations });
         }
     };
 
+    // Emptying a selection the caller already holds is a change worth confirming.
+    const canConfirm = Object.keys(selectedVariations).length > 0
+        || Object.keys(preSelectedVariations || {}).length > 0;
+
     const resolvedButtonLabel = buttonLabel || (isMultiple ? blocktranslate('Add Items') : blocktranslate('Add Item'));
 
+    // Keyed by ids: a caller's saved selection can load while the dialog is open, and callers
+    // rebuild the same selection as a new object on every render.
+    const preSelectedKey = Object.keys(preSelectedVariations || {}).sort().join(',');
+
+    // Seed on open, and adopt a late-loaded selection only until the author picks something.
     useEffect(() => {
-        if (isPopupOpen) {
+        if (isPopupOpen && !hasPickedRef.current) {
             setSelectedVariations(preSelectedVariations || {});
+            setSelectorSeed(preSelectedVariations || {});
         }
-    }, [isPopupOpen]);
+    }, [isPopupOpen, preSelectedKey]);
 
     // Same focus lifecycle as SelectProductModal: into the dialog on open,
     // back to the trigger on close.
@@ -78,7 +110,7 @@ const SelectVariationModal = (props) => {
     const handleDialogKeyDown = (e) => {
         if (e.key === 'Escape') {
             e.stopPropagation();
-            closePopup();
+            dismissPopup();
             return;
         }
 
@@ -109,7 +141,7 @@ const SelectVariationModal = (props) => {
         <>
             {button && (
                 <button className="fct-button fct-button-secondary" onClick={openPopup}>
-                    {blocktranslate('Select Product')}
+                    {triggerLabel || blocktranslate('Select Product')}
                 </button>
             )}
 
@@ -119,7 +151,7 @@ const SelectVariationModal = (props) => {
 
             {isPopupOpen && createPortal(
                 <div className="fct-popup-container">
-                    <div className="fct-popup-overlay" onClick={closePopup}></div>
+                    <div className="fct-popup-overlay" onClick={dismissPopup}></div>
 
                     <div
                         className="fct-popup-inner-container"
@@ -137,7 +169,7 @@ const SelectVariationModal = (props) => {
                             <button
                                 type="button"
                                 className="fct-popup-close"
-                                onClick={closePopup}
+                                onClick={dismissPopup}
                                 aria-label={blocktranslate('Close')}
                             >
                                 <Cross/>
@@ -149,9 +181,10 @@ const SelectVariationModal = (props) => {
                             <VariationSelector
                                 not_subscribable={not_subscribable}
                                 allow_subscription={allow_subscription}
-                                preSelectedVariations={preSelectedVariations}
+                                preSelectedVariations={selectorSeed}
                                 setAttributes={setAttributes}
                                 onVariationSelectionUpdated={(updatedVariation) => {
+                                    hasPickedRef.current = true;
                                     setSelectedVariations(updatedVariation);
                                 }}
                                 isMultiple={isMultiple}
@@ -160,11 +193,9 @@ const SelectVariationModal = (props) => {
                         </div>
 
                         <div className="fct-popup-footer">
-                            <button className="fct-button fct-button-info-soft" onClick={closePopup}>{blocktranslate('Cancel')}</button>
-                            <button className="fct-button fct-button-primary" onClick={() => {
-                                closePopup();
-                            }}
-                                    disabled={Object.keys(selectedVariations).length === 0}
+                            <button className="fct-button fct-button-info-soft" onClick={dismissPopup}>{blocktranslate('Cancel')}</button>
+                            <button className="fct-button fct-button-primary" onClick={confirmPopup}
+                                    disabled={!canConfirm}
                             >
                                 {resolvedButtonLabel}
                             </button>
@@ -177,4 +208,8 @@ const SelectVariationModal = (props) => {
         </>
     );
 }
+
+// Lets add-ons tell this core apart from older ones, where Cancel also called onModalClosed.
+SelectVariationModal.discardsOnDismiss = true;
+
 export default SelectVariationModal;

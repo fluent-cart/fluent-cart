@@ -543,7 +543,9 @@ export var routes = {
                         name: 'checkout_fields',
                         path: 'checkout_fields', // Full path: /settings/:settingName/pages
                         component: CheckoutFields,
-                        meta: {}
+                        meta: {
+                            permission: "store/sensitive"
+                        }
                     },
                     {
                         name: 'appearance',

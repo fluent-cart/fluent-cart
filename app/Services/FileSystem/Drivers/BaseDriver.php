@@ -22,6 +22,12 @@ abstract class BaseDriver
         return $this->storageDriver;
     }
 
+    // FileManager hands in the registered storage, so one driver class can serve several of them.
+    public function setStorageDriver(BaseStorageDriver $storageDriver): void
+    {
+        $this->storageDriver = $storageDriver;
+    }
+
     public function saveSettings($params)
     {
         return $this->storageDriver->saveSettings($params);

@@ -24,7 +24,7 @@ class AddonInstallSourceTest extends RestTestCase
     public function test_each_payment_addon_installs_from_its_listed_url(): void
     {
         $listed = $this->listedPaymentAddons();
-        $this->assertCount(7, $listed, 'The seven payment add-ons are listed');
+        $this->assertCount(8, $listed, 'The eight payment add-ons are listed');
 
         foreach ($listed as $slug => $link) {
             $response = $this->post('settings/payment-methods/install-addon', ['plugin_slug' => $slug]);

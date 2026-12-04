@@ -1,3 +1,7 @@
+// The selector running on each wrapper. Keyed by the element itself, not an attribute: an
+// innerHTML copy keeps attributes but is a new element.
+const activeSelectors = new WeakMap();
+
 export default class AdvancedVariationSelector {
     #container;
     #pricingSection;
@@ -10,8 +14,36 @@ export default class AdvancedVariationSelector {
     #groupIds; // ordered list of group IDs
     #primaryGroupId; // group whose term selection drives the gallery image swap
     #termImageMap;   // { termId: imageUrl } — one image per primary-group term
+    #liveRegion = null; // polite status line announcing a switch
+    #abortController = new AbortController(); // ends every listener this selector registered
+    #termEntries = {}; // { groupId: [{element, parentElement, termId}] } in page order
+
+    /** Stop this selector: remove every listener it registered. */
+    dispose() {
+        this.#abortController.abort();
+    }
+
+    /**
+     * Write the selected variant to price, stock badge and cart buttons again. SingleProduct.js
+     * calls it after its own setup, which writes the store-wide default stock over ours.
+     */
+    refreshVariantDisplay() {
+        this.#resolveVariant();
+    }
+
+    /** Register a listener that dispose() removes. */
+    #listen(target, type, handler) {
+        target.addEventListener(type, handler, { signal: this.#abortController.signal });
+    }
 
     init(container) {
+        // A second init on a wrapper (reinit) replaces the first selector instead of running beside
+        // it: two would each keep their own picks. Disposing first means the new init binds to the
+        // markup that is there now, whether the host kept the nodes or replaced what is inside.
+        const previousSelector = activeSelectors.get(container);
+        if (previousSelector) previousSelector.dispose();
+        activeSelectors.set(container, this);
+
         this.#container = container;
         this.#pricingSection = container.closest('[data-fluent-cart-product-pricing-section]');
         this.#productId = container.getAttribute('data-product-id');
@@ -41,6 +73,9 @@ export default class AdvancedVariationSelector {
             }
         });
 
+        this.#returnStashedTerms();
+        this.#captureTermEntries();
+        this.#createLiveRegion();
         this.#setupListeners();
         this.#applyDefaultSelection();
 
@@ -233,16 +268,15 @@ export default class AdvancedVariationSelector {
     }
 
     /**
-     * Move keyboard focus to the next non-disabled option, `direction` steps
-     * (+1 down / -1 up) from `fromIndex`, wrapping around the list. Disabled
-     * options (progressive narrowing) are skipped so arrow keys never land on
-     * an unselectable term.
+     * Move keyboard focus to the next option still on the page, `direction` steps
+     * (+1 down / -1 up) from `fromIndex`, wrapping around the list. Options taken
+     * off the page for the current picks are skipped.
      */
     #focusAdjacentOption(options, fromIndex, direction) {
         const count = options.length;
         for (let step = 1; step <= count; step++) {
             const idx = ((fromIndex + direction * step) % count + count) % count;
-            if (!options[idx].classList.contains('disabled')) {
+            if (!options[idx].hasAttribute('data-fct-stashed-group')) {
                 options[idx].focus();
                 return;
             }
@@ -250,15 +284,15 @@ export default class AdvancedVariationSelector {
     }
 
     /**
-     * Open a dropdown and move focus onto an option — the selected one if it
-     * is still enabled, otherwise the first enabled option. Used by the
+     * Open a dropdown and move focus onto an option — the selected one,
+     * otherwise the first option on the page. Used by the
      * keyboard-open path so a keyboard user lands inside the listbox.
      */
     #openDropdownWithFocus(customSelect, options) {
         this.#setDropdownOpen(customSelect, true);
         const list = Array.from(options);
         const selectedIndex = list.findIndex(o => o.classList.contains('selected'));
-        if (selectedIndex >= 0 && !list[selectedIndex].classList.contains('disabled')) {
+        if (selectedIndex >= 0) {
             list[selectedIndex].focus();
         } else {
             this.#focusAdjacentOption(options, -1, 1);
@@ -273,7 +307,7 @@ export default class AdvancedVariationSelector {
     #setupCustomDropdownListeners() {
         const customSelects = this.#container.querySelectorAll('[data-fct-custom-select]');
 
-        document.addEventListener('click', (e) => {
+        this.#listen(document, 'click', (e) => {
             customSelects.forEach(sel => {
                 if (!sel.contains(e.target)) {
                     this.#setDropdownOpen(sel, false);
@@ -289,7 +323,7 @@ export default class AdvancedVariationSelector {
             const groupId = selectorWrap ? parseInt(selectorWrap.getAttribute('data-group-id'), 10) : null;
 
             if (trigger) {
-                trigger.addEventListener('click', (e) => {
+                this.#listen(trigger, 'click', (e) => {
                     e.stopPropagation();
                     customSelects.forEach(s => {
                         if (s !== customSelect) this.#setDropdownOpen(s, false);
@@ -304,9 +338,8 @@ export default class AdvancedVariationSelector {
                 // combobox itself remains the only Tab stop.
                 option.setAttribute('tabindex', '-1');
 
-                option.addEventListener('click', (e) => {
+                this.#listen(option, 'click', (e) => {
                     e.stopPropagation();
-                    if (option.classList.contains('disabled')) return;
 
                     const termId = parseInt(option.getAttribute('data-value'), 10);
 
@@ -332,7 +365,7 @@ export default class AdvancedVariationSelector {
                     }
                 });
 
-                option.addEventListener('keydown', (e) => {
+                this.#listen(option, 'keydown', (e) => {
                     const currentIndex = Array.from(options).indexOf(option);
                     if (e.key === 'ArrowDown') {
                         e.preventDefault();
@@ -363,7 +396,7 @@ export default class AdvancedVariationSelector {
                 });
             });
 
-            customSelect.addEventListener('keydown', (e) => {
+            this.#listen(customSelect, 'keydown', (e) => {
                 if (e.key === 'Escape') {
                     this.#setDropdownOpen(customSelect, false);
                     return;
@@ -382,7 +415,7 @@ export default class AdvancedVariationSelector {
 
             // Close when focus leaves the dropdown entirely (e.g. Tab away) —
             // the document-click handler only covers pointer dismissal.
-            customSelect.addEventListener('focusout', (e) => {
+            this.#listen(customSelect, 'focusout', (e) => {
                 if (!customSelect.contains(e.relatedTarget)) {
                     this.#setDropdownOpen(customSelect, false);
                 }
@@ -411,9 +444,8 @@ export default class AdvancedVariationSelector {
 
         const buttons = this.#container.querySelectorAll('.fct-swatch-item');
         buttons.forEach(button => {
-            button.addEventListener('click', (e) => {
+            this.#listen(button, 'click', (e) => {
                 e.preventDefault();
-                if (button.classList.contains('disabled')) return;
 
                 const groupId = parseInt(button.getAttribute('data-group-id'), 10);
                 const termId = parseInt(button.getAttribute('data-term-id'), 10);
@@ -452,7 +484,7 @@ export default class AdvancedVariationSelector {
                 this.#onSelectionChange();
             });
 
-            button.addEventListener('keydown', (e) => {
+            this.#listen(button, 'keydown', (e) => {
                 // Enter / Space — activate the focused swatch. Click
                 // handler above does the toggle + selection-change work.
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -473,7 +505,7 @@ export default class AdvancedVariationSelector {
                 e.preventDefault();
                 const groupId = button.getAttribute('data-group-id');
                 const siblings = Array.from(this.#container.querySelectorAll(
-                    `.fct-swatch-item[data-group-id="${groupId}"]:not(.disabled)`
+                    `.fct-swatch-item[data-group-id="${groupId}"]`
                 ));
                 if (siblings.length === 0) return;
 
@@ -505,7 +537,20 @@ export default class AdvancedVariationSelector {
     }
 
     #onSelectionChange() {
-        this.#updateProgressiveNarrowing();
+        const movedGroupIds = this.#reconcilePicks();
+        this.#syncOfferedTerms();
+        movedGroupIds.forEach(groupId => this.#applySelectionUI(groupId, this.#selectedTerms[groupId]));
+        // An image group reads out its own aria-live title when it moves; announce only for the others.
+        const movedGroupsWithoutOwnTitle = movedGroupIds.filter(groupId => !this.#container.querySelector(
+            `.fct-attribute-selector[data-group-id="${groupId}"] .fct-selected-term-title`
+        ));
+        if (movedGroupsWithoutOwnTitle.length) {
+            this.#liveRegion.textContent = this.#groupIds
+                .filter(groupId => this.#selectedTerms[groupId] !== undefined)
+                .map(groupId => this.#termTitle(groupId, this.#selectedTerms[groupId]))
+                .filter(Boolean)
+                .join(' · ');
+        }
         this.#resolveVariant();
     }
 
@@ -715,91 +760,189 @@ export default class AdvancedVariationSelector {
     }
 
     /**
-     * Progressive narrowing using data-attribute-config for exact group→term ownership.
-     * The reference branch used a heuristic (excluding terms present in other selections)
-     * which is incorrect for 3+ groups and also skipped custom dropdown options entirely.
+     * The first active combination (lowest serial_index) holding every one of requiredTermIds,
+     * the one the product card moves to. Null when no combination holds them all.
      */
-    #updateProgressiveNarrowing() {
+    #firstCombinationContaining(requiredTermIds) {
+        let firstCombination = null;
+        let firstSerialIndex = Infinity;
+        Object.keys(this.#variationMap).forEach(identifier => {
+            const combination = identifier.split('_').map(Number);
+            if (!requiredTermIds.every(termId => combination.includes(termId))) return;
+            const serialIndex = this.#variantData[this.#variationMap[identifier]]?.serial_index ?? Infinity;
+            if (firstCombination === null || serialIndex < firstSerialIndex) {
+                firstCombination = combination;
+                firstSerialIndex = serialIndex;
+            }
+        });
+        return firstCombination;
+    }
+
+    /** The picks of the groups before the group at groupPosition, in group order. */
+    #picksBefore(groupPosition) {
+        return this.#groupIds.slice(0, groupPosition)
+            .map(groupId => this.#selectedTerms[groupId])
+            .filter(termId => termId !== undefined)
+            .map(Number);
+    }
+
+    /** The terms that make an active combination with the picks before the group at groupPosition. */
+    #offeredTermIds(groupPosition) {
+        const earlierPicks = this.#picksBefore(groupPosition);
+        const offeredTermIds = new Set();
+        Object.keys(this.#variationMap).forEach(identifier => {
+            const combination = identifier.split('_').map(Number);
+            if (earlierPicks.every(termId => combination.includes(termId))) {
+                combination.forEach(termId => offeredTermIds.add(termId));
+            }
+        });
+        return offeredTermIds;
+    }
+
+    /**
+     * A group only offers terms that sell with the groups before it, so a later group never holds
+     * a pick that makes no combination. When a pick falls out, that group and the ones after it
+     * move to the first combination with the earlier picks. Returns the ids of the groups that moved.
+     */
+    #reconcilePicks() {
+        const movedGroupIds = [];
+        let replacementCombination = null;
+        this.#groupIds.forEach((groupId, groupPosition) => {
+            const currentTermId = this.#selectedTerms[groupId];
+            if (replacementCombination === null) {
+                if (currentTermId === undefined || this.#offeredTermIds(groupPosition).has(Number(currentTermId))) return;
+                replacementCombination = this.#firstCombinationContaining(this.#picksBefore(groupPosition));
+                if (replacementCombination === null) return;
+            }
+            const ownTermIds = new Set(this.#groupTermMap[String(groupId)] || []);
+            const replacementTermId = replacementCombination.find(termId => ownTermIds.has(termId));
+            if (replacementTermId && replacementTermId !== currentTermId) {
+                this.#selectedTerms[groupId] = replacementTermId;
+                movedGroupIds.push(groupId);
+            }
+        });
+        return movedGroupIds;
+    }
+
+    /** The term elements of a group that are on the page: its swatches, or its dropdown options. */
+    #groupTermElements(groupId) {
+        const swatchElements = Array.from(this.#container.querySelectorAll(
+            `.fct-swatch-item[data-group-id="${groupId}"]`
+        ));
+        return swatchElements.length > 0 ? swatchElements : Array.from(this.#container.querySelectorAll(
+            `[data-attribute-group="${groupId}"] [data-fct-select-option]`
+        ));
+    }
+
+    /** The <template> in the wrapper that holds the terms taken off the page, if there is one. */
+    #findTermStash() {
+        return Array.from(this.#container.children).find(child => child.hasAttribute('data-fct-term-stash')) || null;
+    }
+
+    /**
+     * Put back the terms an earlier init stashed, so this init sees every term. Reinit (Elementor
+     * popups) runs init again on the same markup or on an innerHTML copy of it.
+     */
+    #returnStashedTerms() {
+        const stash = this.#findTermStash();
+        if (!stash) return;
+
+        Array.from(stash.content.children).forEach(element => {
+            const siblings = this.#groupTermElements(element.getAttribute('data-fct-stashed-group'));
+            if (siblings.length === 0) return;
+            const termPosition = parseInt(element.getAttribute('data-term-position'), 10);
+            const nextSibling = siblings.find(sibling => parseInt(sibling.getAttribute('data-term-position'), 10) > termPosition);
+            element.removeAttribute('data-fct-stashed-group');
+            siblings[0].parentElement.insertBefore(element, nextSibling || null);
+        });
+        stash.remove();
+    }
+
+    /** Every term element in page order with its place, so a stashed term can return to it. */
+    #captureTermEntries() {
         this.#groupIds.forEach(groupId => {
-            const otherSelections = {};
-            for (const [gid, tid] of Object.entries(this.#selectedTerms)) {
-                if (parseInt(gid, 10) !== groupId) {
-                    otherSelections[parseInt(gid, 10)] = tid;
+            this.#termEntries[groupId] = this.#groupTermElements(groupId).map((element, termPosition) => {
+                if (!element.hasAttribute('data-term-position')) {
+                    element.setAttribute('data-term-position', termPosition);
                 }
-            }
-
-            if (Object.keys(otherSelections).length === 0) {
-                this.#setAllTermsAvailable(groupId);
-                return;
-            }
-
-            // Authoritative set of term IDs that belong to this group
-            const myTermIds = new Set(this.#groupTermMap[String(groupId)] || []);
-            const availableTermIds = new Set();
-
-            for (const [identifier] of Object.entries(this.#variationMap)) {
-                const termIds = identifier.split('_').map(Number);
-
-                const matchesOther = Object.entries(otherSelections).every(
-                    ([, otherTid]) => termIds.includes(otherTid)
-                );
-
-                if (matchesOther) {
-                    for (const tid of termIds) {
-                        if (myTermIds.has(tid)) {
-                            availableTermIds.add(tid);
-                        }
-                    }
-                }
-            }
-
-            // Update UI — swatches first, then custom dropdowns
-            const swatchButtons = this.#container.querySelectorAll(
-                `.fct-swatch-item[data-group-id="${groupId}"]`
-            );
-            if (swatchButtons.length > 0) {
-                swatchButtons.forEach(btn => {
-                    const termId = parseInt(btn.getAttribute('data-term-id'), 10);
-                    if (availableTermIds.has(termId)) {
-                        btn.classList.remove('disabled');
-                        btn.removeAttribute('aria-disabled');
-                    } else {
-                        btn.classList.add('disabled');
-                        btn.setAttribute('aria-disabled', 'true');
-                    }
-                });
-            } else {
-                // Custom dropdown — the selector the PHP renderer actually outputs
-                const customOptions = this.#container.querySelectorAll(
-                    `[data-attribute-group="${groupId}"] [data-fct-select-option]`
-                );
-                customOptions.forEach(option => {
-                    const termId = parseInt(option.getAttribute('data-value'), 10);
-                    const available = availableTermIds.has(termId);
-                    option.classList.toggle('disabled', !available);
-                    option.toggleAttribute('aria-disabled', !available);
-                });
-            }
+                return {
+                    element,
+                    parentElement: element.parentElement,
+                    termId: parseInt(element.getAttribute('data-term-id') || element.getAttribute('data-value'), 10),
+                };
+            });
         });
     }
 
-    #setAllTermsAvailable(groupId) {
-        const swatchButtons = this.#container.querySelectorAll(
-            `.fct-swatch-item[data-group-id="${groupId}"]`
+    /** Created empty up front: screen readers skip a live region that arrives with its text. */
+    #createLiveRegion() {
+        this.#liveRegion = Array.from(this.#container.children).find(child => child.classList.contains('fct-variation-status'));
+        if (this.#liveRegion) return;
+
+        this.#liveRegion = document.createElement('div');
+        this.#liveRegion.setAttribute('role', 'status');
+        this.#liveRegion.setAttribute('aria-live', 'polite');
+        this.#liveRegion.classList.add('fct-variation-status');
+        this.#container.appendChild(this.#liveRegion);
+    }
+
+    #termTitle(groupId, termId) {
+        const element = this.#container.querySelector(
+            `.fct-swatch-item[data-group-id="${groupId}"][data-term-id="${termId}"]`
+        ) || this.#container.querySelector(
+            `[data-attribute-group="${groupId}"] [data-fct-select-option][data-value="${termId}"]`
         );
-        if (swatchButtons.length > 0) {
-            swatchButtons.forEach(btn => {
-                btn.classList.remove('disabled');
-                btn.removeAttribute('aria-disabled');
+        return element ? (element.getAttribute('data-term-title') || '') : '';
+    }
+
+    /**
+     * Keep only the terms that sell with the picks before them. The others move into a stash
+     * (no crossed-out or hidden copies) and return to their place once they sell again.
+     */
+    #syncOfferedTerms() {
+        this.#groupIds.forEach((groupId, groupPosition) => {
+            const offeredTermIds = this.#offeredTermIds(groupPosition);
+            const entries = this.#termEntries[groupId] || [];
+            // No combination offers any term here (e.g. a group added after the variants): leave it as rendered.
+            if (!entries.some(entry => offeredTermIds.has(entry.termId))) return;
+
+            entries.forEach((entry, entryPosition) => {
+                const isOnPage = !entry.element.hasAttribute('data-fct-stashed-group');
+                if (!offeredTermIds.has(entry.termId)) {
+                    if (isOnPage) this.#stashTerm(entry.element, groupId);
+                    return;
+                }
+                if (isOnPage) return;
+
+                const nextEntryOnPage = entries.slice(entryPosition + 1)
+                    .find(laterEntry => !laterEntry.element.hasAttribute('data-fct-stashed-group'));
+                entry.element.removeAttribute('data-fct-stashed-group');
+                entry.parentElement.insertBefore(entry.element, nextEntryOnPage ? nextEntryOnPage.element : null);
+                if (entry.element.classList.contains('fct-swatch-item')) {
+                    entry.element.setAttribute('tabindex', '-1');
+                }
             });
-        } else {
-            const customOptions = this.#container.querySelectorAll(
-                `[data-attribute-group="${groupId}"] [data-fct-select-option]`
-            );
-            customOptions.forEach(option => {
-                option.classList.remove('disabled');
-                option.removeAttribute('aria-disabled');
-            });
+        });
+    }
+
+    /**
+     * Move a term off the page into the <template> in the wrapper. The template is part of the
+     * markup, so a re-init or an innerHTML copy still has the term. It leaves unselected.
+     * Looked up each time: after a reinit on the same nodes the earlier controller still runs,
+     * and it must stash into the template that is in the markup now, not one it created before.
+     */
+    #stashTerm(element, groupId) {
+        element.classList.remove('selected');
+        if (element.hasAttribute('aria-checked')) element.setAttribute('aria-checked', 'false');
+        if (element.hasAttribute('aria-selected')) element.setAttribute('aria-selected', 'false');
+
+        let stash = this.#findTermStash();
+        if (!stash) {
+            stash = document.createElement('template');
+            stash.setAttribute('data-fct-term-stash', '');
+            this.#container.appendChild(stash);
         }
+        element.setAttribute('data-fct-stashed-group', groupId);
+        stash.content.appendChild(element);
     }
 }

@@ -1,6 +1,7 @@
 import {describe, expect, it, vi} from 'vitest';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import {clearShippingMethodError, shippingMethodMissing, showShippingMethodError} from '../../resources/public/checkout/ShippingMethodHold.js';
 
 const read = path => fs.readFileSync(new URL(path, import.meta.url), 'utf8')
     .replace(/^import .*$/gm, '')
@@ -121,6 +122,9 @@ function checkout({realTurnstile = false} = {}) {
         DataWatcher: {init: vi.fn()},
         TaxService: {init: vi.fn()},
         CheckoutUIService: {init: () => checkoutUiService},
+        shippingMethodMissing,
+        showShippingMethodError,
+        clearShippingMethodError,
         PaymentLoader: function () { return paymentLoader; },
         // Turnstile loaded, but no widget on the page: getToken() comes back empty.
         turnstile: {render: vi.fn(), reset: vi.fn(), remove: vi.fn()},

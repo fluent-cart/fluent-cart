@@ -75,7 +75,21 @@ class CustomerMergerTest extends WPTestCase
 
         $this->assertTrue($absorbed, 'The conflicting guest meta does not block the merge');
         $this->assertSame('account', CustomerMeta::query()->where('customer_id', $target->id)->where('meta_key', 'shared_key')->value('meta_value'), 'The account value stays');
-        $this->assertSame(1, CustomerMeta::query()->where('meta_key', 'shared_key')->count(), 'The guest copy is dropped, not duplicated');
+        $this->assertSame(1, CustomerMeta::query()->where('meta_key', 'shared_key')->count(), 'Only the target keeps the active key');
+        $this->assertSame('guest', $target->getMeta('_merged_' . $source->id . '_shared_key'), 'The guest value is archived');
+    }
+
+    public function test_saved_cards_are_archived_even_when_the_target_has_none(): void
+    {
+        $target = (new CustomerFactory())->createWithUser();
+        $source = (new CustomerFactory())->create(['user_id' => null]);
+        $cards = ['stripe' => ['customer_id' => 'cus_source', 'payment_methods' => [['id' => 'pm_source']]]];
+        CustomerMeta::query()->create(['customer_id' => $source->id, 'meta_key' => 'saved_payment_method', 'meta_value' => $cards]);
+
+        $this->assertTrue(CustomerMerger::absorb($source, $target));
+
+        $this->assertNull($target->getMeta('saved_payment_method'), 'Merged cards are not shown: a card save would rewrite them from another gateway customer');
+        $this->assertSame($cards, $target->getMeta('_merged_' . $source->id . '_saved_payment_method'), 'They are kept, not deleted');
     }
 
     public function test_a_record_that_still_owns_something_after_the_handoff_is_kept(): void

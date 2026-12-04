@@ -18,7 +18,7 @@ import DynamicIcon from "@/Bits/Components/Icons/DynamicIcon.vue";
 import Rest from "@/utils/http/Rest";
 import SingleProductLoader from "@/Modules/Products/parts/SingleProductLoader.vue";
 import NotFound from "@/Pages/NotFound.vue";
-import Arr from "@/utils/support/Arr";
+import {restNotFound} from "@/utils/http/restError";
 
 import dayjs from "dayjs";
 import Notify from "@/utils/Notify";
@@ -67,11 +67,9 @@ const fetchProduct = () => {
         setActiveMenu(true);
       })
       .catch((errors) => {
-        if (errors?.code === 'fluent_cart_entity_not_found') {
-          notFound.show = true;
-          notFound.buttonText = Arr.get(errors, 'data.buttonText');
-          notFound.message = Arr.get(errors, 'data.message');
-          notFound.route = Arr.get(errors, 'data.route');
+        const missing = restNotFound(errors);
+        if (missing) {
+          Object.assign(notFound, missing, {show: true});
           jQuery('.fct-admin-product-header').remove();
         } else {
           if (errors.status_code == '422') {

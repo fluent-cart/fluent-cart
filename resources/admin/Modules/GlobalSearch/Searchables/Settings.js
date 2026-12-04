@@ -30,6 +30,7 @@ Object.keys(settingsRoutes).forEach((key) => {
     const title = settingsRoutes[key];
     Settings.push({
         title,
+        path: key,
         data: {
             type: 'action',
             action: ({router}) => {

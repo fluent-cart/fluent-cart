@@ -18,3 +18,12 @@ export function restErrorMessage(error, fallback = '') {
 
     return fallback;
 }
+
+// The not-found screen props from a 404 entity-not-found error, else null. Accepts a raw body too.
+export function restNotFound(error) {
+    const body = error?.code ? error : error?.data;
+    if (body?.code !== 'fluent_cart_entity_not_found') return null;
+
+    const {message, buttonText, route} = body.data || {};
+    return {message, buttonText, route};
+}

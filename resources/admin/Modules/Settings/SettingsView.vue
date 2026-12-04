@@ -140,7 +140,8 @@ const routes = ref([
       },
       {
         name: translate('Checkout Fields'),
-        url: '/settings/store-settings/checkout_fields'
+        url: '/settings/store-settings/checkout_fields',
+        permission: ['store/sensitive']
       },
       {
         name: translate('Subscriptions'),

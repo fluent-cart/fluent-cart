@@ -665,6 +665,7 @@ class MenuHandler
         $appConfig['version'] = FLUENTCART_VERSION;
         $appConfig['permissions'] = PermissionManager::getUserPermissions();
         $appConfig['isProActive'] = App::isProActive();
+        $appConfig['signupFeeCreditChoice'] = \FluentCart\App\Services\PlanUpgradeService::supportsSignupFeeCreditChoice();
         $appConfig['proVersion'] = defined('FLUENTCART_PRO_PLUGIN_VERSION') ? FLUENTCART_PRO_PLUGIN_VERSION : null;
         // Customer Rights 1.0.0 ships its own withdrawal screen; older releases expected core's.
         $appConfig['customerRightsUpdate'] = defined('FLUENT_CART_CUSTOMER_RIGHTS_VERSION')

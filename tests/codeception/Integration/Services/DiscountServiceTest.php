@@ -1048,4 +1048,124 @@ class DiscountServiceTest extends DatabaseTestCase
 
         $this->assertSame(1250, array_sum(array_column($result['cart_items'], 'itemwise_shipping_charge')));
     }
+
+    /**
+     * Spec: Cases/Integration/coupons.md [146]
+     *
+     * @dataProvider renewalDiscountCases
+     */
+    public function test_coupon_mix_gives_the_expected_first_payment_and_renewal_discounts(array $lines, array $coupons, array $firstPayment, array $renewal): void
+    {
+        $codes = [];
+        foreach ($coupons as $index => $coupon) {
+            $conditions = [
+                'is_recurring'        => Arr::get($coupon, 2) ? 'yes' : 'no',
+                'max_discount_amount' => Arr::get($coupon, 3, 0),
+            ];
+            $codes[] = $this->couponFactory->create([
+                'code'       => 'RENEWAL' . $index,
+                'type'       => Arr::get($coupon, 0),
+                'amount'     => Arr::get($coupon, 1),
+                'priority'   => $index + 1,
+                'conditions' => $conditions,
+            ])->code;
+        }
+
+        $items = array_map(function ($line) {
+            return $this->renewalCaseLine(...$line);
+        }, $lines);
+        $result = (new DiscountService($this->cartFactory->withCartItems($items)->create()))->applyCouponCodes($codes);
+
+        $this->assertSame($firstPayment, array_map('intval', array_column($result['cart_items'], 'coupon_discount')), 'first payment discount');
+        $this->assertSame($renewal, array_map(function ($item) {
+            return Arr::get($item, 'recurring_discounts.amount');
+        }, $result['cart_items']), 'renewal discount');
+    }
+
+    public static function renewalDiscountCases(): array
+    {
+        // Lines, coupons in the order applied ([type, amount, every renewal, max discount]),
+        // then the first-payment and renewal discount per line in cents (null: the line never renews).
+        return [
+            '$324 plan, $20 off every renewal' => [
+                [['plan', 32400]], [['fixed', 2000, true]], [2000], [2000],
+            ],
+            '$624 plan, $20 off every renewal' => [
+                [['plan', 62400]], [['fixed', 2000, true]], [2000], [2000],
+            ],
+            '$324 plan, $10 then $20 off every renewal' => [
+                [['plan', 32400]], [['fixed', 1000, true], ['fixed', 2000, true]], [3000], [3000],
+            ],
+            '$59 plan, 50% off the first payment only, then $20 off every renewal' => [
+                [['plan', 5900]], [['percentage', 50, false], ['fixed', 2000, true]], [4950], [2000],
+            ],
+            '$59 plan, $20 off every renewal, then 50% off the first payment only' => [
+                [['plan', 5900]], [['fixed', 2000, true], ['percentage', 50, false]], [3950], [2000],
+            ],
+            '$324 plan, $10 off the first payment only, then $20 off every renewal' => [
+                [['plan', 32400]], [['fixed', 1000, false], ['fixed', 2000, true]], [3000], [2000],
+            ],
+            '$59 plan, $50 off the first payment only, then $20 off every renewal' => [
+                [['plan', 5900]], [['fixed', 5000, false], ['fixed', 2000, true]], [5900], [2000],
+            ],
+            '$324 plan and a $324 one-time product, $20 off every renewal' => [
+                [['plan', 32400], ['once', 32400]], [['fixed', 2000, true]], [999, 1001], [2000, null],
+            ],
+            'Reverse-charge plan ($324 with VAT, $270 without), $20 off every renewal' => [
+                [['reverse-charge plan', 27000, 32400]], [['fixed', 2000, true]], [2000], [2000],
+            ],
+            'Plan with a trial and a $10 signup fee, $20 off every renewal' => [
+                [['trial plan', 32400, 1000]], [['fixed', 2000, true]], [1000], [null],
+            ],
+            '$324 plan, 10% off every renewal' => [
+                [['plan', 32400]], [['percentage', 10, true]], [3240], [3240],
+            ],
+            '$324 plan, 10% off every renewal, at most $15' => [
+                [['plan', 32400]], [['percentage', 10, true, 1500]], [1500], [1500],
+            ],
+            '$324 plan, $20 off every renewal, at most $15' => [
+                [['plan', 32400]], [['fixed', 2000, true, 1500]], [1500], [1500],
+            ],
+            '$100 plan and a $100 one-time product, 50% off the first payment only, then $20 off every renewal, at most $15' => [
+                [['plan', 10000], ['once', 10000]], [['percentage', 50, false], ['fixed', 2000, true, 1500]], [5750, 5750], [1500, null],
+            ],
+            '$59 plan, $50 off the first payment only, then $20 off every renewal, at most $15' => [
+                [['plan', 5900]], [['fixed', 5000, false], ['fixed', 2000, true, 1500]], [5900], [1500],
+            ],
+            '$324 plan, 10% then $20 off every renewal' => [
+                [['plan', 32400]], [['percentage', 10, true], ['fixed', 2000, true]], [5240], [5240],
+            ],
+            '$324 plan, $20 then 10% off every renewal' => [
+                [['plan', 32400]], [['fixed', 2000, true], ['percentage', 10, true]], [5040], [5040],
+            ],
+            '$324 plan, $10 off the first payment only, then 10% off every renewal' => [
+                [['plan', 32400]], [['fixed', 1000, false], ['percentage', 10, true]], [4140], [3240],
+            ],
+            '$59 plan, 50% off every renewal, then $20 off the first payment only' => [
+                [['plan', 5900]], [['percentage', 50, true], ['fixed', 2000, false]], [4950], [2950],
+            ],
+            '$59 plan, $20 off the first payment only, then 50% off every renewal' => [
+                [['plan', 5900]], [['fixed', 2000, false], ['percentage', 50, true]], [3950], [2950],
+            ],
+        ];
+    }
+
+    private function renewalCaseLine(string $kind, int $price, int $extra = 0): array
+    {
+        if ($kind === 'once') {
+            return CartFactory::makeCartItem(['unit_price' => $price]);
+        }
+
+        $line = CartFactory::makeSubscriptionItem(['unit_price' => $price]);
+        if ($kind === 'trial plan') {
+            $line['other_info']['trial_days'] = 14;
+            $line['other_info']['signup_fee'] = $extra;
+        }
+        if ($kind === 'reverse-charge plan') {
+            // Reverse charge lowers unit_price to the net price and keeps the gross price here.
+            $line['line_meta']['original_unit_price'] = $extra;
+        }
+
+        return $line;
+    }
 }

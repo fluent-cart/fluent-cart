@@ -145,6 +145,9 @@ class StatusHelper
                 ->where('status', Status::TRANSACTION_SUCCEEDED)
                 ->first();
             (new OrderPaid($order, $this->order->customer, $transaction, $this->paymentSource))->dispatch();
+        } elseif (Status::PAYMENT_PAID === $paymentStatus) {
+            // A renewal skips OrderPaid, so give it its invoice number here. Idempotent.
+            $order->generateReceiptNumber();
         }
 
         // Trigger any other payment status actions based on the payment status
@@ -296,6 +299,11 @@ class StatusHelper
             && $oldPaymentStatus !== $this->order->payment_status
             && $this->order->payment_status === Status::PAYMENT_PAID
         ) {
+            // Gateways that skip recordManualRenewal() reach the conversion here.
+            \FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode::completeStoreConversion(
+                $latestTransaction ?: OrderTransaction::query()->where('order_id', $this->order->id)->orderBy('id', 'desc')->first()
+            );
+
             do_action('fluent_cart/renewal_paid', ['order' => $this->order]);
         }
 
@@ -337,9 +345,18 @@ class StatusHelper
                 }
             }
 
-            if ($this->order->type !== 'renewal' && $oldPaymentStatus != $this->order->payment_status && $this->order->payment_status == Status::PAYMENT_PAID) {
-                (new OrderPaid($this->order, $this->order->customer, $latestTransaction, $this->paymentSource))->dispatch();
-            }  
+            if ($oldPaymentStatus != $this->order->payment_status && $this->order->payment_status == Status::PAYMENT_PAID) {
+                if ($this->order->type !== 'renewal') {
+                    (new OrderPaid($this->order, $this->order->customer, $latestTransaction, $this->paymentSource))->dispatch();
+                } else {
+                    // OrderPaid is skipped for renewals, and it is what numbers an order
+                    // paid after creation. A renewal paid through checkout (reactivation,
+                    // early installment payment, which a cart on-success action above
+                    // turns into a renewal) or a $0 renewal never reaches
+                    // SubscriptionRenewed either, so number it here. Idempotent.
+                    $this->order->generateReceiptNumber();
+                }
+            }
         }
 
         if ($oldOrderStatus != $this->order->status) {

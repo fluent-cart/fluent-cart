@@ -12,6 +12,7 @@ use FluentCart\App\Services\Tax\RenewalTaxRates;
 use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Models\Subscription;
 use FluentCart\App\Services\Payments\SubscriptionHelper;
+use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionService;
 use FluentCart\App\Modules\Subscriptions\Services\SystemChargeService;
 use FluentCart\Api\StoreSettings;
@@ -662,9 +663,15 @@ class RenewalService
             return;
         }
 
+        // The gateway confirmation converts the sub before this runs; its old invoices still need voiding.
+        $collectionMethods = ['manual', 'system'];
+        if (SubscriptionManagementMode::orderConvertedToAutomatic($order)) {
+            $collectionMethods[] = 'automatic';
+        }
+
         $subscription = Subscription::query()
             ->where('parent_order_id', $order->parent_id)
-            ->whereIn('collection_method', ['manual', 'system'])
+            ->whereIn('collection_method', $collectionMethods)
             ->whereIn('status', [
                 Status::SUBSCRIPTION_ACTIVE,
                 Status::SUBSCRIPTION_TRIALING,
@@ -674,6 +681,7 @@ class RenewalService
                 Status::SUBSCRIPTION_FAILING,
                 Status::SUBSCRIPTION_EXPIRING,
                 Status::SUBSCRIPTION_PAUSED,
+                Status::SUBSCRIPTION_COMPLETED,
             ])
             ->first();
 
@@ -683,6 +691,46 @@ class RenewalService
 
         // Idempotency: skip if subscription renewal was already processed for this invoice
         if ($order->getMeta('renewal_processed')) {
+            return;
+        }
+
+        // Paying early (Pay Now, Charge Now, Charge Next Renewal Now) pays the open invoice itself,
+        // so any other open invoice bills the period just paid (e.g. a reactivation checkout).
+        // A settling charge is already sent and only its reconcile job records it: leave it open,
+        // marked so the reconcile job voids it instead of retrying if the debit fails.
+        $chargeState = $subscription->getMeta('system_charge_state', []) ?: [];
+        $settlingOrderId = Arr::get($chargeState, 'status') === 'processing' ? (int) Arr::get($chargeState, 'order_id') : 0;
+        $settlingOrder = $settlingOrderId && $settlingOrderId !== (int) $order->id
+            ? Order::query()->where('id', $settlingOrderId)->whereIn('payment_status', [Status::PAYMENT_PENDING, Status::PAYMENT_SCHEDULED])->first()
+            : null;
+        if (!$settlingOrder) {
+            SubscriptionService::voidPendingRenewals(
+                $subscription,
+                /* translators: 1: renewal order number */
+                sprintf(__('Replaced by paid renewal order #%1$s', 'fluent-cart'), $order->invoice_no ?: $order->id)
+            );
+        } else {
+            $settlingOrder->updateMeta('replaced_by_order_id', (int) $order->id);
+        }
+
+        // Every voided invoice (this payment, an earlier cancel or expiry) bills a period now paid:
+        // mark it so its pay link refuses payment. Until a renewal is paid, it can still reactivate.
+        $voidedInvoices = Order::query()
+            ->where('parent_id', $order->parent_id)
+            ->where('type', Status::ORDER_TYPE_RENEWAL)
+            ->where('id', '!=', $order->id)
+            ->where('status', Status::ORDER_CANCELED)
+            ->where('payment_status', Status::PAYMENT_FAILED)
+            ->get();
+        foreach ($voidedInvoices as $voidedInvoice) {
+            if (!$voidedInvoice->getMeta('replaced_by_order_id')) {
+                $voidedInvoice->updateMeta('replaced_by_order_id', (int) $order->id);
+            }
+        }
+
+        // A gateway confirmation syncs before renewal_paid, so the final installment arrives completed.
+        // A converted sub is gateway-billed: recordManualRenewal() books its renewal.
+        if ($subscription->status === Status::SUBSCRIPTION_COMPLETED || !$subscription->usesRenewalEngine()) {
             return;
         }
 

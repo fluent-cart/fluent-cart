@@ -327,6 +327,13 @@ class PayPalSubscriptions extends AbstractSubscriptionModule
             return $paypalSubscription;
         }
 
+        if (PayPalHelper::isPlanOverridden($paypalSubscription, 'subscription', $subscriptionModel->id)) {
+            return new \WP_Error(
+                'paypal_plan_overridden',
+                __('This PayPal subscription does not use the plan price set by the store.', 'fluent-cart')
+            );
+        }
+
         $newPayment = false;
 
         $subscriptionStatus = (new SubscriptionManager)->getCorrectSubscriptionStatus(Arr::get($paypalSubscription, 'status'));

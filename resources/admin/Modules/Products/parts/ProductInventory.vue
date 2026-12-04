@@ -4,6 +4,7 @@ import {onMounted, ref} from "vue";
 import StockAdjuster from '@/Modules/Products/parts/StockAdjuster.vue';
 import SkuInput from '@/Modules/Products/parts/SkuInput.vue';
 import Animation from "@/Bits/Components/Animation.vue";
+import DynamicIcon from "@/Bits/Components/Icons/DynamicIcon.vue";
 import {translateNumber} from "@/utils/translator/Translator";
 import translate, {_x} from "@/utils/translator/Translator";
 import Rest from "@/utils/http/Rest";
@@ -140,6 +141,14 @@ const handleManageStockChange = (value) => {
               </el-table-column> -->
 
               <fct-table-column :label="translate('Total Stock')" width="120">
+                <template #header>
+                  {{ translate('Total Stock') }}
+                  <fct-tooltip :content="translate('Inventory_Same_Moment')" placement="top" :trigger="['hover', 'focus']">
+                    <span role="img" tabindex="0" :aria-label="translate('Inventory_Same_Moment')" class="inline-block align-middle">
+                      <DynamicIcon class="text-gray-500 w-4 h-4 cursor-help" name="InformationFill" aria-hidden="true"/>
+                    </span>
+                  </fct-tooltip>
+                </template>
                 <template #default="scope">
                   <div>
                     <fct-input

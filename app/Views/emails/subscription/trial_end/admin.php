@@ -5,6 +5,7 @@
  * @var \FluentCart\App\Models\Order $order
  * @var array $reminder
  */
+use FluentCart\App\Services\Payments\SubscriptionHelper;
 
 $endSide = \FluentCart\App\Services\Email\EmailDirection::end();
 
@@ -18,7 +19,7 @@ $daysBefore = preg_replace('/[^0-9]/', '', $stage);
 /* translators: %d: number of days */
 $daysText = !empty($daysBefore) ? sprintf(__('%d days', 'fluent-cart'), $daysBefore) : '';
 $renewalAmount = $subscription->recurring_total ?? 0;
-$billingInterval = $subscription->billing_interval ?? '';
+$billingInterval = SubscriptionHelper::getIntervalLabel($subscription);
 ?>
 
 <div class="space_bottom_30">

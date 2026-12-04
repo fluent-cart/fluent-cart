@@ -533,9 +533,14 @@ class S3 extends BaseStorageDriver
         }
 
         $resolvedCredentials = $this->resolveCredentials($data);
-        $accessKey = Arr::get($resolvedCredentials, 'access_key');
-        $secretKey = Arr::get($resolvedCredentials, 'secret_key');
+        // Non-scalar input becomes '' so verify() never gets a TypeError.
+        $str = function ($value) {
+            return is_scalar($value) ? (string) $value : '';
+        };
+        $accessKey = $str(Arr::get($resolvedCredentials, 'access_key'));
+        $secretKey = $str(Arr::get($resolvedCredentials, 'secret_key'));
         $sessionToken = Arr::get($resolvedCredentials, 'session_token');
+        $sessionToken = is_string($sessionToken) ? $sessionToken : null;
 
         if (empty($secretKey) || empty($accessKey)) {
             return new \WP_Error('invalid_credentials', __('Invalid credentials', 'fluent-cart'));
@@ -546,17 +551,20 @@ class S3 extends BaseStorageDriver
         $region = 'us-east-1';
 
         if (!$verifyOnlyCredentials) {
+            // Absent is null/''; any other non-string fails validation instead of reading as absent.
             $bucket = Arr::get($data, 'bucket');
+            $bucket = ($bucket === null || $bucket === '') ? '' : $bucket;
 
-            if ($bucket) {
+            if ($bucket !== '') {
                 $bucketValidation = S3InputValidator::validateBucket($bucket);
                 if (is_wp_error($bucketValidation)) {
                     return $bucketValidation;
                 }
 
                 $region = Arr::get($data, 'region');
+                $region = ($region === null || $region === '') ? '' : $region;
 
-                if ($region) {
+                if ($region !== '') {
                     $regionValidation = S3InputValidator::validateRegion($region);
                     if (is_wp_error($regionValidation)) {
                         return $regionValidation;

@@ -1,5 +1,7 @@
 <?php if ( ! defined( 'ABSPATH' ) ) exit; ?>
 <?php
+use FluentCart\App\Services\Payments\SubscriptionHelper;
+
 $endSide = \FluentCart\App\Services\Email\EmailDirection::end();
 ?>
 <?php if (isset($heading)): ?>
@@ -42,7 +44,7 @@ $endSide = \FluentCart\App\Services\Email\EmailDirection::end();
                     <td style="width:20%;text-align:<?php echo esc_attr($endSide); ?>">
                         <p style="font-size:14px;color:rgb(17,24,39);margin:0px;line-height:24px;margin-top:0px;margin-bottom:0px;margin-left:0px;margin-right:0px">
                             <?php echo \FluentCart\App\Services\Email\EmailDirection::amount(\FluentCart\App\Helpers\Helper::toDecimal($transaction->total)); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-                            (<?php echo esc_html($subscription->billing_interval); ?>)
+                            (<?php echo esc_html(SubscriptionHelper::getIntervalLabel($subscription)); ?>)
                         </p>
                     </td>
                 </tr>

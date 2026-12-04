@@ -9,6 +9,7 @@ use FluentCart\App\Models\ShippingMethod;
 use FluentCart\App\Models\TaxClass;
 use FluentCart\App\Models\TaxRate;
 use FluentCart\App\Modules\PaymentMethods\Core\GatewayManager;
+use FluentCart\Framework\Support\Arr;
 use Tests\Support\Doubles\CheckoutGateway;
 use Tests\Support\Factory\CartFactory;
 use Tests\Support\Factory\ProductFactory;
@@ -89,6 +90,66 @@ trait PlacesCheckoutOrders
     protected function acceptStubPayments(): void
     {
         CheckoutGateway::$forcedPaymentResult = null;
+    }
+
+    /**
+     * Stand in for a Pro pricing rule that makes every line free. The page side
+     * runs on `fluent_cart/cart/item_dynamic_discount`; with `$persist`, the
+     * discount is also written into the saved cart on `before_order_processing`,
+     * as DynamicDiscountPersister does. Remove both hooks in `_after`.
+     */
+    protected function makeEveryLineFreeByRule(bool $persist = true): void
+    {
+        $discount = function ($items) {
+            foreach ((array) $items as $key => $item) {
+                $subtotal = (int) Arr::get($item, 'subtotal', 0);
+                $item['manual_discount'] = $subtotal - (int) Arr::get($item, 'coupon_discount', 0);
+                $item['discount_total'] = $subtotal;
+                $item['line_total'] = 0;
+                $items[$key] = $item;
+            }
+
+            return $items;
+        };
+        add_filter('fluent_cart/cart/item_dynamic_discount', $discount, 10, 2);
+
+        if ($persist) {
+            add_action('fluent_cart/checkout/before_order_processing', function ($data) use ($discount) {
+                $cart = Arr::get($data, 'cart');
+                $cart->cart_data = $discount($cart->cart_data);
+                $cart->save();
+            });
+        }
+    }
+
+    /**
+     * The filter chargeForOfflinePayment() added. Kept so `_after` can remove
+     * it alone: TaxModule also hooks `fluent_cart/cart/fees`.
+     */
+    protected ?\Closure $offlinePaymentFee = null;
+
+    /**
+     * Add a fee only when the order is paid offline, the method place-order
+     * forces for a free cart. Remove it in `_after` with removeOfflinePaymentFee().
+     */
+    protected function chargeForOfflinePayment(int $cents): void
+    {
+        $this->offlinePaymentFee = function ($fees, $args) use ($cents) {
+            if (Arr::get($args, 'payment_method') === 'offline_payment') {
+                $fees[] = ['key' => 'offline_handling', 'label' => 'Offline handling', 'amount' => $cents, 'source' => 'custom'];
+            }
+
+            return $fees;
+        };
+        add_filter('fluent_cart/cart/fees', $this->offlinePaymentFee, 10, 2);
+    }
+
+    protected function removeOfflinePaymentFee(): void
+    {
+        if ($this->offlinePaymentFee) {
+            remove_filter('fluent_cart/cart/fees', $this->offlinePaymentFee, 10);
+            $this->offlinePaymentFee = null;
+        }
     }
 
     /**

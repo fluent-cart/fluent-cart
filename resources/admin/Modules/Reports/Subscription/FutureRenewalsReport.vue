@@ -73,7 +73,7 @@
             </Card.Header>
             <Card.Body>
               <fct-skeleton v-if="loading" animated :rows="6" />
-              <div v-else-if="!data.totalRenewals" class="py-10 text-center text-sm text-system-light dark:text-gray-400">
+              <div v-else-if="!data.totalRenewals && !data.wont_renew?.count" class="py-10 text-center text-sm text-system-light dark:text-gray-400">
                 {{ translate('No renewal is scheduled in this horizon') }}
               </div>
               <div v-else ref="chartRef" class="w-full h-[340px]"></div>
@@ -264,7 +264,7 @@ const pageInfo = computed(() => {
 const ratesInfo = translate('SubRpt_Share_Renewals');
 
 const render = () => {
-    if (!chartRef.value || loading.value || !data.value.totalRenewals) return;
+    if (!chartRef.value || loading.value || (!data.value.totalRenewals && !data.value.wont_renew?.count)) return;
     if (chart && chart.getDom() !== chartRef.value) {
         chart.dispose();
         chart = null;

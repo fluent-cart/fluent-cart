@@ -166,7 +166,7 @@ import Labels from "@/Modules/Parts/Labels/Label.vue";
 import DynamicTemplates from "@/Bits/Components/DynamicTemplates/DynamicTemplates.vue";
 import {ArrowDown, ArrowRight} from '@element-plus/icons-vue';
 import {Container as CardContainer, Header as CardHeader, Body as CardBody} from '@/Bits/Components/Card/Card.js';
-import Arr from "@/utils/support/Arr";
+import {restNotFound} from "@/utils/http/restError";
 import Notify from "@/utils/Notify";
 import Rest from "@/utils/http/Rest";
 import IconButton from "@/Bits/Components/Buttons/IconButton.vue";
@@ -310,11 +310,9 @@ export default {
             this.subscriptions = this.customer.subscriptions;
           })
           .catch((errors) => {
-            if (errors.code === 'fluent_cart_entity_not_found') {
-              this.notFound.show = true;
-              this.notFound.buttonText = Arr.get(errors, 'data.buttonText');
-              this.notFound.message = Arr.get(errors, 'data.message');
-              this.notFound.route = Arr.get(errors, 'data.route');
+            const notFound = restNotFound(errors);
+            if (notFound) {
+              this.notFound = {show: true, ...notFound};
             } else {
               if (errors.status_code == '422') {
                 Notify.validationErrors(errors);

@@ -299,6 +299,30 @@ class SubscriptionHelper
     }
 
     /**
+     * Translated billing interval for display, e.g. "Monthly" or "per 2 weeks".
+     */
+    public static function getIntervalLabel($subscription): string
+    {
+        // An imported every-N plan stores its base period, so "weekly" can mean every 2 weeks.
+        // The email preview passes a stand-in object, which has no schedule.
+        $schedule = $subscription instanceof Subscription ? self::getBillingSchedule($subscription) : null;
+        $count = $schedule ? (int) Arr::get($schedule, 'interval', 1) : 1;
+        if ($count > 1) {
+            return sprintf(
+            /* translators: %1$d is the count number, %2$s is the plural unit name (e.g., days, months, years) */
+                __('per %1$d %2$s', 'fluent-cart'),
+                $count,
+                Helper::getTranslatedIntervalUnitPlural((string) Arr::get($schedule, 'period'), $count)
+            );
+        }
+
+        $interval = (string) ($subscription->billing_interval ?? '');
+        $labels = array_column(Helper::getAvailableSubscriptionIntervalOptions(), 'label', 'value');
+
+        return (string) Arr::get($labels, $interval, $interval);
+    }
+
+    /**
      * Keep only anchor keys valid for the period and inside calendar range.
      * gmmktime() silently renormalizes out-of-range values (month 15 rolls
      * into the next year, day -3 into the previous month), so a corrupt

@@ -782,6 +782,7 @@ class CheckoutRenderer
             'type' => 'textarea',
             'id' => $fieldId,
             'name' => 'order_notes',
+            'value' => Arr::get($this->cart->checkout_data, 'form_data.order_notes', ''),
             'aria-label' => __('Order Notes', 'fluent-cart'),
             'placeholder' => __('Notes about your order, e.g. Leave it at my doorstep.', 'fluent-cart'),
             'extra_atts' => [
@@ -899,7 +900,6 @@ class CheckoutRenderer
             }
         }
 
-        $selectedPaymentMethod = Arr::get($this->cart->checkout_data, 'form_data._fct_pay_method', '');
         $activePaymentMethods = PaymentMethods::getActiveMethodInstance($this->cart);
         $hadActiveMethods = !empty($activePaymentMethods);
 
@@ -907,31 +907,13 @@ class CheckoutRenderer
             'cart' => $this->cart
         ]);
 
-        if (!$selectedPaymentMethod && !empty($activePaymentMethods)) {
-            // reset() not [0] — the filter above may return a non-zero-indexed array.
-            $firstMethod = reset($activePaymentMethods);
-            $selectedPaymentMethod = $firstMethod ? $firstMethod->getMeta('route') : '';
-        }
-
-        /**
-         * The payment method rendered as checked. An add-on that renders its own
-         * selector outside this list (e.g. saved payment methods) returns a route
-         * that is not in the list, so no gateway here is checked — the page then
-         * arrives with the add-on's choice already selected instead of a gateway
-         * being checked first and switched over by JS after load.
-         *
-         * @param string $selectedPaymentMethod
-         * @param array  $context ['cart' => Cart, 'payment_methods' => array]
-         */
-        $selectedPaymentMethod = (string) apply_filters('fluent_cart/checkout/selected_payment_method', $selectedPaymentMethod, [
-            'cart'            => $this->cart,
-            'payment_methods' => $activePaymentMethods
-        ]);
+        $selectedPaymentMethod = (string) PaymentMethods::getEffectiveMethod($this->cart, $activePaymentMethods);
+        $taxByGateway = PaymentMethods::involvesGatewayTax($this->cart, $activePaymentMethods);
 
         $checkoutMethodStyle = $this->storeSettings->get('checkout_method_style', 'logo');
 
         ?>
-            <div id="fluent_payment_methods" class="fluent_payment_methods fct-collapse__inner">
+            <div id="fluent_payment_methods" class="fluent_payment_methods fct-collapse__inner"<?php echo $taxByGateway ? ' data-fct-tax-by-gateway' : ''; ?>>
                 <div class="fct_checkout_form_section" aria-labelledby="payment_methods_label" role="radiogroup">
                     <div class="fct_form_section_header">
                         <h4 id="payment_methods_label" class="fct_form_section_header_label">

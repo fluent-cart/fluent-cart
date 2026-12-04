@@ -19,6 +19,15 @@ class TaxRenderer
 
     public function renderTaxRow($cart, $atts = ''): void
     {
+        if (!empty(Arr::get($cart->checkout_data, 'gateway_collects_tax')) && TaxModule::isTaxEnabled()) {
+            ?>
+            <li <?php echo $atts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
+                <span class="fct_summary_label"><?php echo esc_html__('Tax is calculated at payment.', 'fluent-cart'); ?></span>
+            </li>
+            <?php
+            return;
+        }
+
         if ($this->getCheckoutTaxBreakdownDisplayMode() === 'simplified') {
             return;
         }

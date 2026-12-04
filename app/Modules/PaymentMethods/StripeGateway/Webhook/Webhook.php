@@ -2,6 +2,7 @@
 
 namespace FluentCart\App\Modules\PaymentMethods\StripeGateway\Webhook;
 
+use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\OrderTransaction;
@@ -9,6 +10,7 @@ use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\PaymentMethods\StripeGateway\API\API;
 use FluentCart\App\Modules\PaymentMethods\StripeGateway\Confirmations;
 use FluentCart\App\Modules\PaymentMethods\StripeGateway\StripeHelper;
+use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionService;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\Framework\Support\Arr;
@@ -183,6 +185,7 @@ class Webhook
         if ($eventType === 'charge.refunded' || $eventType === 'charge.succeeded') {
             $paymentIntent = $vendorDataObject->payment_intent;
             $orderTransaction = OrderTransaction::query()->where('vendor_charge_id', $paymentIntent)
+                ->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)
                 ->where('transaction_type', 'charge')
                 ->first();
 
@@ -206,6 +209,7 @@ class Webhook
 
             $subscription = Subscription::query()
                 ->where('vendor_subscription_id', $vendorSubscriptionId)
+                ->whereIn('current_payment_method', StripeHelper::PAYMENT_METHODS)
                 ->first();
 
             if ($subscription) {
@@ -222,6 +226,7 @@ class Webhook
         if ($eventType === 'charge.dispute.created' || $eventType === 'charge.dispute.closed') {
             $paymentIntent = $vendorDataObject->payment_intent;
             $orderTransaction = OrderTransaction::query()->where('vendor_charge_id', $paymentIntent)
+                ->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)
                 ->first();
 
             if ($orderTransaction) {
@@ -248,7 +253,7 @@ class Webhook
         $orderHash = Arr::get($metaData, 'fct_ref_id', false);
 
         if ($orderHash) {
-            $referencedOrder = Order::query()->where('uuid', $orderHash)->first();
+            $referencedOrder = Order::query()->where('uuid', $orderHash)->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)->first();
 
             if (!$referencedOrder) {
                 $this->unresolvedReason = __('Event references an order that does not exist here.', 'fluent-cart');
@@ -291,6 +296,10 @@ class Webhook
             $refId = Arr::get($vendorInvoiceObject, 'subscription_details.metadata.fct_ref_id', null);
             if ($refId) {
                 $parentOrder = Order::query()->where('uuid', $refId)->first();
+            }
+            // A Stripe subscription created at a reactivation carries the renewal order's uuid.
+            if ($parentOrder && $parentOrder->type === Status::ORDER_TYPE_RENEWAL && $parentOrder->parent_id) {
+                $parentOrder = Order::query()->where('id', $parentOrder->parent_id)->first();
             }
         }
 
@@ -338,6 +347,53 @@ class Webhook
         $chargeCurrency = Arr::get($vendorInvoiceObject, 'currency', null);
         if ($chargeCurrency && StripeHelper::isZeroDecimal($chargeCurrency)) {
             $amountPaid = $amountPaid * 100;
+        }
+
+        // A paid invoice of a replaced Stripe subscription must not renew or cancel this one.
+        // Only a recorded replacement counts: a gateway reactivation saves the new id before
+        // it is paid, and an abandoned one leaves the old subscription live and billing.
+        if (
+            (string)$vendorSubscriptionId !== (string)$subscription->vendor_subscription_id
+            && SubscriptionManagementMode::isReplacedVendorId($subscription, (string)$vendorSubscriptionId)
+        ) {
+            $invoiceId = (string)Arr::get($vendorInvoiceObject, 'id', '');
+            $claimKey = 'fct_stripe_replaced_sub_paid_' . $invoiceId;
+            if (add_option($claimKey, '1', '', false)) {
+                // The claim is released on a throw: a held claim would skip the only refund alert.
+                try {
+                    $amount = Helper::toDecimal($amountPaid, true, $chargeCurrency ? strtoupper($chargeCurrency) : null);
+                    $dashboardUrl = 'https://dashboard.stripe.com/' . ($parentOrder->mode === 'test' ? 'test/' : '');
+                    if ($paymentIntentId) {
+                        $description = sprintf(
+                            /* translators: 1: Stripe invoice id, 2: Stripe subscription id, 3: amount, 4: payment intent id, 5: Stripe payment URL */
+                            __('Invoice %1$s of replaced Stripe subscription %2$s was paid (%3$s, payment %4$s). No renewal was recorded. Refund it in Stripe: %5$s', 'fluent-cart'),
+                            $invoiceId,
+                            $vendorSubscriptionId,
+                            $amount,
+                            $paymentIntentId,
+                            $dashboardUrl . 'payments/' . $paymentIntentId
+                        );
+                    } else {
+                        $description = sprintf(
+                            /* translators: 1: Stripe invoice id, 2: Stripe subscription id, 3: amount, 4: Stripe invoice URL */
+                            __('Invoice %1$s of replaced Stripe subscription %2$s was paid (%3$s). No renewal was recorded. Refund it in Stripe: %4$s', 'fluent-cart'),
+                            $invoiceId,
+                            $vendorSubscriptionId,
+                            $amount,
+                            $dashboardUrl . 'invoices/' . $invoiceId
+                        );
+                    }
+                    $subscription->addLog(__('Replaced Stripe subscription was paid', 'fluent-cart'), $description, 'error');
+                    fluent_cart_error_log(
+                        'Stripe Webhook: paid invoice of replaced subscription. Subscription ID: ' . $subscription->id,
+                        'Invoice: ' . $invoiceId . ', vendor subscription: ' . $vendorSubscriptionId . ', payment intent: ' . $paymentIntentId . ', amount: ' . $amountPaid
+                    );
+                } catch (\Throwable $e) {
+                    delete_option($claimKey);
+                    throw $e;
+                }
+            }
+            return false;
         }
 
         $transactionData = [

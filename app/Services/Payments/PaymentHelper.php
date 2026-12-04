@@ -2,6 +2,7 @@
 
 namespace FluentCart\App\Services\Payments;
 
+use FluentCart\Api\PaymentMethods;
 use FluentCart\Api\StoreSettings;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Helpers\Status;
@@ -151,10 +152,10 @@ class PaymentHelper
      *This will be hooked from basePaymentMethod
      * validate payment method is active for checkout items, before order creation
     */
-    public static function validateAndGetPayMethod($cartCheckoutHelper, $orderData, $extraCharge = 0)
+    public static function validateAndGetPayMethod($cartCheckoutHelper, $orderData, $extraCharge = 0, $shownFree = false)
     {
         $paymentMethod = Arr::get($orderData, 'others._fct_pay_method');
-        $isZeroPayment = $cartCheckoutHelper->getItemsAmountTotal(false, false) + $extraCharge <= 0;
+        $isZeroPayment = $shownFree || $cartCheckoutHelper->getItemsAmountTotal(false, false) + $extraCharge <= 0;
         $zeroMethodForced = false;
         if ($isZeroPayment && $cartCheckoutHelper->getCart()->getEstimatedRecurringTotal() <= 0) {
             $paymentMethod = apply_filters('fluent_cart/default_payment_method_for_zero_payment', 'offline_payment', []);
@@ -197,11 +198,7 @@ class PaymentHelper
         // keeps the customer-picked gateway and must pass the gate like any other.
         $cart = $cartCheckoutHelper->getCart();
         if ($cart && !$zeroMethodForced) {
-            $allowedGateways = apply_filters('fluent_cart/checkout_active_payment_methods', [$gateway], [
-                'cart' => $cart
-            ]);
-
-            if (!in_array($gateway, (array) $allowedGateways, true)) {
+            if (!static::isOfferedForCart($gateway, $cart)) {
                 wp_send_json(
                     [
                         'status'  => 'failed',
@@ -213,6 +210,20 @@ class PaymentHelper
         }
 
         return $paymentMethod;
+    }
+
+    /**
+     * Whether checkout offers this gateway for the cart: the same filtered list the page renders. The Pro
+     * saved card renders outside that list and Pro strips it from any list holding a real gateway, so it
+     * is checked on its own.
+     */
+    public static function isOfferedForCart($gateway, $cart): bool
+    {
+        $allowedGateways = $gateway->getMeta('route') === 'fct_saved_card'
+            ? apply_filters('fluent_cart/checkout_active_payment_methods', [$gateway], ['cart' => $cart])
+            : PaymentMethods::getCheckoutMethods($cart);
+
+        return in_array($gateway, (array) $allowedGateways, true);
     }
 
     public static function updateTransactionRefundedTotal($parentTransaction, $refundedAmount)

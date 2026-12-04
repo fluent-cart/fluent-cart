@@ -630,6 +630,10 @@ class SubscriptionReminderService extends ReminderService
             return false;
         }
 
+        if ($subscription->isCancelScheduled()) {
+            return false;
+        }
+
         // Skip if the subscription has been upgraded to a new plan (subscription or lifetime)
         if (Arr::get($subscription->config, 'upgraded_to_order_id')) {
             return false;

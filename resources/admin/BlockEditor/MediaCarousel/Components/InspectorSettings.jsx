@@ -54,6 +54,8 @@ const { carousel_settings } = attributes;
                                                             product_id: '',
                                                         });
                                                         setSelectedVariations({});
+                                                        // The chips and preview read this; the block's loader effect skips an empty selection.
+                                                        setSelectedProduct([]);
                                                         return;
                                                     }
 

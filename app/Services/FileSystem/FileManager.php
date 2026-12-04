@@ -3,6 +3,7 @@
 namespace FluentCart\App\Services\FileSystem;
 
 use FluentCart\Api\StorageDrivers;
+use FluentCart\App\Modules\StorageDrivers\BaseStorageDriver;
 use FluentCart\App\Services\FileSystem\Drivers\BaseDriver;
 use FluentCart\App\Services\FileSystem\Drivers\Local\LocalDriver;
 use FluentCart\App\Services\FileSystem\Drivers\S3\S3Driver;
@@ -90,8 +91,13 @@ class FileManager
         }
 
         $driverClass = $storage->getDriverClass();
+        $driver = new $driverClass($this->dirPath, $this->dirName);
 
-        return new $driverClass($this->dirPath, $this->dirName);
+        if ($driver instanceof BaseDriver && $storage instanceof BaseStorageDriver) {
+            $driver->setStorageDriver($storage);
+        }
+
+        return $driver;
     }
 
 

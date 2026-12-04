@@ -12,7 +12,9 @@ const response = vi.hoisted(() => ({
     template_payload: {driver: 'r2', driver_label: 'Cloudflare R2'},
 }));
 
-vi.mock('vue-router', () => ({useRoute: () => ({name: 'r2'})}));
+const route = vi.hoisted(() => ({name: 'r2', meta: {}}));
+
+vi.mock('vue-router', () => ({useRoute: () => route}));
 vi.mock('@/utils/http/Rest', () => ({default: {get: () => Promise.resolve(response), post: vi.fn()}}));
 vi.mock('@/utils/Notify', () => ({default: {error: () => {}, success: () => {}}}));
 vi.mock('@/utils/translator/Translator', () => ({default: text => text}));
@@ -53,6 +55,7 @@ const byClass = (root, name) => root.findAll(node => String(node.className).spli
 
 afterEach(() => {
     delete globalThis.window.fluent_cart_admin;
+    route.meta = {};
 });
 
 describe('storage settings screen', () => {
@@ -74,6 +77,15 @@ describe('storage settings screen', () => {
         expect(received.data.route_name).toBe('r2');
         // The plugin's screen saves itself.
         expect(byClass(root, 'fct-setting-header-action')).toHaveLength(0);
+    });
+
+    it('titles the page with the driver route title, falling back to the slug', async () => {
+        const headings = (root) => root.findAll(node => node.attrs?.role === 'heading').map(node => node.textContent);
+
+        expect(headings(await mount({}))).toEqual(['R2']);
+
+        route.meta = {title: 'My Spaces'};
+        expect(headings(await mount({}))).toEqual(['My Spaces']);
     });
 
     it('keeps core\'s form when no plugin registered a screen', async () => {

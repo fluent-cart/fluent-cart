@@ -47,8 +47,9 @@
   &__header {
     @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2 mb-5 min-h-9;
   }
+  // Auto basis: a title that does not fit next to the actions pushes them to the next line.
   &__heading {
-    @apply flex flex-1 flex-wrap items-center gap-2 min-w-0;
+    @apply flex flex-auto flex-wrap items-center gap-2 min-w-0;
   }
   &__leading {
     @apply flex items-center;
@@ -69,9 +70,11 @@
   [dir="rtl"] &__crumb-separator svg {
     transform: scaleX(-1);
   }
+  // Names and license keys can be one long word; break it instead of overflowing.
   &__title {
-    @apply m-0 text-[20px] leading-[28px] font-medium;
+    @apply m-0 min-w-0 text-[20px] leading-[28px] font-medium;
     color: var(--fct-text);
+    overflow-wrap: anywhere;
   }
   &__status {
     @apply flex items-center gap-2;
@@ -94,7 +97,7 @@
 
   // Settings-style bar: full-width white strip, smaller title.
   &--bar > &__header {
-    @apply mt-[1px] mb-0 min-h-[52px] px-7 flex-nowrap border-0 border-b border-solid;
+    @apply mt-[1px] mb-0 min-h-[52px] px-7 py-1.5 border-0 border-b border-solid;
     background: var(--fct-surface);
     border-color: var(--fct-border);
   }
@@ -490,5 +493,11 @@
   }
   &__sidebar {
     @apply 1xl:w-[360px] 1xl:shrink-0 gap-5;
+  }
+}
+
+#wpbody-content .fct-page__actions {
+  * {
+    letter-spacing: 0px !important;
   }
 }

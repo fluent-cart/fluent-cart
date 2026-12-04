@@ -39,6 +39,10 @@ class CustomCheckout
             die('Order already completed!');
         }
 
+        if ($order->type === Status::ORDER_TYPE_RENEWAL && $order->getMeta('replaced_by_order_id')) {
+            die('This invoice is already paid by another order.');
+        }
+
         $totalDue = $order->total_amount - $order->paid;
 
         if ($totalDue <= 0) {

@@ -405,6 +405,13 @@ class SubscriptionService
             $subscriptionUpdateArgs['canceled_at'] = gmdate('Y-m-d H:i:s');
         }
 
+        // An undone cancel must not leave a future canceled_at, which reads as a scheduled cancel.
+        if ($oldStatus === Status::SUBSCRIPTION_CANCELED
+            && in_array($givenSubscriptionStatus, [Status::SUBSCRIPTION_ACTIVE, Status::SUBSCRIPTION_TRIALING], true)
+            && !array_key_exists('canceled_at', $subscriptionUpdateArgs)) {
+            $subscriptionUpdateArgs['canceled_at'] = NULL;
+        }
+
         $subscriptionModel->fill($subscriptionUpdateArgs);
         $dirtyData = $subscriptionModel->getDirty();
 
@@ -537,6 +544,9 @@ class SubscriptionService
     public static function recordManualRenewal(Subscription $subscriptionModel, OrderTransaction $transaction, $args = [])
     {
         $renewalOrder = $transaction->order;
+
+        // Before the renewal is booked: the event owner below is chosen by collection method.
+        SubscriptionManagementMode::completeStoreConversion($transaction, $subscriptionModel);
 
         $settledAt = Arr::get((array) $transaction->meta, 'settled_at');
 
@@ -791,7 +801,9 @@ class SubscriptionService
      */
     public static function reactivateSubscriptionLocally(Subscription $subscription)
     {
-        if (!$subscription->usesRenewalEngine()) {
+        $toStoreBilling = !$subscription->usesRenewalEngine() && $subscription->shouldSubscriptionActiveLocally();
+
+        if (!$subscription->usesRenewalEngine() && !$toStoreBilling) {
             return new \WP_Error(
                 'unsupported_local_reactivation',
                 __('This subscription must be reactivated through its payment gateway.', 'fluent-cart')
@@ -818,12 +830,19 @@ class SubscriptionService
                 ->first();
 
             // Re-check under the lock: canReactivate() ran on pre-lock state.
-            $subscription->fill([
-                'status'            => $locked ? $locked->status : $subscription->status,
-                'next_billing_date' => $locked ? $locked->next_billing_date : $subscription->next_billing_date,
-            ]);
+            if ($locked) {
+                $subscription->fill([
+                    'status'                 => $locked->status,
+                    'next_billing_date'      => $locked->next_billing_date,
+                    'vendor_subscription_id' => $locked->vendor_subscription_id,
+                    'current_payment_method' => $locked->current_payment_method,
+                    'config'                 => $locked->config,
+                ]);
+            }
 
-            if (!$locked || !$subscription->canReactivate()) {
+            if (!$locked || !$subscription->canReactivate()
+                || $locked->collection_method !== $subscription->collection_method
+                || ($toStoreBilling && !$subscription->shouldSubscriptionActiveLocally())) {
                 $wpdb->query('ROLLBACK');
                 return new \WP_Error(
                     'cannot_reactivate',
@@ -832,6 +851,8 @@ class SubscriptionService
             }
 
             $oldStatus = $subscription->status;
+            $oldPaymentMethod = (string) $subscription->current_payment_method;
+            $oldVendorId = (string) $subscription->vendor_subscription_id;
 
             $pendingOrderIds = Order::query()
                 ->where('type', Status::ORDER_TYPE_RENEWAL)
@@ -894,14 +915,40 @@ class SubscriptionService
                 $reactivationData['next_billing_date'] = gmdate('Y-m-d H:i:s', $guessedTs);
             }
 
+            // Store-managed billing never keeps a gateway biller: FluentCart invoices the
+            // next renewal, and paying it with a saved card promotes the sub to system.
+            if ($toStoreBilling) {
+                $config = is_array($subscription->config) ? $subscription->config : [];
+                $config[SubscriptionManagementMode::CONFIG_KEY] = SubscriptionManagementMode::STORE_MANAGED;
+                $reactivationData['collection_method'] = 'manual';
+                $reactivationData['vendor_subscription_id'] = null;
+                $reactivationData['config'] = $config;
+            }
+
             $subscription->fill($reactivationData)->save();
             $subscription->deleteMeta('validity_expired_at');
+            if ($toStoreBilling) {
+                SubscriptionManagementMode::rememberReplacedVendorId($subscription, $oldVendorId);
+            }
 
             $wpdb->query('COMMIT');
         } catch (\Throwable $e) {
             $wpdb->query('ROLLBACK');
 
             return new \WP_Error('reactivation_failed', $e->getMessage());
+        }
+
+        if ($toStoreBilling) {
+            $subscription->addLog(
+                'Converted to store billing',
+                sprintf('Reactivated within the paid period. FluentCart now bills the renewals; gateway subscription %s is replaced.', $oldVendorId ?: '-'),
+                'info'
+            );
+
+            // A canceled or expired gateway subscription has already stopped billing.
+            if ($oldVendorId && !in_array($oldStatus, [Status::SUBSCRIPTION_CANCELED, Status::SUBSCRIPTION_EXPIRED], true)) {
+                $subscription->cancelReplacedVendorSubscription($oldPaymentMethod, $oldVendorId, __('Subscription reactivated', 'fluent-cart'));
+            }
         }
 
         do_action('fluent_cart/payments/subscription_status_changed', [
@@ -1093,7 +1140,7 @@ class SubscriptionService
                 // Sync companion fields; syncSubscriptionStates is intentionally
                 // not used here because its EOT check recalculates bill_count and
                 // can silently override the admin's explicit status choice.
-                if ($value === Status::SUBSCRIPTION_CANCELED && empty($subscription->canceled_at)) {
+                if ($value === Status::SUBSCRIPTION_CANCELED && (empty($subscription->canceled_at) || strtotime($subscription->canceled_at) > time())) {
                     $updates['canceled_at'] = gmdate('Y-m-d H:i:s');
                 } elseif (in_array($value, [Status::SUBSCRIPTION_ACTIVE, Status::SUBSCRIPTION_TRIALING])) {
                     $updates['canceled_at'] = null;
@@ -1446,16 +1493,21 @@ class SubscriptionService
     }
 
     /**
-     * Void all pending renewal invoices for a subscription.
+     * Void all pending renewal invoices for a subscription, or only $invoiceId when given.
      * Sets order status to canceled and payment_status to failed.
      */
-    public static function voidPendingRenewals(Subscription $subscription, string $reason = ''): void
+    public static function voidPendingRenewals(Subscription $subscription, string $reason = '', int $invoiceId = 0): void
     {
-        $pendingInvoices = Order::query()
+        $query = Order::query()
             ->where('parent_id', $subscription->parent_order_id)
             ->where('type', 'renewal')
-            ->whereIn('payment_status', [Status::PAYMENT_PENDING, Status::PAYMENT_SCHEDULED])
-            ->get();
+            ->whereIn('payment_status', [Status::PAYMENT_PENDING, Status::PAYMENT_SCHEDULED]);
+
+        if ($invoiceId) {
+            $query->where('id', $invoiceId);
+        }
+
+        $pendingInvoices = $query->get();
 
         foreach ($pendingInvoices as $invoice) {
             if ($subscription->isSystem()) {

@@ -5,11 +5,12 @@
  * @var \FluentCart\App\Models\Order $order
  * @var string $reason
  */
+use FluentCart\App\Services\Payments\SubscriptionHelper;
 
 $endSide = \FluentCart\App\Services\Email\EmailDirection::end();
 
 $renewalAmount = $subscription->recurring_total ?? 0;
-$billingInterval = $subscription->billing_interval ?? '';
+$billingInterval = SubscriptionHelper::getIntervalLabel($subscription);
 $reactivateUrl = $subscription->getReactivateUrl();
 $accessUntilLabel = \FluentCart\App\Services\DateTime\DateFormatter::format($subscription->next_billing_date, false, $order);
 ?>

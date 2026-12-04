@@ -544,7 +544,9 @@ class CustomerController extends Controller
             ], 422);
         }
 
-        // The log stores the acting staff user, so this is the audit trail.
+        // The log stores the acting staff user, so this is the audit trail. Verifying can merge
+        // the clicked record away, so log on the record the account keeps.
+        $customer = Customer::query()->where('user_id', (int) $user->ID)->orderBy('id')->first() ?: $customer;
         $customer->addLog(
             __('Email marked as verified', 'fluent-cart'),
             sprintf(

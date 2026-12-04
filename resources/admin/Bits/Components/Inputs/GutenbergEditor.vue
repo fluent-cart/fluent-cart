@@ -57,9 +57,9 @@ const handleDialogLoad = () => {
         const link = e.target.closest('a[href]');
         if (link && !link.target && !link.getAttribute('onclick')) {
           const href = link.getAttribute('href');
-          if (href && (href.startsWith('/') || href.startsWith('http'))) {
+          // An off-site link keeps its default so the click is not swallowed.
+          if (href && (href.startsWith('/') || href.startsWith('http')) && navigateSafely(href)) {
             e.preventDefault();
-            window.parent.postMessage({ type: 'navigateTo', content: href }, '*');
           }
         }
       }, true);
@@ -109,8 +109,38 @@ const reloadDialog = () => {
 };
 
 
+const navigateSafely = (content) => {
+  if (typeof content !== 'string' || !content.trim()) {
+    return false;
+  }
+
+  let url;
+  try {
+    url = new URL(content, window.location.href);
+  } catch (e) {
+    return false;
+  }
+
+  if (!['http:', 'https:'].includes(url.protocol) || url.origin !== window.location.origin) {
+    return false;
+  }
+
+  closeDialog();
+  window.location.href = url.href;
+  return true;
+};
+
 const contentChanged = (event) => {
-  const {type, content} = event.data;
+  const editorWindow = dialogIframeRef.value?.contentWindow;
+  if (event.origin !== window.location.origin || !editorWindow || event.source !== editorWindow) {
+    return;
+  }
+
+  if (!event.data || typeof event.data !== 'object' || Array.isArray(event.data)) {
+    return;
+  }
+
+  const {type} = event.data;
 
   if (type === 'gutenbergContentChanged') {
     reloadPreview();
@@ -119,11 +149,6 @@ const contentChanged = (event) => {
   // Classic editor (Gutenberg disabled) finished its Update form submit.
   if (type === 'classicEditorSaved') {
     closeDialog();
-  }
-
-  if (type === 'navigateTo') {
-    closeDialog();
-    window.location.href = content;
   }
 }
 

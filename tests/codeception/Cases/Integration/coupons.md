@@ -242,3 +242,14 @@
 - [x] 143. Submitting a non-stackable coupon first and a stackable coupon together in one batch keeps the non-stackable coupon and rejects the stackable one.
 - [x] 144. When a stackable coupon is already applied, a later non-stackable coupon is rejected and the stackable coupon stays.
 - [x] 145. Stackable coupons still stack on top of a first-applied stackable coupon after the first-stays rule.
+
+## New scenarios (added 2026-11-26)
+
+<!-- Lounge 23834, ticket 5551: a fixed coupon becomes a percent of the first-charge remainder, and renewals reused that
+     percent on the full plan price. Rounded to two decimals, $20 off renewed a $324 plan at $304.01 and a $624 plan at
+     $603.97. After a first-payment-only coupon, $20 off became $40 off on a $59 plan. -->
+
+- [x] 146. A fixed every-renewal coupon takes its full amount, at most its max discount and the plan price, off each renewal, whatever other coupons or one-time products shared the first payment; the first payment does not change. Percentage coupons and trial plans keep their renewal discounts.
+- [x] 147. In a zero-decimal currency, a fixed every-renewal coupon renews with its exact whole-yen amount, alone and after a first-payment-only coupon.
+- [x] 148. In a zero-decimal currency, a fixed every-renewal coupon's max discount is rounded down to a whole unit on renewals, the same as on the first payment.
+- [x] 149. In a zero-decimal currency, a fixed every-renewal coupon with a fractional amount renews with a whole-unit discount, rounded down.

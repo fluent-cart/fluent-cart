@@ -168,6 +168,10 @@ export default class ScrollPaginator extends Paginator {
     onApiCallFinished() {
         this.#pendingLoads--;
         setTimeout(() => {
+            // A newer request, such as a filter, still runs; it clears loading when it ends.
+            if (this.#pendingLoads > 0) {
+                return;
+            }
             this.loading = false;
             const loaderContainer = document.querySelector('.loader-container');
             if (loaderContainer) loaderContainer.remove();

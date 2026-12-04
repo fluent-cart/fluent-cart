@@ -85,6 +85,11 @@ export default class ModalCheckoutHandler {
         const button = e.currentTarget;
         const href = button.getAttribute('href');
 
+        // Out-of-stock buttons render no href; there is nothing to open.
+        if (!href) {
+            return;
+        }
+
         const url = new URL(href, window.location.origin);
         url.searchParams.set('fluent-cart', 'modal_checkout');
 

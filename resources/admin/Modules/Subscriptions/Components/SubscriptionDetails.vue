@@ -105,7 +105,7 @@
           </div>
         </li>
 
-        <li v-if="showNextBillingDate">
+        <li v-if="showNextBillingDate && !subscription.permissions?.cancelScheduled">
           <div class="fct-single-subscription-details-label">
             {{ $t("Next renewal") }}
           </div>
@@ -118,6 +118,15 @@
                 {{ $t('Period skipped') }}
               </el-tag>
             </fct-tooltip>
+          </div>
+        </li>
+
+        <li v-else-if="subscription.permissions?.cancelScheduled">
+          <div class="fct-single-subscription-details-label">
+            {{ $t("Cancels on") }}
+          </div>
+          <div class="fct-single-subscription-details-value">
+            <ConvertedTime :date-time="subscription.canceled_at" :withTime="false"/>
           </div>
         </li>
 

@@ -21,8 +21,19 @@ class ProductVariationResource extends BaseResourceApi
     {
         $variantIdsForFilter = Arr::get($params, 'variant_ids', []);
 
+        $select = array_filter((array)Arr::get($params, 'select', []), 'is_string');
+        if ($select) {
+            // The query builder does not escape double quotes, so only allowed columns may pass.
+            $model = new ProductVariation();
+            $columns = array_merge(
+                $model->getFillable(),
+                [$model->getKeyName(), $model->getCreatedAtColumn(), $model->getUpdatedAtColumn()]
+            );
+            $select = array_values(array_intersect($select, $columns));
+        }
+
         $query = static::getQuery()
-                ->select(Arr::get($params, 'select', '*'))
+                ->select($select ?: '*')
                 ->whereIn('id', $variantIdsForFilter);
 
         if (Arr::get($params, 'with_detail')) {

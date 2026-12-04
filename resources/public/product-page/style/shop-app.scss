@@ -190,6 +190,8 @@
             // The image column runs the card's full height, and the photo fills
             // it: a square left a gap below once the text (e.g. a rating row)
             // grew taller than the 140px minimum.
+            // The classic card holds the image link directly, with no image block around it.
+            > .fct-product-card-image-wrap,
             .fct-product-image-block,
             .fct-dynamic-product-image {
               grid-area: image;

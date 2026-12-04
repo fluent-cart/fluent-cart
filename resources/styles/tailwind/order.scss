@@ -936,3 +936,8 @@
 .fct-shipment-menu-popover.el-popover.el-popper {
   @apply p-1;
 }
+
+// Page spaces its children with a gap, so the stats card drops its own margin.
+.fct-all-orders-page .fct-order-stats-wrap > .fct-card {
+  @apply mb-0;
+}

@@ -16,6 +16,7 @@ class UserHandler
         add_action('password_reset', [EmailVerificationService::class, 'capturePasswordResetProof'], 10, 1);
         add_action('after_password_reset', [EmailVerificationService::class, 'verifyAfterPasswordReset'], 10, 1);
         add_action('fluent_auth/email_verified', [$this, 'handleFluentAuthEmailVerified'], 10, 1);
+        add_action('fluent/user_email_verified', [$this, 'handleUserEmailVerified'], 10, 1);
 
         // Let's handle auto user registration!
         add_action('fluent_cart/cart_completed', [$this, 'maybeCreateUser'], 10, 1);
@@ -165,6 +166,28 @@ class UserHandler
     {
         if ($user instanceof \WP_User && $user->user_email) {
             EmailClaimService::confirmInboxProof((int) $user->ID, $user->user_email);
+        }
+    }
+
+    /**
+     * Another Fluent plugin proved the account's inbox. Proof of an address other
+     * than the account's current one confirms nothing here.
+     *
+     * @param array $data ['user_id' => int, 'email' => string, 'source' => string, 'method' => string]
+     */
+    public function handleUserEmailVerified($data)
+    {
+        // Our own claim link already confirmed the address before it announced it.
+        if (Arr::get((array) $data, 'source') === 'fluent-cart') {
+            return;
+        }
+
+        $userId = (int) Arr::get((array) $data, 'user_id', 0);
+        $email = Arr::get((array) $data, 'email', '');
+        $user = $userId ? get_userdata($userId) : false;
+
+        if ($user && is_string($email) && EmailVerificationService::isSame($user->user_email, $email)) {
+            EmailClaimService::confirmInboxProof($userId, $user->user_email);
         }
     }
 

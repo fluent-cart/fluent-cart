@@ -335,7 +335,7 @@
                               type="number"
                               :controls="false"
                               :label="translate('Total Limit')"
-                              :tooltip="translate('Total number of times this coupon can be redeemed across the entire store.')"
+                              :tooltip="translate('Coupon_Total_Limit')"
                               :placeholder="translate('Total limit')"
                               :class="
                                 validationErrors?.hasOwnProperty('max_uses')

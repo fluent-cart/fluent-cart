@@ -256,16 +256,36 @@ abstract class BaseFilter
             $select = explode(',', $select);
         }
 
+        // The query builder does not escape double quotes, so only allowed columns may pass.
+        $columns = (array)apply_filters(
+            'fluent_cart/' . static::getFilterName() . '_allowed_selects', $this->allowedSelects(), ['filter' => $this]
+        );
         $parsedSelect = [];
         foreach ($select as $selectItem) {
-            if (is_string($selectItem)) {
-                $parsedSelect[] = sanitize_text_field($selectItem);
+            $selectItem = is_string($selectItem) ? trim($selectItem) : '';
+            if (in_array($selectItem, $columns, true)) {
+                $parsedSelect[] = $selectItem;
             }
         }
 
         return $parsedSelect;
     }
 
+
+    /**
+     * Columns the `select` request parameter may return: fillable, key and timestamps.
+     * Filter `fluent_cart/{filter}_allowed_selects` adds more. This is the injection
+     * guard, as the query builder does not escape `"`.
+     *
+     * @return array<string>
+     */
+    protected function allowedSelects(): array
+    {
+        $model = $this->query->getModel();
+        $timestamps = $model->usesTimestamps() ? [$model->getCreatedAtColumn(), $model->getUpdatedAtColumn()] : [];
+
+        return array_merge($model->getFillable(), [$model->getKeyName()], $timestamps);
+    }
 
     protected function parseIncludeIds(): array
     {
@@ -405,6 +425,13 @@ abstract class BaseFilter
             return [];
         }
 
+        $catalog = [];
+        foreach ((array) static::getAdvanceFilterOptions() as $option) {
+            foreach ((array) Arr::get($option, 'children', []) as $child) {
+                $catalog[Arr::get($option, 'value')][Arr::get($child, 'value')] = $child;
+            }
+        }
+
         $groups = [];
 
         foreach ($filters as $filterGroup) {
@@ -414,23 +441,30 @@ abstract class BaseFilter
                     continue;
                 }
                 $provider = $filterItem['source'][0];
+                $property = $filterItem['source'][1];
+
+                if (!is_string($provider) || !is_string($property) || !isset($catalog[$provider][$property])) {
+                    continue;
+                }
+
+                // has() calls the relation name as a model method, so the relation,
+                // column and filter_type come from the catalog, never the request.
+                $option = $catalog[$provider][$property];
 
                 if (!isset($group[$provider])) {
                     $group[$provider] = [];
                 }
 
-                $property = $filterItem['source'][1];
-
                 $filterData = [
                     'property'    => $property,
                     'operator'    => Arr::get($filterItem, 'operator'),
                     'value'       => Arr::get($filterItem, 'value'),
-                    'filter_type' => Arr::get($filterItem, 'filter_type'),
+                    'filter_type' => Arr::get($option, 'filter_type'),
                 ];
 
                 if (Arr::get($filterData, 'filter_type') === 'relation') {
-                    $filterData['relation'] = Arr::get($filterItem, 'relation', $property);
-                    $filterData['column'] = Arr::get($filterItem, 'column', 'id');
+                    $filterData['relation'] = Arr::get($option, 'relation', $property);
+                    $filterData['column'] = Arr::get($option, 'column', 'id');
                 }
 
                 $group[$provider][] = $filterData;

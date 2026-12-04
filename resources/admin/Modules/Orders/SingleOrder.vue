@@ -1133,7 +1133,7 @@ import OrderCustomerInformation from "./OrderCustomerInformation.vue";
 import ShippingComponent from "./Shipping.vue";
 import translate, {translateNumber} from "@/utils/translator/Translator";
 import Notify from "@/utils/Notify";
-import Arr from "@/utils/support/Arr";
+import {restNotFound} from "@/utils/http/restError";
 import Asset from "@/utils/support/Asset";
 import Alert from "@/Bits/Components/Alert.vue";
 import Rest from "@/utils/http/Rest";
@@ -1841,9 +1841,9 @@ export default {
             });
           })
           .catch((errors) => {
-            if (errors.code === "fluent_cart_entity_not_found") {
-              Notify.error(Arr.get(errors, "data.message") || translate("Order not found"));
-              this.$router.replace({name: 'orders'});
+            const notFound = restNotFound(errors);
+            if (notFound) {
+              this.notFound = {show: true, ...notFound};
             } else {
               if (errors.status_code == '422') {
                 Notify.validationErrors(errors);

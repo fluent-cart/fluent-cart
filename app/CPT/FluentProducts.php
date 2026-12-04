@@ -171,7 +171,7 @@ class FluentProducts
             // Notify once, then drop `message` from the URL so a later reload of
             // this iframe doesn't re-send the save signal and close the modal.
             echo '<script>if (window.parent !== window) {'
-                . 'window.parent.postMessage({type: "classicEditorSaved"}, "*");'
+                . 'window.parent.postMessage({type: "classicEditorSaved"}, window.location.origin);'
                 . 'var u = new URL(window.location.href); u.searchParams.delete("message");'
                 . 'window.history.replaceState(null, "", u.toString());'
                 . '}</script>';
@@ -220,7 +220,7 @@ class FluentProducts
                             content: content,
                             timestamp: Date.now()
                         },
-                        '*'
+                        window.location.origin
                     );
                 });
             });";

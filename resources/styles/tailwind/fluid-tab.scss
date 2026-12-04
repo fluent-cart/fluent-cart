@@ -31,7 +31,7 @@
   &-active-bar {
     @apply absolute rounded-sm z-[-1] left-0 top-0 bg-white dark:bg-dark-400;
     box-shadow: 0 6px 10px 0 rgba(14, 18, 27, 0.06), 0 2px 4px 0 rgba(14, 18, 27, 0.03);
-    transition: left 0.3s ease, right 0.3s ease, top 0.3s ease;
+    transform-origin: 0 0;
   }
 
   &.is-icon {

@@ -7,7 +7,6 @@ namespace Composer\Autoload;
 class ComposerStaticInitb2eff533900bbaf3c7b668b284ce4755
 {
     public static $files = array (
-        '6e3fae29631ef280660b3cdad06f25a8' => __DIR__ . '/..' . '/symfony/deprecation-contracts/function.php',
         '5acfa953fb947d9c094f156813b35f4f' => __DIR__ . '/..' . '/wpfluent/framework/src/WPFluent/Support/mbstring-loader.php',
         '9680a2abca0f3f510cf2fd1b6d61afe6' => __DIR__ . '/../..' . '/boot/globals.php',
     );
@@ -547,6 +546,7 @@ class ComposerStaticInitb2eff533900bbaf3c7b668b284ce4755
         'FluentCart\\App\\Modules\\PaymentMethods\\PromoGateways\\Addons\\RazorpayAddon' => __DIR__ . '/../..' . '/app/Modules/PaymentMethods/PromoGateways/Addons/RazorpayAddon.php',
         'FluentCart\\App\\Modules\\PaymentMethods\\PromoGateways\\Addons\\SquareAddon' => __DIR__ . '/../..' . '/app/Modules/PaymentMethods/PromoGateways/Addons/SquareAddon.php',
         'FluentCart\\App\\Modules\\PaymentMethods\\PromoGateways\\Addons\\SslcommerzAddon' => __DIR__ . '/../..' . '/app/Modules/PaymentMethods/PromoGateways/Addons/SslcommerzAddon.php',
+        'FluentCart\\App\\Modules\\PaymentMethods\\PromoGateways\\Addons\\StripeManagedPaymentsAddon' => __DIR__ . '/../..' . '/app/Modules/PaymentMethods/PromoGateways/Addons/StripeManagedPaymentsAddon.php',
         'FluentCart\\App\\Modules\\PaymentMethods\\PromoGateways\\Pro\\AuthorizeNetPromo' => __DIR__ . '/../..' . '/app/Modules/PaymentMethods/PromoGateways/Pro/AuthorizeNetPromo.php',
         'FluentCart\\App\\Modules\\PaymentMethods\\PromoGateways\\Pro\\MolliePromo' => __DIR__ . '/../..' . '/app/Modules/PaymentMethods/PromoGateways/Pro/MolliePromo.php',
         'FluentCart\\App\\Modules\\PaymentMethods\\PromoGateways\\Pro\\PaddlePromo' => __DIR__ . '/../..' . '/app/Modules/PaymentMethods/PromoGateways/Pro/PaddlePromo.php',
@@ -625,8 +625,6 @@ class ComposerStaticInitb2eff533900bbaf3c7b668b284ce4755
         'FluentCart\\App\\Modules\\Templating\\Bricks\\BricksHelper' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/BricksHelper.php',
         'FluentCart\\App\\Modules\\Templating\\Bricks\\BricksLoader' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/BricksLoader.php',
         'FluentCart\\App\\Modules\\Templating\\Bricks\\DynamicData' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/DynamicData.php',
-        'FluentCart\\App\\Modules\\Templating\\Bricks\\LayoutCardControls' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/LayoutCardControls.php',
-        'FluentCart\\App\\Modules\\Templating\\Bricks\\MovingToBricksAddonNotice' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/MovingToBricksAddonNotice.php',
         'FluentCart\\App\\Modules\\Templating\\Bricks\\Elements\\BuySection' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/Elements/BuySection.php',
         'FluentCart\\App\\Modules\\Templating\\Bricks\\Elements\\PriceRange' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/Elements/PriceRange.php',
         'FluentCart\\App\\Modules\\Templating\\Bricks\\Elements\\ProductContent' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/Elements/ProductContent.php',
@@ -635,6 +633,8 @@ class ComposerStaticInitb2eff533900bbaf3c7b668b284ce4755
         'FluentCart\\App\\Modules\\Templating\\Bricks\\Elements\\ProductStock' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/Elements/ProductStock.php',
         'FluentCart\\App\\Modules\\Templating\\Bricks\\Elements\\ProductTitle' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/Elements/ProductTitle.php',
         'FluentCart\\App\\Modules\\Templating\\Bricks\\Elements\\ProductsCollection' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/Elements/ProductsCollection.php',
+        'FluentCart\\App\\Modules\\Templating\\Bricks\\LayoutCardControls' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/LayoutCardControls.php',
+        'FluentCart\\App\\Modules\\Templating\\Bricks\\MovingToBricksAddonNotice' => __DIR__ . '/../..' . '/app/Modules/Templating/Bricks/MovingToBricksAddonNotice.php',
         'FluentCart\\App\\Modules\\Templating\\TemplateActions' => __DIR__ . '/../..' . '/app/Modules/Templating/TemplateActions.php',
         'FluentCart\\App\\Modules\\Templating\\TemplateLoader' => __DIR__ . '/../..' . '/app/Modules/Templating/TemplateLoader.php',
         'FluentCart\\App\\Modules\\Turnstile\\TurnstileBoot' => __DIR__ . '/../..' . '/app/Modules/Turnstile/TurnstileBoot.php',

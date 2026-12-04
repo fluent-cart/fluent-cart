@@ -2,6 +2,7 @@
 
 namespace FluentCart\Api\Resource;
 
+use FluentCart\App\App;
 use FluentCart\App\Modules\MultiCurrency\Services\StorefrontPrice;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Models\Product;
@@ -9,6 +10,7 @@ use FluentCart\App\Models\ProductDetail;
 use FluentCart\App\Models\WpModels\TermRelationship;
 use FluentCart\App\Services\Filter\ShopAttributeFilter;
 use FluentCart\Framework\Database\Orm\Builder;
+use FluentCart\Framework\Pagination\Cursor;
 use FluentCart\Framework\Support\Arr;
 use FluentCart\Framework\Support\Str;
 
@@ -246,25 +248,11 @@ class ShopResource extends BaseResourceApi
                 //Extract number from start of title (e.g., "30 Day Retreat" → 30)
                 global $wpdb;
                 $postTable = $wpdb->prefix . 'posts';
-                
-                // SQLite-compatible substring extraction
-                $isSqlite = defined('DB_ENGINE') && DB_ENGINE === 'sqlite';
-                if ($isSqlite) {
-                    // SQLite: Use a simpler approach to avoid parsing issues
-                    // First extract the number part, then sort by it
-                    $query = $query->selectRaw("
-                        CASE 
-                            WHEN INSTR($postTable.post_title, ' ') > 0 
-                            THEN SUBSTR($postTable.post_title, 1, INSTR($postTable.post_title, ' ') - 1)
-                            ELSE $postTable.post_title
-                        END AS title_number
-                    ")->orderByRaw("title_number $sortOrder, $postTable.post_title $sortOrder");
-                } else {
-                    // MySQL: Use SUBSTRING_INDEX
-                    $query = $query->orderByRaw("
-                        CAST(SUBSTRING_INDEX($postTable.post_title, ' ', 1) AS UNSIGNED) $sortOrder
-                    ")->orderBy('posts.post_title', $sortOrder);
-                }
+
+                // Aliased because cursor pagination drops raw ORDER BY terms from the cursor.
+                $query = $query->selectRaw(static::titleNumberSql("$postTable.post_title") . ' as sort_title_num')
+                    ->orderBy('sort_title_num', $sortOrder)
+                    ->orderBy('posts.post_title', $sortOrder);
 
                 if (Arr::get($params, 'paginate_using') === 'cursor') {
                     $query = $query->orderBy("posts.ID", 'ASC');
@@ -275,17 +263,37 @@ class ShopResource extends BaseResourceApi
             }
         }
 
+        $cursorRestarted = false;
         if (Arr::get($params, 'paginate_using') === 'cursor') {
-            $products = $query->cursorPaginate(static::clampPerPage(Arr::get($params, 'per_page', 10)), ['*'], 'cursor', Arr::get($params, 'cursor'));
+            $perPage = static::clampPerPage(Arr::get($params, 'per_page', 10));
+            try {
+                $products = (clone $query)->cursorPaginate($perPage, ['*'], 'cursor', Arr::get($params, 'cursor'));
+            } catch (\UnexpectedValueException $e) {
+                // A cursor minted before a deploy (or under another sort) lacks this
+                // sort's keys. With no cursor param the paginator read the request's,
+                // as the block template does, so upgrade that one.
+                $stale = Arr::get($params, 'cursor');
+                if ($stale === null) {
+                    $stale = App::request()->get('cursor');
+                }
+                $cursor = static::upgradeStaleCursor($query, $stale);
+                // A restart serves page 1 again; callers must replace their list, not append.
+                $cursorRestarted = $cursor === '';
+                $products = $query->cursorPaginate($perPage, ['*'], 'cursor', $cursor);
+            }
         } else {
             $products = $query->simplePaginate(static::clampPerPage(Arr::get($params, 'per_page', 10)), ['*'], 'current_page', Arr::get($params, 'page'));
         }
 
+        // The name sort's cursor key is internal; the cursor still reads it.
+        $products->getCollection()->makeHidden('sort_title_num');
+
         static::primePostCaches($products);
 
         return [
-            'products' => $products,
-            'total'    => $totalCount
+            'products'         => $products,
+            'total'            => $totalCount,
+            'cursor_restarted' => $cursorRestarted,
         ];
     }
 
@@ -531,6 +539,75 @@ class ShopResource extends BaseResourceApi
         }
 
         return $taxQuery;
+    }
+
+    /**
+     * Complete an older cursor of the current sort with the key it lacks.
+     *
+     * @return Cursor|string
+     */
+    private static function upgradeStaleCursor(Builder $query, $encoded)
+    {
+        $stale = is_string($encoded) ? Cursor::fromEncoded($encoded) : null;
+        $keys = $stale ? $stale->toArray() : [];
+        unset($keys['_pointsToNextItems']);
+
+        $columns = [];
+        foreach ((array) $query->getQuery()->orders as $order) {
+            if (isset($order['direction'])) {
+                $columns[] = $order['column'];
+            }
+        }
+
+        // Only an older cursor of this sort (its keys a subset of this order) has an exact
+        // place to resume; another sort's last product would repeat or skip what was shown.
+        if (!$keys || array_diff(array_keys($keys), $columns)) {
+            return '';
+        }
+
+        // The name-sort cursor from before sort_title_num: the database derives the number from
+        // the title it holds, with the sort's own SQL. The cursor's own values, not the product
+        // row, keep the place even if the product changed since.
+        if (in_array('sort_title_num', $columns, true) && !isset($keys['sort_title_num']) && isset($keys['posts.post_title'])) {
+            global $wpdb;
+            // Quote once and reuse: the SQLite form names the title several times.
+            $keys['sort_title_num'] = $wpdb->get_var('SELECT ' . static::titleNumberSql($wpdb->prepare('%s', (string) $keys['posts.post_title'])));
+        }
+
+        // shortcut: a cursor from another sort, or one still missing a key, restarts at
+        // page 1. '' not null: null re-reads the request cursor.
+        if (array_diff($columns, array_keys($keys))) {
+            return '';
+        }
+
+        $parameters = [];
+        foreach ($columns as $column) {
+            $parameters[$column] = $keys[$column];
+        }
+
+        return new Cursor($parameters, $stale->pointsToNextItems());
+    }
+
+    // The name sort's leading-number key, e.g. "30 Day Retreat" → 30.
+    private static function titleNumberSql(string $title): string
+    {
+        if (defined('DB_ENGINE') && DB_ENGINE === 'sqlite') {
+            return static::sqliteTitleNumberSql($title);
+        }
+
+        return "CAST(SUBSTRING_INDEX($title, ' ', 1) AS UNSIGNED)";
+    }
+
+    private static function sqliteTitleNumberSql(string $title): string
+    {
+        // The SQLite Database Integration plugin has no SUBSTRING_INDEX. UNSIGNED INTEGER, not
+        // UNSIGNED: its legacy driver passes the type through, and only "INT" truncates "2.5" to 2.
+        $number = "CAST(CASE WHEN INSTR($title, ' ') > 0 THEN SUBSTR($title, 1, INSTR($title, ' ') - 1) ELSE $title END AS UNSIGNED INTEGER)";
+
+        // SQLite keeps a negative number; MySQL's UNSIGNED wraps it above every positive one.
+        // Move it there too, in the same order among negatives (-5 before -2). The outer CAST
+        // types the CASE, or SQLite ranks it below the cursor's text value.
+        return "CAST(CASE WHEN $number < 0 THEN 9223372036854775807 + $number ELSE $number END AS UNSIGNED INTEGER)";
     }
 
     private static function parseOrderBy(string $orderBy): array

@@ -47,6 +47,11 @@ class PlanUpgradeService
 
     public static function saveUpgradeSetting($settings)
     {
+        $validation = self::validateSignupFeeCreditSetting($settings);
+        if (is_wp_error($validation)) {
+            return $validation;
+        }
+
         $data = [
             'object_id'   => Arr::get($settings, 'from_variant'),
             'object_type' => static::$metaType,
@@ -54,9 +59,10 @@ class PlanUpgradeService
             'meta_key'    => static::$metaKey,
             //phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
             'meta_value'  => [
-                'to_variants'     => Arr::get($settings, 'to_variants'),
-                'is_prorate'      => Arr::get($settings, 'is_prorate'),
-                'discount_amount' => Arr::get($settings, 'discount_amount')
+                'to_variants'        => Arr::get($settings, 'to_variants'),
+                'is_prorate'         => Arr::get($settings, 'is_prorate'),
+                'discount_amount'    => Arr::get($settings, 'discount_amount'),
+                'include_signup_fee' => (string) Arr::get($settings, 'include_signup_fee', '1')
             ],
         ];
 
@@ -65,16 +71,54 @@ class PlanUpgradeService
 
     public static function updateUpgradeSetting($id, $settings)
     {
-        $data = [
-            'to_variants'     => Arr::get($settings, 'to_variants'),
-            'is_prorate'      => Arr::get($settings, 'is_prorate'),
-            'discount_amount' => Arr::get($settings, 'discount_amount')
-        ];
+        $path = Meta::query()->where('id', $id)
+            ->where('object_type', static::$metaType)
+            ->where('meta_key', static::$metaKey)
+            ->first();
+        if (!$path) {
+            return 0;
+        }
 
-        return Meta::query()->where('id', $id)->update([
-            //phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-            'meta_value' => json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
-        ]);
+        $data = (array) $path->meta_value;
+        foreach (['to_variants', 'is_prorate', 'discount_amount', 'include_signup_fee'] as $key) {
+            if (array_key_exists($key, $settings)) {
+                $data[$key] = $settings[$key];
+            }
+        }
+        $validation = self::validateSignupFeeCreditSetting($data);
+        if (is_wp_error($validation)) {
+            return $validation;
+        }
+        $data['include_signup_fee'] = (string) Arr::get($data, 'include_signup_fee', '1');
+
+        $path->meta_value = $data;
+        return $path->save() ? 1 : 0;
+    }
+
+    public static function supportsSignupFeeCreditChoice(): bool
+    {
+        return defined('FluentCartPro\\App\\Hooks\\Handlers\\UpgradeHandler::SUPPORTS_SIGNUP_FEE_CREDIT')
+            && constant('FluentCartPro\\App\\Hooks\\Handlers\\UpgradeHandler::SUPPORTS_SIGNUP_FEE_CREDIT');
+    }
+
+    public static function includesSignupFeeCredit(array $settings): bool
+    {
+        return !in_array(Arr::get($settings, 'include_signup_fee', '1'), [0, '0'], true);
+    }
+
+    /** @return true|\WP_Error */
+    private static function validateSignupFeeCreditSetting(array $settings)
+    {
+        if (array_key_exists('include_signup_fee', $settings)
+            && !in_array($settings['include_signup_fee'], [0, 1, '0', '1'], true)) {
+            return new \WP_Error('invalid_signup_fee_credit', __('Signup fee credit must be enabled or disabled.', 'fluent-cart'));
+        }
+
+        if (!self::includesSignupFeeCredit($settings) && !self::supportsSignupFeeCreditChoice()) {
+            return new \WP_Error('signup_fee_credit_requires_pro_update', __('Update FluentCart Pro to change signup fee credit.', 'fluent-cart'));
+        }
+
+        return true;
     }
 
     public static function validateUpgradePaths($paths)
@@ -154,6 +198,7 @@ class PlanUpgradeService
             }
 
             $isProrate = Arr::get($upgrade->meta_value, 'is_prorate', false);
+            $includeSignupFee = self::includesSignupFeeCredit((array) $upgrade->meta_value);
             $discountAmount = PriceConverter::toQuote(Helper::toCent(Arr::get($upgrade->meta_value, 'discount_amount')), $quote);
 
             foreach ($toVariants as $toVariant) {
@@ -163,9 +208,15 @@ class PlanUpgradeService
                     continue;
                 }
 
+                if ($isProrate && !$includeSignupFee && !self::supportsSignupFeeCreditChoice()) {
+                    $upgradePaths[] = self::unavailablePath($variant, $toVariant, $currency,
+                        __('This upgrade is temporarily unavailable. Please contact the store.', 'fluent-cart'));
+                    continue;
+                }
+
                 $prorateCredit = 0;
                 if ($isProrate) {
-                    $prorateCredit = PriceConverter::between(self::calculateUpgradeToDiscount($order, $originalItem), $paidAt, $quote);
+                    $prorateCredit = PriceConverter::between(self::calculateUpgradeToDiscount($order, $originalItem, $includeSignupFee), $paidAt, $quote);
                     if ($prorateCredit === null) {
                         // upgradeQuote() keeps an untrusted credit in its own currency; never price it 1:1
                         $upgradePaths[] = self::unavailablePath($variant, $toVariant, $order->currency);
@@ -281,9 +332,9 @@ class PlanUpgradeService
      * An upgrade path that is listed but cannot be priced. Every key of a
      * priced path is kept; amounts are null and there is no upgrade link.
      */
-    private static function unavailablePath(ProductVariation $variant, $toVariant, $currency): array
+    private static function unavailablePath(ProductVariation $variant, $toVariant, $currency, $reason = ''): array
     {
-        $reason = sprintf(
+        $reason = $reason ?: sprintf(
             /* translators: %s: currency code, e.g. GBP */
             __('This upgrade is not available because no exchange rate is set for %s. Please contact the store.', 'fluent-cart'),
             strtoupper((string) $currency)
@@ -309,7 +360,7 @@ class PlanUpgradeService
 
 
 
-    public static function calculateUpgradeToDiscount(Order $order, OrderItem $originalItem)
+    public static function calculateUpgradeToDiscount(Order $order, OrderItem $originalItem, bool $includeSignupFee = true)
     {
         // The prorate credit reflects what the customer actually PAID for the plan they
         // are leaving — tax included — so it isn't undercredited by the tax they paid.
@@ -317,6 +368,8 @@ class PlanUpgradeService
         // lines it is already baked into line_total. Then prorated by days remaining below.
         $totalPaid = self::itemUnrefundedPaidWithTax($order, $originalItem);
 
+        $signupFeePaid = 0;
+        $excludeSignupFee = !$includeSignupFee && $originalItem->payment_type === 'subscription';
         $additionalItemIds = Arr::get($originalItem->line_meta, 'additional_item_ids', []);
         if (!empty($additionalItemIds)) {
             $additionalItems = OrderItem::query()
@@ -324,7 +377,12 @@ class PlanUpgradeService
                 ->get();
 
             foreach ($additionalItems as $item) {
-                if (Arr::get($item->line_meta, 'parent_item_id', '') == $originalItem->id) {
+                if (Arr::get($item->line_meta, 'parent_item_id', '') != $originalItem->id) {
+                    continue;
+                }
+                if ($excludeSignupFee && $item->payment_type === 'signup_fee') {
+                    $signupFeePaid += self::itemUnrefundedPaidWithTax($order, $item);
+                } else {
                     $totalPaid += self::itemUnrefundedPaidWithTax($order, $item);
                 }
             }
@@ -334,7 +392,12 @@ class PlanUpgradeService
         // that itself came from an upgrade, line_total overstates what was paid by the
         // gifted upgrade discount — remove it from the credit base. The previous prorate
         // credit stays: it is money the customer actually paid on earlier plans.
-        $totalPaid -= (int) Arr::get($order->config, 'upgrade_discount', 0);
+        $upgradeDiscount = (int) Arr::get($order->config, 'upgrade_discount', 0);
+        if ($excludeSignupFee) {
+            // The prior upgrade discount offsets the unrefunded signup fee first.
+            $upgradeDiscount = max(0, $upgradeDiscount - $signupFeePaid);
+        }
+        $totalPaid -= $upgradeDiscount;
 
         if ($originalItem->payment_type === 'onetime') {
             return $totalPaid < 0 ? 0 : $totalPaid;

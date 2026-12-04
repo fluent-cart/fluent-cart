@@ -9,6 +9,7 @@ use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\PaymentMethods\PayPalGateway\API\API;
+use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionService;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Services\Payments\SubscriptionHelper;
@@ -157,6 +158,38 @@ class IPN
             if ($subscription && $subscription->status === Status::SUBSCRIPTION_INTENDED) {
                 $transaction = $subscription->getLatestTransaction();
                 if ($transaction) {
+                    // Check the plan before the order is paid: confirming fires OrderPaid
+                    // and fulfilment, which a later refusal cannot undo.
+                    $paypalSubscription = API::getResource('billing/subscriptions/' . $vendorSubscriptionId);
+                    if (!is_array($paypalSubscription) || !$paypalSubscription) {
+                        $fetchError = is_wp_error($paypalSubscription)
+                            ? $paypalSubscription
+                            : new \WP_Error('paypal_subscription_fetch_failed', __('Could not fetch the PayPal subscription to confirm this payment.', 'fluent-cart'));
+                        fluent_cart_add_log(
+                            __('PayPal Subscription Activation Skipped', 'fluent-cart'),
+                            sprintf(
+                                /* translators: %1$s: subscription UUID, %2$s: vendor subscription ID */
+                                __('Could not fetch PayPal subscription resource to activate. Subscription: %1$s, Vendor Subscription ID: %2$s.', 'fluent-cart'),
+                                $subscription->uuid,
+                                $vendorSubscriptionId
+                            ),
+                            'error',
+                            [
+                                'module_name' => 'order',
+                                'module_id'   => $transaction->order_id,
+                                'log_type'    => 'webhook'
+                            ]
+                        );
+                        if (self::isRetryableRemoteError($fetchError)) {
+                            self::$webhookRetryError = $fetchError;
+                        }
+                        return;
+                    }
+
+                    if (PayPalHelper::isPlanOverridden($paypalSubscription, 'order', $transaction->order_id)) {
+                        return;
+                    }
+
                     $mismatch = false;
 
                     if ($transaction->status !== Status::TRANSACTION_SUCCEEDED) {
@@ -212,26 +245,7 @@ class IPN
 
                     if (!$mismatch) {
                         // Activate even if the transaction was already confirmed elsewhere (e.g. AJAX return) — activateSubscription() guards against re-activating.
-                        $paypalSubscription = API::getResource('billing/subscriptions/' . $vendorSubscriptionId);
-                        if (!is_wp_error($paypalSubscription) && $paypalSubscription) {
-                            (new Processor())->activateSubscription($paypalSubscription, $transaction, $subscription);
-                        } else {
-                            fluent_cart_add_log(
-                                __('PayPal Subscription Activation Skipped', 'fluent-cart'),
-                                sprintf(
-                                    /* translators: %1$s: subscription UUID, %2$s: vendor subscription ID */
-                                    __('Could not fetch PayPal subscription resource to activate. Subscription: %1$s, Vendor Subscription ID: %2$s.', 'fluent-cart'),
-                                    $subscription->uuid,
-                                    $vendorSubscriptionId
-                                ),
-                                'error',
-                                [
-                                    'module_name' => 'order',
-                                    'module_id'   => $transaction->order_id,
-                                    'log_type'    => 'webhook'
-                                ]
-                            );
-                        }
+                        (new Processor())->activateSubscription($paypalSubscription, $transaction, $subscription);
                     }
                 }
                 return;
@@ -392,12 +406,19 @@ class IPN
 
         // make all headers lowercase
         $header = array_change_key_case($header, CASE_LOWER);
-        if (!isset($header['paypal-auth-algo']) || !isset($header['paypal-cert-url']) ||
-            !isset($header['paypal-transmission-id']) || !isset($header['paypal-transmission-sig']) ||
-            !isset($header['paypal-transmission-time'])) {
+        $requiredHeaders = [
+            'paypal-auth-algo',
+            'paypal-cert-url',
+            'paypal-transmission-id',
+            'paypal-transmission-sig',
+            'paypal-transmission-time'
+        ];
+        $missingHeaders = array_values(array_diff($requiredHeaders, array_keys($header)));
 
+        if ($missingHeaders) {
+            // The sender is not verified yet, so its header values must not reach the log.
             return new \WP_Error('webhook_header_missing', __('Required PayPal webhook headers are missing.', 'fluent-cart'), [
-                'headers' => $header
+                'missing_headers' => $missingHeaders
             ]);
         }
 
@@ -614,6 +635,10 @@ class IPN
                 $subscriptionModel = Subscription::query()->where('uuid', $subscriptionHash)->first();
             }
 
+            if ($subscriptionModel && SubscriptionManagementMode::isReplacedVendorId($subscriptionModel, $vendorSubscriptionId)) {
+                return;
+            }
+
             // A switch the customer approved but the browser never confirmed.
             $switchPlanId = $subscriptionModel ? $subscriptionModel->getMeta('paypal_switch_plan_id') : null;
             if ($switchPlanId && $switchPlanId === Arr::get($paypalSubscription, 'plan_id')) {
@@ -622,12 +647,18 @@ class IPN
             }
         }
 
-        if (!$subscriptionModel || $subscriptionModel->status === Status::SUBSCRIPTION_ACTIVE) {
+        if (!$subscriptionModel) {
             return;
         }
 
         $transaction = $subscriptionModel->getLatestTransaction();
         if (!$transaction) {
+            return;
+        }
+
+        // An active manual/system sub paying its invoice through a new PayPal
+        // subscription still needs activateSubscription() to turn it automatic.
+        if ($subscriptionModel->status === Status::SUBSCRIPTION_ACTIVE && !SubscriptionManagementMode::transactionConvertsToAutomatic($transaction)) {
             return;
         }
 
@@ -681,7 +712,7 @@ class IPN
         if (!$subscriptionModel) {
             $subscriptionHash = Arr::get($paypalSubscription, 'custom_id', '');
             if ($subscriptionHash) {
-                $subscriptionModel = $this->getUnlinkedSubscriptionByUuid($subscriptionHash);
+                $subscriptionModel = $this->getUnlinkedSubscriptionByUuid($subscriptionHash, $vendorSubscriptionId);
             }
         }
 
@@ -753,7 +784,17 @@ class IPN
         if (!$subscriptionModel) {
             $subscriptionHash = Arr::get($charge, 'custom', '');
             if ($subscriptionHash) {
-                $subscriptionModel = Subscription::query()->where('uuid', $subscriptionHash)->first();
+                $subscriptionModel = Subscription::query()->where('uuid', $subscriptionHash)->with('order')->first();
+            }
+            if ($subscriptionModel && SubscriptionManagementMode::isReplacedVendorId($subscriptionModel, (string) $vendorSubscriptionId)) {
+                $recorded = OrderTransaction::query()->where('vendor_charge_id', (string) Arr::get($charge, 'id', ''))
+                    ->where('subscription_id', $subscriptionModel->id)
+                    ->where('payment_method', 'paypal')
+                    ->exists();
+                if (!$recorded) {
+                    $this->logReplacedSubscriptionSale($subscriptionModel, (string) $vendorSubscriptionId, $charge);
+                }
+                return false;
             }
         }
 
@@ -784,6 +825,39 @@ class IPN
         // Fetch PayPal subscription data once — used for plan verification and renewal processing
         $paypalSubscription = $vendorSubscriptionId ? API::getResource('billing/subscriptions/' . $vendorSubscriptionId) : null;
 
+        // Fail closed: without the subscription the plan checks below cannot run,
+        // and a recorded sale is never checked again on redelivery.
+        if (!is_array($paypalSubscription)) {
+            $fetchError = is_wp_error($paypalSubscription)
+                ? $paypalSubscription
+                : new \WP_Error('paypal_subscription_fetch_failed', __('Could not fetch the PayPal subscription to confirm this payment.', 'fluent-cart'));
+
+            // A missing subscription stays missing: log and acknowledge instead of a 500.
+            if (!self::isRetryableRemoteError($fetchError)) {
+                fluent_cart_add_log(
+                    __('PayPal renewal payment could not be recorded — needs manual review', 'fluent-cart'),
+                    sprintf(
+                        /* translators: %1$s: error message, %2$d: subscription ID */
+                        __('%1$s Subscription ID: %2$d', 'fluent-cart'),
+                        $fetchError->get_error_message(),
+                        $subscriptionModel->id
+                    ),
+                    'error',
+                    [
+                        'module_type' => 'FluentCart\App\Models\Subscription',
+                        'module_id'   => $subscriptionModel->id,
+                        'module_name' => 'subscription',
+                        'log_type'    => 'webhook'
+                    ]
+                );
+                return false;
+            }
+
+            self::$webhookRetryError = $fetchError;
+            self::scheduleResyncRetry($subscriptionModel, $chargeId);
+            return false;
+        }
+
         // Verify the PayPal subscription plan matches the expected plan
         if ($subscriptionModel->vendor_plan_id && $paypalSubscription && !is_wp_error($paypalSubscription)) {
             $paypalPlanId = Arr::get($paypalSubscription, 'plan_id', '');
@@ -809,20 +883,14 @@ class IPN
             }
         }
 
+        if (PayPalHelper::isPlanOverridden($paypalSubscription, 'subscription', $subscriptionModel->id)) {
+            return false;
+        }
+
         // Latest charge transaction = pending one for initial subscription OR for renewal
         $latestTransaction = $subscriptionModel->getLatestTransaction();
 
         if ($latestTransaction && !$latestTransaction->vendor_charge_id && $latestTransaction->total) {
-
-            if (!is_array($paypalSubscription)) {
-                self::$webhookRetryError = is_wp_error($paypalSubscription)
-                    ? $paypalSubscription
-                    : new \WP_Error('paypal_subscription_fetch_failed', __('Could not fetch the PayPal subscription to confirm this payment.', 'fluent-cart'));
-                if (self::isRetryableRemoteError(self::$webhookRetryError)) {
-                    self::scheduleResyncRetry($subscriptionModel, $chargeId);
-                }
-                return false;
-            }
 
             $paypalSubscriptions = new PayPalSubscriptions();
 
@@ -1156,6 +1224,11 @@ class IPN
      */
     private static function isRetryableRemoteError($error)
     {
+        // A retry cannot change an overridden plan.
+        if ($error->get_error_code() === 'paypal_plan_overridden') {
+            return false;
+        }
+
         $data = $error->get_error_data();
         $name = is_array($data) ? Arr::get($data, 'name', '') : '';
 
@@ -1584,20 +1657,63 @@ class IPN
         if (!$subscription) {
             $subscriptionHash = Arr::get($subscriptionInfo, 'custom_id', '');
             if ($subscriptionHash) {
-                $subscription = $this->getUnlinkedSubscriptionByUuid($subscriptionHash);
+                $subscription = $this->getUnlinkedSubscriptionByUuid($subscriptionHash, $id);
             }
         }
 
         return $subscription;
     }
 
+    // PayPal already took this money, so it is reported for a manual refund, once per sale.
+    private function logReplacedSubscriptionSale(Subscription $subscription, string $vendorSubscriptionId, array $charge): void
+    {
+        $saleId = (string) Arr::get($charge, 'id', '');
+        $claimKey = 'fct_paypal_replaced_sub_sale_' . $saleId;
+        if (!$saleId || !add_option($claimKey, '1', '', false)) {
+            return;
+        }
+
+        try {
+            $mode = $subscription->order ? $subscription->order->mode : '';
+            $currency = (string) Arr::get($charge, 'amount.currency', '');
+            $amount = Helper::toDecimal(Helper::toCent(Arr::get($charge, 'amount.total', 0)), true, $currency ?: null);
+
+            $url = apply_filters('fluent_cart/subscription/url_paypal', '', [
+                'vendor_subscription_id' => $vendorSubscriptionId,
+                'payment_mode'           => $mode,
+                'subscription'           => $subscription,
+            ]);
+            $link = $url ? sprintf('<a href="%1$s" target="_blank" rel="noopener">%1$s</a>', esc_url($url)) : '';
+
+            $subscription->addLog(
+                __('PayPal charged an old subscription', 'fluent-cart'),
+                sprintf(
+                    /* translators: 1: amount, 2: PayPal subscription id, 3: PayPal sale id, 4: PayPal dashboard link */
+                    __('PayPal charged %1$s on old subscription %2$s, sale %3$s. Refund it in PayPal and cancel %2$s. %4$s', 'fluent-cart'),
+                    $amount,
+                    $vendorSubscriptionId,
+                    $saleId,
+                    $link
+                ),
+                'error'
+            );
+        } catch (\Throwable $e) {
+            delete_option($claimKey);
+            throw $e;
+        }
+    }
+
     // Every PayPal sub of a row carries custom_id = row uuid; once the row is
     // linked to another vendor id, the event is about a sub it no longer owns.
-    private function getUnlinkedSubscriptionByUuid($uuid)
+    private function getUnlinkedSubscriptionByUuid($uuid, $vendorSubscriptionId = '')
     {
         $subscription = Subscription::query()->where('uuid', $uuid)->first();
 
         if ($subscription && !empty($subscription->vendor_subscription_id)) {
+            return null;
+        }
+
+        if ($subscription && SubscriptionManagementMode::isReplacedVendorId($subscription, (string) $vendorSubscriptionId)) {
             return null;
         }
 

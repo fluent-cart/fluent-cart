@@ -156,6 +156,8 @@ return [
     '%1$s: %2$s of %3$s MRR still coming in' => __('%1$s: %2$s of %3$s MRR still coming in', 'fluent-cart'),
     /* translators: %1$s - retention percent, %2$s - customers still subscribed, %3$s - customers in the cohort */
     '%1$s: %2$s of %3$s customers still subscribed' => __('%1$s: %2$s of %3$s customers still subscribed', 'fluent-cart'),
+    /* translators: %1$s: opening link tag, %2$s: closing link tag */
+    '%1$sSet up%2$s your pages first to get started' => __('%1$sSet up%2$s your pages first to get started', 'fluent-cart'),
     /* translators: %s - number of items per page */
     '%s / page' => __('%s / page', 'fluent-cart'),
     /* translators: %s is the storage driver name */
@@ -693,6 +695,8 @@ return [
     'Canceled' => __('Canceled', 'fluent-cart'),
     'Canceled, Ends Soon' => __('Canceled, Ends Soon', 'fluent-cart'),
     'Cancellation reason' => __('Cancellation reason', 'fluent-cart'),
+    'Cancels' => __('Cancels', 'fluent-cart'),
+    'Cancels on' => __('Cancels on', 'fluent-cart'),
     /* translators: %s is the order number */
     'Cannot delete order %s due to status: completed' => __('Cannot delete order %s due to status: completed', 'fluent-cart'),
     'Cant upload the file' => __('Cant upload the file', 'fluent-cart'),
@@ -1011,6 +1015,7 @@ return [
     'Coupon_List_Email' => __('List of email addresses that can use the coupon. Separate multiple emails with commas. You may also use regular expressions.', 'fluent-cart'),
     'Coupon_Mark_Coupon' => __('Mark this coupon as recurring to apply it automatically to every future subscription order. This discount will automatically apply on every renewal. However, the coupon will not be applied if it reduces the payable amount to zero.', 'fluent-cart'),
     'Coupon_Maximum_Logged' => __('Maximum an logged in user can use. 0 means unlimited. Only logged in user can use this coupon.', 'fluent-cart'),
+    'Coupon_Total_Limit' => __('Total number of times this coupon can be redeemed across the entire store. Checkouts placed at the same moment can each use it, so use can go slightly over this limit.', 'fluent-cart'),
     'Coupons' => __('Coupons', 'fluent-cart'),
     'Coupons report' => __('Coupons report', 'fluent-cart'),
     'Coverage' => __('Coverage', 'fluent-cart'),
@@ -1854,6 +1859,7 @@ return [
     'Include shipping (%1$s + %2$s tax)' => __('Include shipping (%1$s + %2$s tax)', 'fluent-cart'),
     /* translators: %1$s: refundable shipping amount  */
     'Include shipping (%1$s)' => __('Include shipping (%1$s)', 'fluent-cart'),
+    'Include signup fee in prorated credit' => __('Include signup fee in prorated credit', 'fluent-cart'),
     'Include test-mode orders' => __('Include test-mode orders', 'fluent-cart'),
     'Included' => __('Included', 'fluent-cart'),
     'Included in item prices' => __('Included in item prices', 'fluent-cart'),
@@ -1919,6 +1925,7 @@ return [
     'Inventory Management enabled' => __('Inventory Management enabled', 'fluent-cart'),
     'Inventory Transfer' => __('Inventory Transfer', 'fluent-cart'),
     'Inventory states shown' => __('Inventory states shown', 'fluent-cart'),
+    'Inventory_Same_Moment' => __('Checkouts placed at the same moment can each buy the last units, so a product can sell slightly more than its stock.', 'fluent-cart'),
     /* translators: %1$s: opening link tag, %2$s: closing link tag */
     'Inventory_Stock_Management' => __('Stock Management module is currently disabled. Please enable it in %1$smodule settings%2$s to use inventory features.', 'fluent-cart'),
     'Invoice & Packing' => __('Invoice & Packing', 'fluent-cart'),
@@ -2468,7 +2475,6 @@ return [
     'Order currency' => __('Order currency', 'fluent-cart'),
     'Order items' => __('Order items', 'fluent-cart'),
     'Order mix' => __('Order mix', 'fluent-cart'),
-    'Order not found' => __('Order not found', 'fluent-cart'),
     'Order status' => __('Order status', 'fluent-cart'),
     "Order status\x04Canceled" => _x('Canceled', 'Order status', 'fluent-cart'),
     "Order status\x04Completed" => _x('Completed', 'Order status', 'fluent-cart'),
@@ -3346,10 +3352,6 @@ return [
     'Set rate' => __('Set rate', 'fluent-cart'),
     'Set stock to exact value (e.g. 10 → 20)' => __('Set stock to exact value (e.g. 10 → 20)', 'fluent-cart'),
     'Set the maximum spend (subtotal) allowed when using the coupon.' => __('Set the maximum spend (subtotal) allowed when using the coupon.', 'fluent-cart'),
-    /* translators: %s is the link to set up pages */
-    'Set up your pages' => __('Set up your pages', 'fluent-cart'),
-    /* translators: %s is the link to set up pages */
-    'Set up your pages first to get started %s' => __('Set up your pages first to get started %s', 'fluent-cart'),
     'Settings' => __('Settings', 'fluent-cart'),
     'Settings menu' => __('Settings menu', 'fluent-cart'),
     'Settings saved' => __('Settings saved', 'fluent-cart'),
@@ -3932,7 +3934,6 @@ return [
     'Total Sales' => __('Total Sales', 'fluent-cart'),
     'Total Stock' => __('Total Stock', 'fluent-cart'),
     'Total limit' => __('Total limit', 'fluent-cart'),
-    'Total number of times this coupon can be redeemed across the entire store.' => __('Total number of times this coupon can be redeemed across the entire store.', 'fluent-cart'),
     'Total payable tax' => __('Total payable tax', 'fluent-cart'),
     'Total tax' => __('Total tax', 'fluent-cart'),
     'Total tax in this order' => __('Total tax in this order', 'fluent-cart'),
@@ -4029,6 +4030,7 @@ return [
     'Update FluentCart' => __('Update FluentCart', 'fluent-cart'),
     'Update FluentCart Pro' => __('Update FluentCart Pro', 'fluent-cart'),
     'Update FluentCart Pro to attach photos to a review' => __('Update FluentCart Pro to attach photos to a review', 'fluent-cart'),
+    'Update FluentCart Pro to change signup fee credit.' => __('Update FluentCart Pro to change signup fee credit.', 'fluent-cart'),
     'Update FluentCart Pro to use Licensing' => __('Update FluentCart Pro to use Licensing', 'fluent-cart'),
     'Update Required' => __('Update Required', 'fluent-cart'),
     'Update Role' => __('Update Role', 'fluent-cart'),
@@ -4049,6 +4051,7 @@ return [
     'Upgrade to Pro for filtering' => __('Upgrade to Pro for filtering', 'fluent-cart'),
     /* translators: %1$s: storage provider title */
     'Upgrade to Pro to use storage provider: %1$s' => __('Upgrade to Pro to use storage provider: %1$s', 'fluent-cart'),
+    'Upgrade_Signup_Help' => __('Includes the previous plan\'s unrefunded signup fee, prorated by the remaining billing period. After a paid renewal, credit is based on the renewal payment.', 'fluent-cart'),
     'Upgraded' => __('Upgraded', 'fluent-cart'),
     'Upgraded From' => __('Upgraded From', 'fluent-cart'),
     'Upgraded To' => __('Upgraded To', 'fluent-cart'),

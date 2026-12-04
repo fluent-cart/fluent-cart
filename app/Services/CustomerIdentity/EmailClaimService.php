@@ -75,7 +75,7 @@ class EmailClaimService
         }
         $customerId = $customer ? (int) $customer->id : 0;
 
-        if (static::heldByLinkedCustomer($to, $customerId)) {
+        if (static::heldByLinkedCustomer($to, $customerId, $userId)) {
             return null;
         }
 
@@ -190,7 +190,7 @@ class EmailClaimService
         // customer_id 0: the account had no record when the link was issued. One it
         // gained since is simply used — it is linked to the same account.
 
-        if (static::heldByLinkedCustomer($claim['to'], $customer ? (int) $customer->id : 0)) {
+        if (static::heldByLinkedCustomer($claim['to'], $customer ? (int) $customer->id : 0, $userId)) {
             return ['status' => 'conflict'];
         }
 
@@ -210,10 +210,12 @@ class EmailClaimService
             return 'storage_unsupported';
         }
 
+        $proven = null;
+
         // Lock the account for concurrent confirmations and recheck all proof
         // inside the transaction. WordPress and FluentCart share this connection.
         try {
-            return Customer::query()->getConnection()->transaction(function () use ($token) {
+            $status = Customer::query()->getConnection()->transaction(function () use ($token, &$proven) {
                 User::query()->where('ID', get_current_user_id())->lockForUpdate()->first();
                 clean_user_cache(get_current_user_id());
                 wp_cache_delete(get_current_user_id(), 'user_meta');
@@ -228,7 +230,10 @@ class EmailClaimService
                     return 'stale';
                 }
 
-                return static::completeConfirmation($userId, $claim['email'], $claim['customer']);
+                $status = static::completeConfirmation($userId, $claim['email'], $claim['customer']);
+                $proven = ['user_id' => $userId, 'email' => $claim['email']];
+
+                return $status;
             });
         } catch (\Throwable $exception) {
             // Do not leave a cached verified state after a transaction rollback.
@@ -236,6 +241,24 @@ class EmailClaimService
             CustomerResource::resetCurrentCustomerRuntimeCache();
             return 'failed';
         }
+
+        // After the commit: the mailed link reached the account's inbox, so other
+        // Fluent plugins can clear their own unverified state for this address.
+        if ($proven) {
+            /**
+             * A Fluent plugin proved that a WordPress user owns their account email.
+             * Shared by the Fluent plugins; fire it only with real inbox proof.
+             *
+             * @param array $data ['user_id' => int, 'email' => string, 'source' => plugin slug, 'method' => string]
+             */
+            try {
+                do_action('fluent/user_email_verified', $proven + ['source' => 'fluent-cart', 'method' => 'claim_link']);
+            } catch (\Throwable $exception) {
+                // The claim is committed; another plugin's listener must not fail it.
+            }
+        }
+
+        return $status;
     }
 
     /**
@@ -278,7 +301,7 @@ class EmailClaimService
                     return 'stale';
                 }
                 $customer = Customer::query()->where('user_id', $userId)->orderBy('id')->lockForUpdate()->first();
-                if (static::heldByLinkedCustomer($email, $customer ? (int) $customer->id : 0)) {
+                if (static::heldByLinkedCustomer($email, $customer ? (int) $customer->id : 0, $userId)) {
                     return 'conflict';
                 }
                 delete_user_meta($userId, static::META_KEY);
@@ -297,6 +320,13 @@ class EmailClaimService
         $customer = $customer ?: static::createCustomerFor($userId, $email);
         if (!$customer) {
             throw new \RuntimeException('Unable to create the verified customer.');
+        }
+
+        // Unlink this account's other records at the proven address so the guest merge below absorbs them.
+        $siblingIds = Customer::query()->where('email', $email)->where('id', '!=', (int) $customer->id)
+            ->where('user_id', $userId)->pluck('id')->toArray();
+        if ($siblingIds) {
+            Customer::query()->whereIn('id', $siblingIds)->update(['user_id' => null]);
         }
 
         $sources = static::unclaimedRecordsHolding($email, (int) $customer->id)
@@ -448,7 +478,7 @@ class EmailClaimService
             }
             return $customer;
         }
-        if (static::heldByLinkedCustomer($email, 0)) {
+        if (static::heldByLinkedCustomer($email, 0, $userId)) {
             throw new \RuntimeException('The customer was linked to another account.');
         }
 
@@ -461,9 +491,11 @@ class EmailClaimService
         ]);
     }
 
-    protected static function heldByLinkedCustomer(string $email, int $excludeId): bool
+    /** A record linked to a different account. One linked to the same account is merged on confirmation. */
+    protected static function heldByLinkedCustomer(string $email, int $excludeId, int $userId): bool
     {
-        return Customer::query()->where('email', $email)->where('id', '!=', $excludeId)->where('user_id', '>', 0)->exists();
+        return Customer::query()->where('email', $email)->where('id', '!=', $excludeId)
+            ->where('user_id', '>', 0)->where('user_id', '!=', $userId)->exists();
     }
 
     protected static function unclaimedRecordsHolding(string $email, int $excludeId)

@@ -8,9 +8,9 @@
     >
 
         <span v-html="
-        /* translators: %s is the link to set up pages */
-        translate('Set up your pages first to get started %s',
-          '<a href=&quot;' + getSetupPageUrl() + '&quot; target=&quot;_blank&quot;>' + translate('Set up your pages') + '</a>'
+        /* translators: %1$s: opening link tag, %2$s: closing link tag */
+        translate('%1$sSet up%2$s your pages first to get started',
+          '<a href=&quot;' + getSetupPageUrl() + '&quot; target=&quot;_blank&quot;>', '</a>'
           )"
         >
         </span>

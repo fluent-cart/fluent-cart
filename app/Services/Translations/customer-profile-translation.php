@@ -76,6 +76,7 @@ return [
     'Cancel' => __('Cancel', 'fluent-cart'),
     'Cancel Subscription' => __('Cancel Subscription', 'fluent-cart'),
     'Canceled' => __('Canceled', 'fluent-cart'),
+    'Cancels on' => __('Cancels on', 'fluent-cart'),
     'Card Number' => __('Card Number', 'fluent-cart'),
     'Card ending with' => __('Card ending with', 'fluent-cart'),
     'Card verification failed' => __('Card verification failed', 'fluent-cart'),

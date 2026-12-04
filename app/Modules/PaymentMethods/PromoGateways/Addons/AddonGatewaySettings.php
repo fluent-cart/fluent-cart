@@ -41,7 +41,7 @@ class AddonGatewaySettings extends BaseGatewaySettings
             return isset($this->settings[$key]) ? $this->settings[$key] : null;
         }
         
-        return $this->settings;
+        return array_merge($this->settings, ['is_active' => 'no']);
     }
     
     /**

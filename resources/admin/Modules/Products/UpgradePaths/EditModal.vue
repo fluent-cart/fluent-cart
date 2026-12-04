@@ -7,6 +7,8 @@ import IconButton from "@/Bits/Components/Buttons/IconButton.vue";
 import DynamicIcon from "@/Bits/Components/Icons/DynamicIcon.vue";
 import labelHint from "@/Bits/Components/LabelHint.vue";
 
+import SignupFeeCredit from "./SignupFeeCredit.vue";
+
 const props = defineProps({
   fromName: String,
   preSelectedFromVariant: {
@@ -18,6 +20,10 @@ const props = defineProps({
   },
   preSelectedIsProrate: {
     type: [String, Number]
+  },
+  preSelectedIncludeSignupFee: {
+    type: [String, Number],
+    default: '1'
   },
   preSelectedDiscountAmount: {
     type: [String, Number]
@@ -45,6 +51,7 @@ const dummyForm = {
   from_variant: '',
   to_variants: [],
   is_prorate: '0',
+  include_signup_fee: '1',
   discount_amount: '0'
 };
 
@@ -92,7 +99,8 @@ const getVariantOption = () => {
 
 const prefillData = () => {
   form.value.from_variant = props.preSelectedFromVariant;
-  form.value.is_prorate = props.preSelectedIsProrate;
+  form.value.is_prorate = String(props.preSelectedIsProrate);
+  form.value.include_signup_fee = String(props.preSelectedIncludeSignupFee ?? '1');
   form.value.discount_amount = props.preSelectedDiscountAmount;
   form.value.to_variants = [];
   for (const variantId of props.preSelectedToVariants) {
@@ -163,6 +171,12 @@ onBeforeMount(() => {
           "/>
         </fct-choice>
       </div>
+
+      <SignupFeeCredit
+          v-if="String(form.is_prorate) === '1'"
+          v-model="form.include_signup_fee"
+          :validation-errors="validationErrors"
+      />
 
       <div class="fct-form-group">
         <label>{{ $t('Discount Amount') }}</label>

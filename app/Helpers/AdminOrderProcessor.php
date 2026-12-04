@@ -587,6 +587,10 @@ class AdminOrderProcessor
             'total_discount'     => $item['discount_total'] + Arr::get($signupFeeItem, 'discount_total', 0)
         ]);
 
+        // Equal product and variation titles are named once, as the cart and order items show them.
+        $productTitle = (string) Arr::get($item, 'post_title', '');
+        $variationTitle = (string) Arr::get($item, 'title', '');
+
         // removable upon discussion
         $subscriptionItem = [
             'product_id'             => $item['post_id'],
@@ -594,7 +598,7 @@ class AdminOrderProcessor
             'object_id'              => $item['object_id'],
             'recurring_tax_total'    => 0,
             'recurring_total'        => $subscriptionPricing['recurring_amount'], //use price not line_total to ignore discount
-            'item_name'              => $item['post_title'] . ' - ' . $item['title'],
+            'item_name'              => $productTitle === $variationTitle ? $productTitle : $productTitle . ' - ' . $variationTitle,
             'bill_count'             => 0,
             'quantity'               => 1,
             'variation_id'           => Arr::get($item, 'object_id', 0),

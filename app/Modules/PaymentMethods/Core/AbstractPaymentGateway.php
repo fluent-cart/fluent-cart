@@ -10,6 +10,7 @@ use FluentCart\App\App;
 use FluentCart\App\Helpers\CartCheckoutHelper;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Helpers\StatusHelper;
+use FluentCart\App\Models\Cart;
 use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Models\Subscription;
 use FluentCart\Api\Resource\ActivityResource;
@@ -280,6 +281,15 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
     }
 
     /**
+     * Whether this gateway calculates the tax for this cart itself, so FluentCart adds none.
+     * Runs on every checkout render and patch: read stored settings and the cart only.
+     */
+    public function collectsTaxForCart(Cart $cart): bool
+    {
+        return false;
+    }
+
+    /**
      * Charge a system (auto-charged, store-billed) subscription's renewal invoice
      * off-session using the stored token. Gateways declaring the
      * `system_subscription` capability MUST override this. A successful charge must
@@ -314,8 +324,8 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
     }
 
     /**
-     * Store-managed subscription mode: a manual subscription's payment — the first
-     * order or a renewal invoice — must be taken as a plain one-time charge. No
+     * Store-managed subscription mode: every subscription payment — the first
+     * order, a renewal invoice or a reactivation — is a plain one-time charge. No
      * vendor subscription may be created and no manual→automatic conversion may
      * happen. Every gateway with a subscription branch in
      * makePaymentFromPaymentInstance() must consult this BEFORE its conversion /
@@ -325,23 +335,21 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
     {
         $subscription = $paymentInstance->subscription;
 
-        // Manual and system subscriptions are both store-billed — any interactive
-        // payment against them (first order or renewal invoice) is a one-time charge.
-        if (!$subscription || !in_array($subscription->collection_method, ['manual', 'system'], true)) {
+        if (!$subscription) {
             return false;
+        }
+
+        // Store-managed: no gateway subscription is ever created. An automatic sub
+        // paying its reactivation here turns store-billed on confirmation.
+        if (\FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode::isStoreManaged()) {
+            return true;
         }
 
         // Stamped at creation: a subscription born under store-managed mode must
         // never be converted to automatic billing, even after the merchant switches
         // the store setting back to gateway-managed.
-        if (\FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode::isSubscriptionStoreManaged($subscription)) {
-            return true;
-        }
-
-        // Unstamped manual subscriptions (gateway-managed fallback / pre-feature)
-        // charge one-time only while the store is currently store-managed; under
-        // gateway-managed they keep today's manual→automatic conversion behavior.
-        return \FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode::isStoreManaged();
+        return in_array($subscription->collection_method, ['manual', 'system'], true)
+            && \FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode::isSubscriptionStoreManaged($subscription);
     }
 
     //technically not reachable , as conversion to manual subscription is not possible as of now.

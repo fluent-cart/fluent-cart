@@ -80,6 +80,34 @@ class PayPalHelper
     }
 
     /**
+     * The browser creates the PayPal subscription, so a buyer can send an inline
+     * plan that keeps the plan id but changes the price. Logs when it does.
+     *
+     * @param array  $paypalSubscription PayPal subscription resource
+     * @param string $moduleName         'order' or 'subscription'
+     * @param int    $moduleId
+     * @return bool
+     */
+    public static function isPlanOverridden($paypalSubscription, $moduleName, $moduleId): bool
+    {
+        if (Arr::get($paypalSubscription, 'plan_overridden') !== true) {
+            return false;
+        }
+
+        fluent_cart_add_log(
+            __('PayPal Subscription Plan Overridden', 'fluent-cart'),
+            __('The PayPal subscription does not use the plan price set by the store. The payment was not accepted.', 'fluent-cart'),
+            'error',
+            [
+                'module_name' => $moduleName,
+                'module_id'   => $moduleId,
+            ]
+        );
+
+        return true;
+    }
+
+    /**
      * Get or create a Stripe pricing plan for a product variation.
      *
      * @param array $data {

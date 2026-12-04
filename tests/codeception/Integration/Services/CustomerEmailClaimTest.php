@@ -4,16 +4,23 @@ namespace Tests\Integration\Services;
 
 use FluentCart\Api\Resource\CustomerResource;
 use FluentCart\App\Models\Customer;
+use FluentCart\App\Models\CustomerMeta;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\Order;
+use FluentCart\App\Models\Subscription;
+use FluentCart\App\Services\CustomerIdentity\CustomerMerger;
+use FluentCart\App\Services\CustomerIdentity\CustomerRecoveryService;
 use FluentCart\App\Services\CustomerIdentity\EmailClaimPortal;
 use FluentCart\App\Services\CustomerIdentity\EmailClaimService;
+use FluentCart\App\Services\CustomerIdentity\EmailVerificationService;
 use lucatume\WPBrowser\TestCase\WPTestCase;
 use Tests\Support\Factory\CustomerFactory;
 use Tests\Support\Factory\OrderFactory;
+use Tests\Support\Factory\SubscriptionFactory;
 use Tests\Support\Factory\WPUserFactory;
 use Tests\Support\Traits\BuildsEmailClaims;
 use Tests\Support\Traits\RequiresEmailVerification;
+use Tests\Support\Traits\RunsCustomerRecovery;
 
 /**
  * Case 6 of the customer identity binding fix (dev-docs/CUSTOMER_IDENTITY_BINDING_AUDIT.md §6.4).
@@ -27,6 +34,7 @@ class CustomerEmailClaimTest extends WPTestCase
 {
     use BuildsEmailClaims;
     use RequiresEmailVerification;
+    use RunsCustomerRecovery;
 
     protected function setUp(): void
     {
@@ -43,6 +51,7 @@ class CustomerEmailClaimTest extends WPTestCase
         remove_all_filters('fluent_cart/customer/enable_email_claim');
         remove_all_actions('fluent_cart/customer_resources_moved');
         remove_all_actions('fluent_cart/customer_email_changed');
+        wp_unschedule_hook(CustomerRecoveryService::HOOK);
         wp_set_current_user(0);
         $_GET = [];
         $_POST = [];
@@ -113,6 +122,174 @@ class CustomerEmailClaimTest extends WPTestCase
         wp_set_current_user($claimant->user_id);
 
         $this->assertNull(EmailClaimService::getOffer(), 'A conflict between two accounts is for staff, not for whoever asks first');
+    }
+
+    public function test_a_second_record_on_the_same_account_is_merged_instead_of_reported_as_a_conflict(): void
+    {
+        $email = 'same-account-' . wp_generate_password(6, false) . '@example.com';
+        $userId = WPUserFactory::create(['user_email' => $email]);
+        $older = (new CustomerFactory())->create(['email' => 'older-' . wp_generate_password(6, false) . '@example.com', 'user_id' => $userId]);
+        $sibling = (new CustomerFactory())->create(['email' => $email, 'user_id' => $userId]);
+        $olderOrder = (new OrderFactory())->create(['customer_id' => $older->id]);
+        $siblingOrder = (new OrderFactory())->create(['customer_id' => $sibling->id]);
+        wp_set_current_user($userId);
+
+        $this->assertSame('diverged', EmailClaimService::getOffer()['reason'] ?? null, 'The portal offers confirmation, not a conflict');
+        $this->assertSame('confirmed', EmailClaimService::confirmAdminChange($userId, $email), 'Staff can verify the account email');
+
+        $this->assertSame($email, Customer::query()->find($older->id)->email, 'The account record takes the account email');
+        $this->assertSame((int) $older->id, (int) Order::query()->find($olderOrder->id)->customer_id);
+        $this->assertSame((int) $older->id, (int) Order::query()->find($siblingOrder->id)->customer_id, 'The sibling record orders move to the account record');
+        $this->assertSame(1, Customer::query()->where('user_id', $userId)->count(), 'Only one record stays linked to the account');
+        $this->assertFalse(EmailVerificationService::isRequired($userId), 'The portal opens');
+        $this->assertNull(EmailClaimService::getOffer(), 'The emptied record does not prompt another confirmation');
+    }
+
+    public function test_the_mailed_link_merges_a_same_account_record_with_its_subscription(): void
+    {
+        [$userId, $email, $older, $sibling, $siblingOrder] = $this->createAccountWithTwoRecords();
+        $subscription = (new SubscriptionFactory())->create(['customer_id' => $sibling->id, 'parent_order_id' => $siblingOrder->id, 'product_id' => 1, 'variation_id' => 1]);
+        wp_set_current_user($userId);
+
+        $this->assertSame('confirmed', EmailClaimService::confirm($this->issueClaimAndGetToken()));
+
+        $this->assertSame($email, Customer::query()->find($older->id)->email);
+        $this->assertSame((int) $older->id, (int) Subscription::query()->find($subscription->id)->customer_id, 'Subscriptions move with the record');
+        $this->assertEmpty(Customer::query()->find($sibling->id)->user_id, 'The emptied record is unlinked');
+    }
+
+    public function test_merging_a_same_account_record_keeps_its_conflicting_metadata(): void
+    {
+        [$userId, $email, $older, $sibling] = $this->createAccountWithTwoRecords();
+        CustomerMeta::query()->create(['customer_id' => $older->id, 'meta_key' => 'customer_tax_info', 'meta_value' => 'older-tax']);
+        CustomerMeta::query()->create(['customer_id' => $sibling->id, 'meta_key' => 'customer_tax_info', 'meta_value' => 'sibling-tax']);
+        CustomerMeta::query()->create(['customer_id' => $sibling->id, 'meta_key' => 'saved_payment_method', 'meta_value' => 'sibling-cards']);
+        CustomerMeta::query()->create(['customer_id' => $sibling->id, 'meta_key' => 'sibling_only_key', 'meta_value' => 'sibling-only']);
+
+        $this->assertSame('confirmed', EmailClaimService::confirmAdminChange($userId, $email));
+
+        $meta = CustomerMeta::query()->where('customer_id', $older->id)->pluck('meta_value', 'meta_key')->toArray();
+        $this->assertSame('older-tax', $meta['customer_tax_info'] ?? null, 'The account record keeps its own value');
+        $this->assertSame('sibling-tax', $meta['_merged_' . $sibling->id . '_customer_tax_info'] ?? null, 'The sibling value is archived, not deleted');
+        $this->assertSame('sibling-only', $meta['sibling_only_key'] ?? null, 'A key the account record lacks moves as is');
+        $this->assertArrayNotHasKey('saved_payment_method', $meta, 'Saved cards are never combined');
+        $this->assertSame('sibling-cards', $meta['_merged_' . $sibling->id . '_saved_payment_method'] ?? null, 'They are kept, not deleted');
+        $this->assertSame(0, CustomerMeta::query()->where('customer_id', $sibling->id)->count());
+    }
+
+    public function test_two_same_account_records_with_a_key_the_account_record_lacks_both_keep_their_value(): void
+    {
+        [$userId, $email, $older, $sibling] = $this->createAccountWithTwoRecords();
+        $second = (new CustomerFactory())->create(['email' => $email, 'user_id' => $userId]);
+        CustomerMeta::query()->create(['customer_id' => $sibling->id, 'meta_key' => 'stripe_customer_id', 'meta_value' => 'cus_first']);
+        CustomerMeta::query()->create(['customer_id' => $second->id, 'meta_key' => 'stripe_customer_id', 'meta_value' => 'cus_second']);
+
+        $this->assertSame('confirmed', EmailClaimService::confirmAdminChange($userId, $email));
+
+        $values = CustomerMeta::query()->where('customer_id', $older->id)->pluck('meta_value')->toArray();
+        $this->assertContains('cus_first', $values);
+        $this->assertContains('cus_second', $values);
+    }
+
+    public function test_a_guest_record_with_the_same_key_does_not_delete_the_same_account_value(): void
+    {
+        $email = 'guest-pair-' . wp_generate_password(6, false) . '@example.com';
+        $userId = WPUserFactory::create(['user_email' => $email]);
+        $older = (new CustomerFactory())->create(['email' => 'older-' . wp_generate_password(6, false) . '@example.com', 'user_id' => $userId]);
+        $guest = (new CustomerFactory())->create(['email' => $email, 'user_id' => null]);
+        $sibling = (new CustomerFactory())->create(['email' => $email, 'user_id' => $userId]);
+        CustomerMeta::query()->create(['customer_id' => $guest->id, 'meta_key' => 'stripe_customer_id', 'meta_value' => 'cus_guest']);
+        CustomerMeta::query()->create(['customer_id' => $sibling->id, 'meta_key' => 'stripe_customer_id', 'meta_value' => 'cus_sibling']);
+
+        $this->assertSame('confirmed', EmailClaimService::confirmAdminChange($userId, $email));
+
+        $values = CustomerMeta::query()->where('customer_id', $older->id)->pluck('meta_value')->toArray();
+        $this->assertContains('cus_sibling', $values, 'The merged guest record must not push out the account value');
+    }
+
+    public function test_records_are_untouched_when_the_oldest_record_already_holds_the_account_email(): void
+    {
+        $email = 'agree-' . wp_generate_password(6, false) . '@example.com';
+        $userId = WPUserFactory::create(['user_email' => $email]);
+        $older = (new CustomerFactory())->create(['email' => $email, 'user_id' => $userId]);
+        $younger = (new CustomerFactory())->create(['email' => 'old-' . wp_generate_password(6, false) . '@example.com', 'user_id' => $userId]);
+        wp_set_current_user($userId);
+
+        $this->assertFalse(EmailVerificationService::isRequired($userId), 'This layout never blocked the portal');
+        $this->assertNull(EmailClaimService::getOffer());
+        $this->assertSame('', EmailClaimPortal::render());
+        $this->assertSame($userId, (int) Customer::query()->find($younger->id)->user_id, 'A record at another email is not touched');
+        $this->assertSame($email, Customer::query()->find($older->id)->email);
+    }
+
+    public function test_staff_verification_still_refuses_an_address_linked_to_another_account(): void
+    {
+        $email = 'taken-' . wp_generate_password(6, false) . '@example.com';
+        $userId = WPUserFactory::create(['user_email' => $email]);
+        $own = (new CustomerFactory())->create(['email' => 'own-' . wp_generate_password(6, false) . '@example.com', 'user_id' => $userId]);
+        $otherOwner = WPUserFactory::create();
+        $foreign = (new CustomerFactory())->create(['email' => $email, 'user_id' => $otherOwner]);
+        $foreignOrder = (new OrderFactory())->create(['customer_id' => $foreign->id]);
+
+        $this->assertSame('conflict', EmailClaimService::confirmAdminChange($userId, $email));
+        $this->assertSame($otherOwner, (int) Customer::query()->find($foreign->id)->user_id, 'The other account keeps its record');
+        $this->assertSame((int) $foreign->id, (int) Order::query()->find($foreignOrder->id)->customer_id, 'Nothing moved');
+        $this->assertNotSame($email, Customer::query()->find($own->id)->email);
+    }
+
+    public function test_a_failed_confirmation_keeps_the_same_account_record_linked(): void
+    {
+        [$userId, $email, $older, $sibling, $siblingOrder] = $this->createAccountWithTwoRecords();
+        add_action('fluent_cart/customer_email_changed', function () {
+            throw new \RuntimeException('Listener failure');
+        });
+
+        $this->assertSame('failed', EmailClaimService::confirmAdminChange($userId, $email));
+
+        $this->assertSame($userId, (int) Customer::query()->find($sibling->id)->user_id, 'The unlink rolls back');
+        $this->assertSame((int) $sibling->id, (int) Order::query()->find($siblingOrder->id)->customer_id, 'Orders roll back');
+        $this->assertNotSame($email, Customer::query()->find($older->id)->email);
+    }
+
+    public function test_a_large_same_account_record_is_merged_in_the_background(): void
+    {
+        [$userId, $email, $older, $sibling] = $this->createAccountWithTwoRecords();
+        for ($i = 0; $i < CustomerMerger::BATCH_SIZE; $i++) {
+            (new OrderFactory())->create(['customer_id' => $sibling->id]);
+        }
+        CustomerMeta::query()->create(['customer_id' => $older->id, 'meta_key' => 'stripe_customer_id', 'meta_value' => 'cus_older']);
+        CustomerMeta::query()->create(['customer_id' => $sibling->id, 'meta_key' => 'stripe_customer_id', 'meta_value' => 'cus_sibling']);
+        wp_set_current_user($userId);
+
+        $this->assertSame('recovering', EmailClaimService::confirmAdminChange($userId, $email));
+        $this->assertEmpty(Customer::query()->find($sibling->id)->user_id, 'Unlinked so the job picks it up');
+
+        wp_set_current_user(0);
+        for ($i = 0; $i < 5; $i++) {
+            $state = $this->runNextRecoveryBatch($userId);
+            if (($state['status'] ?? '') !== 'pending') {
+                break;
+            }
+        }
+
+        $this->assertSame('completed', $state['status'] ?? null);
+        $this->assertSame(0, Order::query()->where('customer_id', $sibling->id)->count());
+        $this->assertSame(CustomerMerger::BATCH_SIZE + 2, Order::query()->where('customer_id', $older->id)->count());
+        $this->assertSame('cus_sibling', CustomerMeta::query()->where('customer_id', $older->id)
+            ->where('meta_key', '_merged_' . $sibling->id . '_stripe_customer_id')->value('meta_value'), 'The background merge keeps the archived value');
+    }
+
+    /** One account, two linked records; the older one holds a different email than the account. */
+    private function createAccountWithTwoRecords(): array
+    {
+        $email = 'pair-' . wp_generate_password(6, false) . '@example.com';
+        $userId = WPUserFactory::create(['user_email' => $email]);
+        $older = (new CustomerFactory())->create(['email' => 'older-' . wp_generate_password(6, false) . '@example.com', 'user_id' => $userId]);
+        $sibling = (new CustomerFactory())->create(['email' => $email, 'user_id' => $userId]);
+        (new OrderFactory())->create(['customer_id' => $older->id]);
+        $siblingOrder = (new OrderFactory())->create(['customer_id' => $sibling->id]);
+
+        return [$userId, $email, $older, $sibling, $siblingOrder];
     }
 
     public function test_the_feature_can_be_turned_off_with_a_filter(): void

@@ -15,6 +15,9 @@ use FluentCart\Framework\Support\Arr;
 
 class StripeHelper
 {
+    // Rows the `stripe` webhook may act on; any other method's row is not ours.
+    const PAYMENT_METHODS = ['stripe', 'fct_saved_card'];
+
     /**
      * Stripe customer to bill $customer with.
      *
@@ -131,6 +134,24 @@ class StripeHelper
         $billedCurrency = strtolower((string)Arr::get($stripeCustomer, 'currency', ''));
 
         return !$currency || !$billedCurrency || $billedCurrency === strtolower($currency);
+    }
+
+    // Another FluentCart gateway on the same Stripe account stamps its slug in fct_gateway.
+    public static function isTaggedForAnotherGateway($object)
+    {
+        $object = json_decode(wp_json_encode($object), true);
+        if (!is_array($object)) {
+            return false;
+        }
+
+        foreach (['metadata', 'parent.subscription_details.metadata', 'subscription_details.metadata'] as $path) {
+            $gateway = Arr::get($object, $path . '.fct_gateway');
+            if ($gateway && $gateway !== 'stripe') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Stripe takes UGX amounts ×100 like a two-decimal currency, though it charges whole shillings.
@@ -310,6 +331,7 @@ class StripeHelper
   
           $order = Order::query()
               ->where('uuid', Arr::get($session, 'client_reference_id'))
+              ->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)
               ->first();
           
           if (!$order) {

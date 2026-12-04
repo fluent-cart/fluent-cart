@@ -143,7 +143,11 @@ export default {
             this.updatePaymentModal = false;
         },
         openCardUpdateUrl() {
-            window.open(this.subscription.card_update_url, '_blank');
+            if (this.subscription.card_update_same_tab) {
+                window.location.href = this.subscription.card_update_url;
+            } else {
+                window.open(this.subscription.card_update_url, '_blank');
+            }
         },
         fetchSubscription() {
             this.$emit('fetch');

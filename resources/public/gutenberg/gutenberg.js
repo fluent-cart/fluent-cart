@@ -16,7 +16,7 @@ window.addEventListener("load", (event) => {
                     type: 'gutenbergContentChanged',
                     content: content
                 },
-                '*'
+                window.location.origin
             );
         });
     }else{

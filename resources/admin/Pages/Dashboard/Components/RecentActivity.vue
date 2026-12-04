@@ -162,8 +162,7 @@ onMounted(() => {
                 <ConvertedTime :date-time="activity.created_at"/>
               </span>
             </h3>
-            <p v-html="activity.content" class="description">
-            </p>
+            <p class="description">{{ activity.content }}</p>
               <span class="created_by">
                 {{
                   /* translators: %s - user name */

@@ -170,4 +170,56 @@ class FluentCRMConnectTest extends WPTestCase
         $this->assertTrue($link->next_tag(['tag_name' => 'a']), 'The note must be saved.');
         $this->assertSame(['title'], $link->get_attribute_names_with_prefix(''));
     }
+
+    // Regression: with double opt-in off, a purchase forced an unsubscribed contact back to subscribed.
+    public function test_process_action_keeps_unsubscribed_contact_status(): void
+    {
+        $order = $this->crmFeedOrder('unsubscribed');
+
+        (new FluentCRMConnect())->processAction($order, ['feed' => ['double_opt_in' => 'no']]);
+
+        $this->assertArrayNotHasKey('status', \FluentCrmContactsStub::$lastData);
+        $this->assertFalse(\FluentCrmContactsStub::$lastForceUpdate);
+    }
+
+    public function test_process_action_subscribes_pending_contact_without_double_opt_in(): void
+    {
+        $order = $this->crmFeedOrder('pending');
+
+        (new FluentCRMConnect())->processAction($order, ['feed' => ['double_opt_in' => 'no']]);
+
+        $this->assertSame('subscribed', \FluentCrmContactsStub::$lastData['status'] ?? null);
+        $this->assertFalse(\FluentCrmContactsStub::$lastForceUpdate);
+    }
+
+    // Regression: double opt-in emailed bounced and complained addresses.
+    public function test_process_action_sends_optin_email_only_to_pending_and_unsubscribed(): void
+    {
+        $expected = ['bounced' => 0, 'complained' => 0, 'unsubscribed' => 1, 'pending' => 1, 'subscribed' => 0];
+
+        foreach ($expected as $status => $emails) {
+            $order = $this->crmFeedOrder($status);
+
+            (new FluentCRMConnect())->processAction($order, ['feed' => ['double_opt_in' => 'yes']]);
+
+            $this->assertSame($emails, \FluentCrmContactsStub::$optinEmails, "opt-in emails for a {$status} contact");
+        }
+    }
+
+    private function crmFeedOrder(string $existingStatus)
+    {
+        // The FluentCrmApi stub would collide with a real FluentCRM.
+        $this->assertFalse(defined('FLUENTCRM'), 'FluentCRM must not be loaded in the Integration suite');
+
+        require_once dirname(__DIR__, 3) . '/Support/Stubs/FluentCrmStubs.php';
+        \FluentCrmContactsStub::reset();
+        \FluentCrmContactsStub::$existingStatus = $existingStatus;
+
+        $customer = (new \Tests\Support\Factory\CustomerFactory())->create([
+            'email' => 'crm-status-' . wp_generate_password(6, false) . '@example.com',
+        ]);
+        $order = (new \Tests\Support\Factory\OrderFactory())->create(['customer_id' => $customer->id]);
+
+        return \FluentCart\App\Models\Order::query()->with(['customer', 'billing_address'])->find($order->id);
+    }
 }

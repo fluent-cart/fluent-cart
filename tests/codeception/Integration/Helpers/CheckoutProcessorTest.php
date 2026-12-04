@@ -469,6 +469,35 @@ class CheckoutProcessorTest extends DatabaseTestCase
         $this->assertSame('new_method', $updatedOrder->payment_method);
     }
 
+    public function test_adjusted_order_saves_posted_tax_id_on_pay_page_and_retry(): void
+    {
+        $customer = $this->customerFactory->create();
+        $items = [$this->makeProcessorItem()];
+
+        foreach ([true, false] as $isLocked) {
+            $existingOrder = $this->orderFactory->create(['customer_id' => $customer->id]);
+
+            (new CheckoutProcessor($items, [
+                'customer_id' => $customer->id,
+                'is_locked'   => $isLocked,
+                'tax_id'      => 'DE123456789',
+            ]))->createDraftOrder($existingOrder);
+
+            $this->assertSame('DE123456789', $existingOrder->fresh()->getMeta('tax_id'), 'The posted tax ID saves on the reused order (is_locked=' . var_export($isLocked, true) . ').');
+        }
+
+        // A renewal order carries the parent's tax ID; an empty post must not wipe it
+        $renewal = $this->orderFactory->create(['customer_id' => $customer->id]);
+        $renewal->updateMeta('tax_id', 'FR987654321');
+        (new CheckoutProcessor($items, [
+            'customer_id' => $customer->id,
+            'is_locked'   => true,
+            'tax_id'      => '',
+        ]))->createDraftOrder($renewal);
+
+        $this->assertSame('FR987654321', $renewal->fresh()->getMeta('tax_id'), 'An empty tax ID keeps the tax ID already on the order.');
+    }
+
     // =========================================================================
     // getAdjustedOrder — re-submit keeps the pending transaction's gateway state
     // =========================================================================

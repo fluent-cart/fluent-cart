@@ -281,6 +281,22 @@ class DiscountService
             );
         }
 
+        // A recurring coupon applies to every renewal as to a new order, so a fixed one takes its full amount, capped.
+        // The percent above is of what was left of the first payment, which other coupons and products change.
+        if ($coupon->type === 'fixed' && $coupon->isRecurringDiscount()) {
+            $amount = Helper::roundCent($coupon->amount);
+            $amount = $maxDiscountAmount > 0 ? min($amount, $maxDiscountAmount) : $amount;
+            // Whole units in a zero-decimal currency, rounded down as capDiscountAtMax() rounds the cap.
+            $unit = Money::getDecimals((string) CurrencySettings::get('currency')) === 0 ? 100 : 1;
+            $amount = (int) floor($amount / $unit) * $unit;
+            foreach ($preValidatedItems as $index => $item) {
+                if (Arr::has($item, 'recurring_discounts')) {
+                    $renewal = (int) Arr::get($preRecurringDiscounts, $index, 0) + $amount;
+                    Arr::set($preValidatedItems, $index . '.recurring_discounts.amount', min((int) Arr::get($item, 'unit_price', 0), $renewal));
+                }
+            }
+        }
+
         $cartItems = $this->mergeValidatedItems($cartItems, $preValidatedItems);
 
         if (!$couponDiscountTotal) {

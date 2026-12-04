@@ -794,6 +794,19 @@ class SystemChargeService
             ));
         }
 
+        // Another paid renewal already covers this period: void, never retry or ask the customer to pay.
+        $replacedById = (int) $order->getMeta('replaced_by_order_id');
+        if ($replacedById) {
+            $replacedBy = Order::query()->find($replacedById);
+            SubscriptionService::voidPendingRenewals(
+                $subscription,
+                /* translators: 1: renewal order number */
+                sprintf(__('Replaced by paid renewal order #%1$s', 'fluent-cart'), $replacedBy && $replacedBy->invoice_no ? $replacedBy->invoice_no : $replacedById),
+                (int) $order->id
+            );
+            return;
+        }
+
         $this->handleFailure($order, $subscription, $result, $attempt);
     }
 

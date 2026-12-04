@@ -40,6 +40,7 @@ const menuItems = [
 
 const Menu = menuItems.map(({title, subtitle, path}) => ({
     title,
+    path,
     ...(subtitle ? {subtitle} : {}),
     data: {
         type: 'action',

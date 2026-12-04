@@ -42,4 +42,5 @@ return [
     'Validating...' => __('Validating...', 'fluent-cart'),
     'Validation Error! Please fill required fields!' => __('Validation Error! Please fill required fields!', 'fluent-cart'),
     'Validation service unavailable. Please try again.' => __('Validation service unavailable. Please try again.', 'fluent-cart'),
+    'You must select a shipping method.' => __('You must select a shipping method.', 'fluent-cart'),
 ];

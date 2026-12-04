@@ -145,11 +145,6 @@ class CheckoutProcessor
             return new \WP_Error('order_creation_failed', __('Failed to create order.', 'fluent-cart'));
         }
 
-        // save order meta
-        if (Arr::get($this->args, 'tax_id', 0)) {
-            $this->orderModel->updateMeta('tax_id', Arr::get($this->args, 'tax_id', 0));
-        }
-
         // Store tax meta for mixed carts (tax_behavior=3) - used by payment gateways and renewals
         $this->persistTaxMeta();
 
@@ -613,6 +608,12 @@ class CheckoutProcessor
         $feeTax            = (int) Arr::get($this->args, 'fee_tax', 0);
         $feeTaxLines       = (array) Arr::get($this->args, 'fee_tax_lines', []);
 
+        // Empty keeps the tax ID a reused order already has (a renewal copies its parent's)
+        $taxId = Arr::get($this->args, 'tax_id', '');
+        if ($taxId) {
+            $this->orderModel->updateMeta('tax_id', $taxId);
+        }
+
         $this->orderModel->updateMeta('exclusive_tax_total', $exclusiveTaxTotal);
         $this->orderModel->updateMeta('store_tax_behavior', $storeTaxBehavior);
         $this->orderModel->updateMeta('fee_tax', $feeTax);
@@ -673,6 +674,12 @@ class CheckoutProcessor
     public function getOrder()
     {
         return $this->orderModel;
+    }
+
+    // The total the order will be created with; known before anything is saved.
+    public function getOrderTotal()
+    {
+        return Arr::get($this->orderData, 'total_amount', 0);
     }
 
     public function getSubscription()
@@ -1028,6 +1035,10 @@ class CheckoutProcessor
             $recurringTotal = $renewalTotal;
         }
 
+        // Equal product and variation titles are named once, as the cart and order items show them.
+        $productTitle = (string) Arr::get($item, 'post_title', '');
+        $variationTitle = (string) Arr::get($item, 'title', '');
+
         // removable upon discussion
         $subscriptionItem = [
             'product_id'             => $item['post_id'],
@@ -1035,7 +1046,7 @@ class CheckoutProcessor
             'object_id'              => $item['object_id'],
             'recurring_tax_total'    => 0,
             'recurring_total'        => $recurringTotal, //use price not line_total to ignore discount
-            'item_name'              => $item['post_title'] . ' - ' . $item['title'],
+            'item_name'              => $productTitle === $variationTitle ? $productTitle : $productTitle . ' - ' . $variationTitle,
             'bill_count'             => 0,
             'quantity'               => 1,
             'variation_id'           => Arr::get($item, 'object_id', 0),

@@ -4,10 +4,14 @@ namespace Tests\Integration\Services;
 
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\Order;
+use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\StoreManagedRenewal\Services\RenewalService;
+use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
+use FluentCart\App\Modules\Subscriptions\Services\SystemChargeService;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionService;
 use Tests\Support\DatabaseTestCase;
+use Tests\Support\FakeSystemGateway;
 use Tests\Support\Factory\CustomerFactory;
 use Tests\Support\Factory\OrderFactory;
 use Tests\Support\Factory\OrderItemFactory;
@@ -25,6 +29,7 @@ class RenewalServiceTest extends DatabaseTestCase
     private OrderItemFactory $itemFactory;
     private SubscriptionFactory $subscriptionFactory;
     private array $postponedBillingDates = [];
+    private array $queuedCharges = [];
 
     public function setUp(): void
     {
@@ -49,6 +54,10 @@ class RenewalServiceTest extends DatabaseTestCase
 
     public function tearDown(): void
     {
+        foreach ($this->queuedCharges as $args) {
+            as_unschedule_all_actions(SystemChargeService::HOOK, $args, SystemChargeService::SCHEDULER_GROUP);
+            as_unschedule_all_actions(SystemChargeService::RECONCILE_HOOK, [$args[0]], SystemChargeService::SCHEDULER_GROUP);
+        }
         foreach ($this->postponedBillingDates as $id => $date) {
             Subscription::query()->where('id', $id)->update(['next_billing_date' => $date]);
         }
@@ -392,6 +401,300 @@ class RenewalServiceTest extends DatabaseTestCase
 
         $this->assertSame(0, $result['expired']);
         $this->assertNotNull(Subscription::query()->find($subscription->id)->next_billing_date);
+    }
+
+    // A reactivation checkout pays a new renewal order while the failed invoice still holds its retry.
+    public function test_a_paid_renewal_voids_the_other_open_invoice_of_the_subscription(): void
+    {
+        ['subscription' => $subscription, 'order' => $parent] = $this->makeSubscriptionSetup([
+            'collection_method' => 'system',
+            'status'            => Status::SUBSCRIPTION_PAST_DUE,
+        ]);
+        $invoice = $this->makeOpenInvoiceWithQueuedRetry($subscription);
+
+        $other = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_method' => 'stripe',
+        ]);
+        $this->markPaid($other, $subscription);
+        RenewalService::handleRenewalPaid(['order' => Order::query()->find($other->id)]);
+
+        $invoice = Order::query()->find($invoice->id);
+        $this->assertSame(Status::ORDER_CANCELED, $invoice->status);
+        $this->assertSame(Status::PAYMENT_FAILED, $invoice->payment_status);
+        $this->assertSame((int) $other->id, (int) $invoice->getMeta('replaced_by_order_id'), 'its pay link no longer takes payment');
+        $this->assertSame(Status::TRANSACTION_FAILED, OrderTransaction::query()->where('order_id', $invoice->id)->first()->status);
+        $this->assertFalse(SystemChargeService::hasQueuedCharge($invoice), 'the retry no longer charges the card');
+        $this->assertEmpty(Subscription::query()->find($subscription->id)->getMeta('system_charge_state', []));
+        $this->assertSame(Status::PAYMENT_PAID, Order::query()->find($other->id)->payment_status);
+    }
+
+    // A bank debit already sent cannot be stopped; only its reconcile job records it if no webhook arrives.
+    public function test_a_paid_renewal_leaves_a_settling_invoice_and_its_reconcile_job(): void
+    {
+        ['subscription' => $subscription, 'order' => $parent] = $this->makeSubscriptionSetup([
+            'collection_method' => 'system',
+            'status'            => Status::SUBSCRIPTION_PAST_DUE,
+        ]);
+        $invoice = $this->makeOpenInvoiceWithQueuedRetry($subscription);
+        Order::query()->where('id', $invoice->id)->update(['payment_status' => Status::PAYMENT_SCHEDULED]);
+        $subscription->updateMeta('system_charge_state', ['status' => 'processing', 'order_id' => $invoice->id, 'attempts' => 2, 'reconcile_checks' => 0]);
+        as_schedule_single_action(time() + DAY_IN_SECONDS, SystemChargeService::RECONCILE_HOOK, [$invoice->id], SystemChargeService::SCHEDULER_GROUP);
+
+        $other = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_method' => 'stripe',
+        ]);
+        $this->markPaid($other, $subscription);
+        RenewalService::handleRenewalPaid(['order' => Order::query()->find($other->id)]);
+
+        $this->assertSame(Status::PAYMENT_SCHEDULED, Order::query()->find($invoice->id)->payment_status);
+        $this->assertNotFalse(as_next_scheduled_action(SystemChargeService::RECONCILE_HOOK, [$invoice->id], SystemChargeService::SCHEDULER_GROUP));
+        $this->assertSame('processing', Subscription::query()->find($subscription->id)->getMeta('system_charge_state', [])['status'] ?? null);
+    }
+
+    // The paid renewal already covers the period, so a debit that then fails must not be retried.
+    public function test_a_failed_debit_on_a_replaced_settling_invoice_is_voided_not_retried(): void
+    {
+        FakeSystemGateway::register();
+        ['subscription' => $subscription, 'order' => $parent] = $this->makeSubscriptionSetup([
+            'collection_method'      => 'system',
+            'status'                 => Status::SUBSCRIPTION_PAST_DUE,
+            'current_payment_method' => FakeSystemGateway::SLUG,
+        ]);
+        $invoice = $this->makeOpenInvoiceWithQueuedRetry($subscription);
+        as_unschedule_all_actions(SystemChargeService::HOOK, [$invoice->id, 2], SystemChargeService::SCHEDULER_GROUP);
+        Order::query()->where('id', $invoice->id)->update(['payment_status' => Status::PAYMENT_SCHEDULED]);
+        $subscription->updateMeta('system_charge_state', ['status' => 'processing', 'order_id' => $invoice->id, 'attempts' => 2, 'reconcile_checks' => 0]);
+        $this->queuedCharges[] = [$invoice->id, 3];
+
+        $other = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_method' => 'stripe',
+        ]);
+        $this->markPaid($other, $subscription);
+        RenewalService::handleRenewalPaid(['order' => Order::query()->find($other->id)]);
+
+        $failures = 0;
+        $countFailure = function () use (&$failures) {
+            $failures++;
+        };
+        add_action('fluent_cart/subscriptions/system_charge_failed', $countFailure);
+        (new SystemChargeService())->reconcileProcessingCharge($invoice->id);
+        remove_action('fluent_cart/subscriptions/system_charge_failed', $countFailure);
+        FakeSystemGateway::remove();
+
+        $invoice = Order::query()->find($invoice->id);
+        $this->assertSame(Status::ORDER_CANCELED, $invoice->status);
+        $this->assertSame(Status::PAYMENT_FAILED, $invoice->payment_status);
+        $this->assertFalse(as_next_scheduled_action(SystemChargeService::HOOK, [$invoice->id, 3], SystemChargeService::SCHEDULER_GROUP), 'no retry charges the paid period');
+        $this->assertEmpty(Subscription::query()->find($subscription->id)->getMeta('system_charge_state', []));
+        $this->assertSame(0, $failures, 'no charge-failed email for a replaced invoice');
+    }
+
+    // The invoice voided by the cancel bills the period the reactivation just paid.
+    public function test_a_paid_reactivation_marks_the_invoice_voided_by_the_cancel(): void
+    {
+        ['subscription' => $subscription, 'order' => $parent] = $this->makeSubscriptionSetup([
+            'collection_method' => 'system',
+            'status'            => Status::SUBSCRIPTION_PAST_DUE,
+        ]);
+        $invoice = $this->makeOpenInvoiceWithQueuedRetry($subscription);
+        SubscriptionService::voidPendingRenewals($subscription, 'Subscription canceled');
+        Subscription::query()->where('id', $subscription->id)->update(['status' => Status::SUBSCRIPTION_CANCELED]);
+
+        $reactivation = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_method' => 'stripe',
+        ]);
+        $this->markPaid($reactivation, $subscription);
+        RenewalService::handleRenewalPaid(['order' => Order::query()->find($reactivation->id)]);
+
+        $this->assertSame((int) $reactivation->id, (int) Order::query()->find($invoice->id)->getMeta('replaced_by_order_id'));
+        $this->assertFalse(Order::query()->find($reactivation->id)->getMeta('replaced_by_order_id'));
+    }
+
+    // A processing marker left on an invoice the admin voided is not a settling debit.
+    public function test_a_stale_settling_marker_does_not_keep_the_open_invoice(): void
+    {
+        ['subscription' => $subscription, 'order' => $parent] = $this->makeSubscriptionSetup([
+            'collection_method' => 'system',
+            'status'            => Status::SUBSCRIPTION_PAST_DUE,
+        ]);
+        $voided = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'status'         => Status::ORDER_CANCELED,
+            'payment_status' => Status::PAYMENT_FAILED,
+            'payment_method' => 'stripe',
+        ]);
+        $invoice = $this->makeOpenInvoiceWithQueuedRetry($subscription);
+        $subscription->updateMeta('system_charge_state', ['status' => 'processing', 'order_id' => $voided->id]);
+
+        $other = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_method' => 'stripe',
+        ]);
+        $this->markPaid($other, $subscription);
+        RenewalService::handleRenewalPaid(['order' => Order::query()->find($other->id)]);
+
+        $invoice = Order::query()->find($invoice->id);
+        $this->assertSame(Status::ORDER_CANCELED, $invoice->status);
+        $this->assertFalse(SystemChargeService::hasQueuedCharge($invoice), 'the retry no longer charges the card');
+        $this->assertSame((int) $other->id, (int) $invoice->getMeta('replaced_by_order_id'));
+    }
+
+    // Gateway confirmations sync the subscription before renewal_paid, so the final installment completes it first.
+    public function test_a_paid_final_installment_voids_the_other_open_invoice(): void
+    {
+        ['subscription' => $subscription, 'order' => $parent] = $this->makeSubscriptionSetup([
+            'collection_method' => 'manual',
+            'status'            => Status::SUBSCRIPTION_PAST_DUE,
+            'bill_times'        => 2,
+        ]);
+        $this->markPaid($parent, $subscription);
+        $invoice = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_status' => Status::PAYMENT_PENDING,
+            'payment_method' => 'mollie',
+        ]);
+
+        $reactivation = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_method' => 'mollie',
+        ]);
+        $this->markPaid($reactivation, $subscription);
+        $subscription = SubscriptionService::syncSubscriptionStates(Subscription::query()->find($subscription->id), [
+            'status' => Status::SUBSCRIPTION_ACTIVE,
+        ]);
+        $this->assertSame(Status::SUBSCRIPTION_COMPLETED, $subscription->status, 'fixture: final installment completes it');
+
+        RenewalService::handleRenewalPaid(['order' => Order::query()->find($reactivation->id)]);
+
+        $invoice = Order::query()->find($invoice->id);
+        $this->assertSame(Status::ORDER_CANCELED, $invoice->status);
+        $this->assertSame((int) $reactivation->id, (int) $invoice->getMeta('replaced_by_order_id'), 'its pay link no longer takes payment');
+        $subscription = Subscription::query()->find($subscription->id);
+        $this->assertSame(Status::SUBSCRIPTION_COMPLETED, $subscription->status);
+        $this->assertNull($subscription->next_billing_date);
+    }
+
+    // The gateway confirmation converts the sub before renewal_paid fires.
+    public function test_a_renewal_that_starts_a_gateway_subscription_voids_the_other_open_invoice(): void
+    {
+        ['subscription' => $subscription, 'order' => $parent] = $this->makeSubscriptionSetup([
+            'collection_method' => 'manual',
+            'status'            => Status::SUBSCRIPTION_PAST_DUE,
+        ]);
+        $invoice = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_status' => Status::PAYMENT_PENDING,
+            'payment_method' => 'stripe',
+        ]);
+
+        $reactivation = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $parent->id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_method' => 'stripe',
+        ]);
+        $this->markPaid($reactivation, $subscription);
+        $transaction = OrderTransaction::query()->where('order_id', $reactivation->id)->first();
+        SubscriptionManagementMode::flagAutomaticConversion($transaction, 'manual');
+        $this->assertTrue(SubscriptionManagementMode::completeAutomaticConversion($transaction, 'stripe', 'Stripe'), 'fixture: converted');
+        $nextBillingDate = Subscription::query()->find($subscription->id)->next_billing_date;
+
+        RenewalService::handleRenewalPaid(['order' => Order::query()->find($reactivation->id)]);
+
+        $invoice = Order::query()->find($invoice->id);
+        $this->assertSame(Status::ORDER_CANCELED, $invoice->status);
+        $this->assertSame((int) $reactivation->id, (int) $invoice->getMeta('replaced_by_order_id'), 'its pay link no longer takes payment');
+        $subscription = Subscription::query()->find($subscription->id);
+        $this->assertSame('automatic', $subscription->collection_method);
+        $this->assertSame($nextBillingDate, $subscription->next_billing_date, 'the gateway owns the date');
+        $this->assertEmpty(Order::query()->find($reactivation->id)->getMeta('renewal_processed'));
+    }
+
+    // Pay Now, Charge Now and Charge Next Renewal Now all pay the open invoice itself.
+    public function test_paying_the_open_invoice_itself_still_renews(): void
+    {
+        ['subscription' => $subscription] = $this->makeSubscriptionSetup([
+            'collection_method' => 'system',
+            'status'            => Status::SUBSCRIPTION_ACTIVE,
+        ]);
+        $invoice = $this->makeOpenInvoiceWithQueuedRetry($subscription);
+        $dueDate = gmdate('Y-m-d H:i:s', time() + 5 * DAY_IN_SECONDS);
+        $invoice->updateMeta('due_date', $dueDate);
+
+        $this->markPaid($invoice, $subscription);
+        RenewalService::handleRenewalPaid(['order' => Order::query()->find($invoice->id)]);
+
+        $invoice = Order::query()->find($invoice->id);
+        $this->assertSame(Status::PAYMENT_PAID, $invoice->payment_status);
+        $this->assertSame(Status::ORDER_COMPLETED, $invoice->status);
+        $this->assertEquals(1, $invoice->getMeta('renewal_processed'));
+        $this->assertGreaterThan(strtotime($dueDate), strtotime(Subscription::query()->find($subscription->id)->next_billing_date));
+    }
+
+    private function markPaid(Order $order, Subscription $subscription): void
+    {
+        Order::query()->where('id', $order->id)->update(['status' => Status::ORDER_COMPLETED, 'payment_status' => Status::PAYMENT_PAID]);
+        OrderTransaction::query()->updateOrCreate(['order_id' => $order->id], [
+            'order_type'       => Status::ORDER_TYPE_RENEWAL,
+            'subscription_id'  => $subscription->id,
+            'transaction_type' => Status::TRANSACTION_TYPE_CHARGE,
+            'payment_method'   => 'stripe',
+            'status'           => Status::TRANSACTION_SUCCEEDED,
+            'total'            => 2621,
+            'uuid'             => wp_generate_uuid4(),
+        ]);
+    }
+
+    private function makeOpenInvoiceWithQueuedRetry(Subscription $subscription): Order
+    {
+        $invoice = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $subscription->parent_order_id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'payment_status' => Status::PAYMENT_PENDING,
+            'payment_method' => 'stripe',
+            'total_amount'   => 2621,
+        ]);
+        OrderTransaction::query()->create([
+            'order_id'       => $invoice->id,
+            'order_type'     => Status::ORDER_TYPE_RENEWAL,
+            'payment_method' => 'stripe',
+            'status'         => Status::TRANSACTION_PENDING,
+            'total'          => 2621,
+            'uuid'           => wp_generate_uuid4(),
+        ]);
+
+        $subscription->updateMeta('system_charge_state', ['order_id' => $invoice->id, 'attempts' => 2, 'max_attempts' => 4]);
+        $args = [$invoice->id, 2];
+        as_schedule_single_action(time() + DAY_IN_SECONDS, SystemChargeService::HOOK, $args, SystemChargeService::SCHEDULER_GROUP);
+        $this->queuedCharges[] = $args;
+
+        $invoice = Order::query()->find($invoice->id);
+        $this->assertTrue(SystemChargeService::hasQueuedCharge($invoice), 'fixture: retry queued');
+
+        return $invoice;
     }
 
     private function makeSubscriptionSetup(array $subscriptionOverrides = []): array

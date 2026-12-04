@@ -65,6 +65,7 @@ class IPN
         }
 
         $parentTransaction = OrderTransaction::query()->where('vendor_charge_id', Arr::get($charge, 'payment_intent'))
+            ->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)
             ->where('status', Status::TRANSACTION_SUCCEEDED)
             ->first();
 
@@ -140,7 +141,7 @@ class IPN
             return false; // no payment intent found
         }
 
-        $transaction = OrderTransaction::query()->where('vendor_charge_id', $intentId)->first();
+        $transaction = OrderTransaction::query()->where('vendor_charge_id', $intentId)->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)->first();
 
         if (!$transaction) {
             $chargeCurrency = Arr::get($charge, 'currency', $order->currency);
@@ -152,6 +153,7 @@ class IPN
 
             $transaction = OrderTransaction::query()
                 ->where('order_id', $order->id)
+                ->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)
                 ->where('status', Status::TRANSACTION_PENDING)
                 ->where('total', $normalizedChargeAmount)
                 ->orderBy('id', 'DESC')
@@ -183,7 +185,7 @@ class IPN
             return false;
         }
 
-        $transactionModel = OrderTransaction::query()->where('vendor_charge_id', $intentId)->first();
+        $transactionModel = OrderTransaction::query()->where('vendor_charge_id', $intentId)->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)->first();
 
         if (!$transactionModel || $transactionModel->transaction_type === Status::TRANSACTION_TYPE_DISPUTE) {
             return false;
@@ -235,7 +237,7 @@ class IPN
             return false; // no payment intent found
         }
 
-        $transactionModel = OrderTransaction::query()->where('vendor_charge_id', $intentId)->first();
+        $transactionModel = OrderTransaction::query()->where('vendor_charge_id', $intentId)->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)->first();
 
         $status = Arr::get($disputedCharge, 'status');
         $reason = Arr::get($disputedCharge, 'reason');
@@ -331,6 +333,7 @@ class IPN
         // Find transaction by session_id stored in meta
         $transaction = OrderTransaction::query()
             ->where('order_id', $order->id)
+            ->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)
             ->whereRaw("JSON_EXTRACT(meta, '$.session_id') = ?", [$sessionId])
             ->first();
 
@@ -338,6 +341,7 @@ class IPN
         if (!$transaction) {
             $transaction = OrderTransaction::query()
                 ->where('order_id', $order->id)
+                ->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)
                 ->where('vendor_charge_id', $sessionId)
                 ->first();
         }
@@ -387,7 +391,7 @@ class IPN
         $event = Arr::get($data, 'event');
         $order = Arr::get($data, 'order');
 
-        $currentSubscription = Subscription::query()->where('parent_order_id', $order->id)->first();
+        $currentSubscription = Subscription::query()->where('parent_order_id', $order->id)->whereIn('current_payment_method', StripeHelper::PAYMENT_METHODS)->first();
 
         if (!$currentSubscription) {
             return false; // no subscription found
@@ -506,6 +510,10 @@ class IPN
         $eventId = $data->id;
         $livemode = isset($data->livemode) ? (bool)$data->livemode : null;
         $event = (new API())->getEvent($eventId, $livemode);
+
+        if ($event && !is_wp_error($event) && isset($event->data->object) && StripeHelper::isTaggedForAnotherGateway($event->data->object)) {
+            $this->sendResponse(200, 'Event belongs to another gateway.');
+        }
 
         if (!$event || is_wp_error($event)) {
             $reason = is_wp_error($event)

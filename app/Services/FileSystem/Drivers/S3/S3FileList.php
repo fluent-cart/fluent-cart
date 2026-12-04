@@ -31,7 +31,8 @@ class S3FileList
     {
         $this->secretKey = $secret;
         $this->accessKey = $accessKey;
-        $this->region = S3::getBucketRegion($bucket);
+        // getBucketRegion() gives null when its lookup request fails.
+        $this->region = S3::getBucketRegion($bucket) ?: $region;
         $this->bucket = $bucket;
 
         $this->httpMethod = 'GET';
@@ -78,6 +79,11 @@ class S3FileList
             'method'  => $this->httpMethod,
             'headers' => $this->getHeaders(),
         ]);
+
+        // A transport error carries the message; an empty response code would make a WP_Error with none.
+        if (is_wp_error($response)) {
+            return $response;
+        }
 
         $responseCode = wp_remote_retrieve_response_code($response);
 

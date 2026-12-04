@@ -9,9 +9,9 @@ if (!defined('ABSPATH')) {
 }
 
 /**
- * [fluent_cart_currency_switcher] — a plain <select> that reloads the page
- * with ?currency=XXX. Renders nothing unless more than one currency can be
- * offered.
+ * [fluent_cart_currency_switcher] — a plain <select> that saves the currency
+ * cookie and reloads the page (?currency=XXX only without JavaScript).
+ * Renders nothing unless more than one currency can be offered.
  */
 class CurrencySwitcher
 {
@@ -104,14 +104,20 @@ class CurrencySwitcher
 
         $selectId = wp_unique_id('fct-currency-switcher-');
 
+        // The cookie keeps the choice. A ?currency= left in the URL would win
+        // over it on a later visit, so the reload drops it
+        $onChange = "document.cookie=this.dataset.cookie.replace('%s',this.value);var u=new URL(location.href);u.searchParams.delete(this.name);history.replaceState(history.state,'',u);location.reload()";
+
         return sprintf(
-            '<form class="fct-currency-switcher" method="get">%5$s<label class="screen-reader-text" for="%6$s">%1$s</label><select id="%6$s" name="%2$s" onchange="this.form.submit()">%3$s</select><noscript><button type="submit">%4$s</button></noscript></form>',
+            '<form class="fct-currency-switcher" method="get">%5$s<label class="screen-reader-text" for="%6$s">%1$s</label><select id="%6$s" name="%2$s" data-cookie="%7$s" onchange="%8$s">%3$s</select><noscript><button type="submit">%4$s</button></noscript></form>',
             esc_html__('Currency', 'fluent-cart'),
             esc_attr(CurrencyContext::QUERY_PARAM),
             $options,
             esc_html__('Change', 'fluent-cart'),
             self::keptQueryFields(),
-            esc_attr($selectId)
+            esc_attr($selectId),
+            esc_attr(CurrencyContext::cookieTemplate()),
+            esc_attr($onChange)
         );
     }
 

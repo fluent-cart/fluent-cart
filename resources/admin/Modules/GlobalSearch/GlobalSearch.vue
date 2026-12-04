@@ -3,7 +3,7 @@
 import {getCurrentInstance, nextTick, onMounted, onUnmounted, ref} from "vue";
 import {useRouter} from "vue-router";
 import Fuse from 'fuse.js';
-import SearchData from './SearchData.js';
+import {openableSearchData} from './SearchData.js';
 import SearchOptions from './SearchOptions.js';
 import ResultList from "@/Modules/GlobalSearch/ResultList.vue";
 import DynamicIcon from "@/Bits/Components/Icons/DynamicIcon.vue";
@@ -14,6 +14,7 @@ import Animation from "@/Bits/Components/Animation.vue";
 
 const selfRef = getCurrentInstance().ctx;
 const router = useRouter();
+const SearchData = openableSearchData(router);
 
 const showSearchModal = ref(false);
 const searchQuery = ref('');

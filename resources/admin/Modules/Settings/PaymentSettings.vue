@@ -35,7 +35,7 @@
                   class="inline-flex rounded focus-visible:outline-2 focus-visible:outline-offset-2"
                   @click.stop
               >
-                <img :src="gateway.logo" :alt="gateway.admin_title || gateway.title" :class="gateway.logo_light ? 'dark:hidden' : ''"/>
+                <img :src="gateway.admin_logo || gateway.logo" :alt="gateway.admin_title || gateway.title" :class="gateway.logo_light ? 'dark:hidden' : ''"/>
 
                 <img v-if="gateway.logo_light" :src="gateway.logo_light" :alt="gateway.admin_title || gateway.title" class="hidden dark:block"/>
               </component>

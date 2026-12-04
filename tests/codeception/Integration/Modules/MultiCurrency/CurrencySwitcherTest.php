@@ -3,6 +3,7 @@
 namespace Tests\Integration\Modules\MultiCurrency;
 
 use FluentCart\App\Hooks\Handlers\BlockEditors\CurrencySwitcherBlockEditor;
+use FluentCart\App\Modules\MultiCurrency\MultiCurrencyModule;
 use FluentCart\App\Modules\MultiCurrency\Services\CartCurrency;
 use FluentCart\App\Modules\MultiCurrency\Services\CurrencyContext;
 use FluentCart\App\Modules\MultiCurrency\Services\ExchangeRateService;
@@ -287,6 +288,49 @@ class CurrencySwitcherTest extends DatabaseTestCase
         $this->reset();
         $this->assertTrue((new CurrencySwitcherBlockEditor())->localizeData()['fluent_cart_currency_switcher_data']['is_pro_active']);
         remove_all_filters('fluent_cart/currency/multi_currency_available');
+    }
+
+    public function test_choosing_a_currency_saves_the_cookie_and_reloads_without_a_currency_parameter(): void
+    {
+        $this->offerGbp();
+
+        $html = do_shortcode('[fluent_cart_currency_switcher]');
+
+        $this->assertStringContainsString('data-cookie="' . esc_attr(CurrencyContext::cookieTemplate()) . '"', $html);
+        $this->assertMatchesRegularExpression('/onchange="document\.cookie=this\.dataset\.cookie\.replace\(/', $html);
+        // An earlier ?currency= would override the cookie, so the reload drops it
+        $this->assertStringContainsString('searchParams.delete(this.name)', $html);
+        $this->assertStringNotContainsString('this.form.submit()', $html);
+        // Without JavaScript the Change button still sends ?currency=
+        $this->assertStringContainsString('<noscript><button type="submit">', $html);
+    }
+
+    public function test_the_page_cookie_matches_the_cookie_the_server_sets(): void
+    {
+        $template = CurrencyContext::cookieTemplate();
+
+        // The same path makes the browser replace the server's cookie instead of storing a second one
+        $this->assertStringStartsWith(CurrencyContext::COOKIE . '=%s; path=' . (COOKIEPATH ?: '/') . ';', $template);
+        $this->assertStringContainsString('; max-age=' . (30 * DAY_IN_SECONDS) . ';', $template);
+        $this->assertStringContainsString('; SameSite=Lax', $template);
+        $this->assertStringNotContainsString('domain=', $template, 'no COOKIE_DOMAIN, so a host-only cookie like the server one');
+    }
+
+    public function test_a_currency_link_still_switches_the_shopper(): void
+    {
+        $this->offerGbp();
+        unset($_COOKIE[CurrencyContext::COOKIE]);
+        $_GET[CurrencyContext::QUERY_PARAM] = 'GBP';
+        $this->reset();
+
+        try {
+            (new MultiCurrencyModule())->handleSwitch();
+        } finally {
+            unset($_GET[CurrencyContext::QUERY_PARAM]);
+        }
+
+        $this->assertSame('GBP', $_COOKIE[CurrencyContext::COOKIE] ?? null);
+        $this->assertSame('GBP', CurrencyContext::current());
     }
 
     private function offerGbp(): void

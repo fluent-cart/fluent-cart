@@ -17,7 +17,6 @@ vendor/*
 !vendor/wpfluent/
 !vendor/woocommerce/
 !vendor/composer/
-!vendor/symfony/
 !vendor/autoload.php
 
 #misc

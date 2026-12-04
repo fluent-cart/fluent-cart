@@ -399,8 +399,8 @@ class ShopAppHandler
         $productType = sanitize_text_field($this->shortcodeAttributes['product_type'] ?: $this->shortcodeAttributes['fulfillment_type']);
         $onSale = in_array(strtolower($this->shortcodeAttributes['on_sale']), ['yes', '1', 'true'], true);
 
-        // merge $this->urlFilters and $filters
-        $filters = array_merge($filters, $this->urlFilters);
+        // URL term ids reach the query via taxonomy_filters; replacing the taxonomy settings would drop show_empty and the label.
+        $filters = array_merge($filters, array_diff_key($this->urlFilters, Taxonomy::getTaxonomies()));
 
         $params = [
             "select"                   => '*',

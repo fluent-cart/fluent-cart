@@ -225,8 +225,22 @@
                             <div v-if="subscription.status == 'active' || subscription.status == 'trialing'"
                                  class="fct-customer-dashboard-content-table-item border-0 pb-0">
                                 <div class="left-content">
-                                    <div class="title">{{ $t('Next Charge') }}</div>
-                                    <span class="text" :aria-label="$t('Next Charge')">{{ dateTimeI18(subscription.next_billing_date) }}</span>
+                                    <template v-if="subscription.cancel_scheduled">
+                                        <div class="title">{{ $t('Cancels on') }}</div>
+                                        <span class="text" :aria-label="$t('Cancels on')">{{ dateTimeI18(subscription.canceled_at) }}</span>
+                                    </template>
+                                    <template v-else>
+                                        <div class="title">{{ $t('Next Charge') }}</div>
+                                        <span class="text" :aria-label="$t('Next Charge')">{{ dateTimeI18(subscription.next_billing_date) }}</span>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <div v-else-if="subscription.cancel_scheduled"
+                                 class="fct-customer-dashboard-content-table-item border-0 pb-0">
+                                <div class="left-content">
+                                    <div class="title">{{ $t('Cancels on') }}</div>
+                                    <span class="text" :aria-label="$t('Cancels on')">{{ dateTimeI18(subscription.canceled_at) }}</span>
                                 </div>
                             </div>
 
@@ -381,7 +395,7 @@ export default {
     },
   computed: {
     isCancelable() {
-      return !(this.subscription?.bill_times > 1 || this.subscription?.status === 'canceled');
+      return !(this.subscription?.bill_times > 1 || this.subscription?.status === 'canceled' || this.subscription?.cancel_scheduled);
     },
     canMakeEarlyPayment() {
       const subscription = this.subscription;

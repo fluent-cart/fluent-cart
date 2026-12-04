@@ -14,6 +14,7 @@ use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\PaymentMethods\Core\AbstractPaymentGateway;
 use FluentCart\App\Modules\PaymentMethods\PayPalGateway\API\API;
 use FluentCart\App\Modules\PaymentMethods\PayPalGateway\API\Webhook;
+use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use FluentCart\App\Services\Payments\PaymentInstance;
 use FluentCart\App\Vite;
 use FluentCart\Framework\Support\Arr;
@@ -104,10 +105,23 @@ class PayPal extends AbstractPaymentGateway
         if ($paymentInstance->subscription) {
             $subscription = $paymentInstance->subscription;
 
+            $chargesOneTime = $this->shouldChargeSubscriptionAsOneTime($paymentInstance);
+            $convertsFrom = !$chargesOneTime && in_array($subscription->collection_method, ['manual', 'system'], true)
+                ? $subscription->collection_method
+                : '';
+
+            if ($convertsFrom && $subscription->status === Status::SUBSCRIPTION_COMPLETED) {
+                return new \WP_Error('subscription_invalid_status', __('Cannot convert completed subscriptions', 'fluent-cart'));
+            }
+
+            // A manual/system sub turns automatic only when PayPal activates the new
+            // subscription; until then the renewal engine keeps billing it.
+            SubscriptionManagementMode::flagAutomaticConversion($paymentInstance->transaction, $convertsFrom);
+
             // Store-managed mode: charge the first order / renewal invoice one-time.
             // No PayPal billing agreement, no manual→automatic conversion — the
             // invoice engine owns all future renewals.
-            if ($this->shouldChargeSubscriptionAsOneTime($paymentInstance)) {
+            if ($chargesOneTime) {
                 $paymentArgs = [];
 
                 // System subscriptions vault the buyer's PayPal account during this
@@ -131,56 +145,13 @@ class PayPal extends AbstractPaymentGateway
                 return (new Processor())->handleSinglePayment($paymentInstance, $paymentArgs);
             }
 
-            if ($subscription->collection_method === 'manual') {
-                $previousPaymentMethod = $subscription->current_payment_method;
-                $conversionResult = $this->convertManualSubscription($subscription);
-                if (is_wp_error($conversionResult)) {
-                    return $conversionResult;
-                }
-
-                $result = (new Processor())->handleSubscriptionPaymentFromPaymentInstance($paymentInstance, []);
-                
-                if (is_wp_error($result)) {
-                    $subscription->update([
-                        'collection_method'      => 'manual',
-                        'current_payment_method' => $previousPaymentMethod,
-                    ]);
-                } else {
-                    $subscription->addLog(
-                        'Converted to automatic billing',
-                        sprintf('Subscription converted from manual to automatic billing via %s', 'PayPal'),
-                        'info'
-                    );
-                    do_action('fluent_cart/subscription_converted_to_automatic', [
-                        'subscription'   => $subscription,
-                        'payment_method' => 'paypal',
-                    ]);
-                }
-
-                return $result;
-            }
+            // Clears a convert_to_system flag left by an earlier one-time attempt on this transaction.
+            \FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode::flagSystemConversion($paymentInstance, $this);
 
             return (new Processor())->handleSubscriptionPaymentFromPaymentInstance($paymentInstance, []);
         }
 
         return (new Processor())->handleSinglePayment($paymentInstance, []);
-    }
-
-    public function convertManualSubscription($subscription)
-    {
-        if (!$subscription || $subscription->collection_method !== 'manual') {
-            return new \WP_Error('invalid_subscription', __('Subscription is not manual or does not exist', 'fluent-cart'));
-        }
-
-        if (in_array($subscription->status, ['completed'])) {
-            return new \WP_Error('subscription_invalid_status', __('Cannot convert completed subscriptions', 'fluent-cart'));
-        }
-
-        $subscription->collection_method = 'automatic';
-        $subscription->current_payment_method = 'paypal';
-        $subscription->save();
-
-        return true;
     }
 
     private function shouldRenderAsSubscriptionMode($hasSubscription): bool

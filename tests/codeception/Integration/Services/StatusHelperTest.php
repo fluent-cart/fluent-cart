@@ -448,6 +448,115 @@ class StatusHelperTest extends WPTestCase
         $this->assertTrue($fired);
     }
 
+    // =========================================================================
+    // A renewal order paid through checkout (reactivation, early installment)
+    // gets an invoice number. OrderPaid is skipped for renewals, so nothing
+    // else numbered these orders.
+    // =========================================================================
+
+    private function createUnpaidRenewalOrder(int $total): Order
+    {
+        $customer = $this->customerFactory->create();
+        $order = $this->orderFactory->create([
+            'customer_id'      => $customer->id,
+            'total_amount'     => $total,
+            'total_paid'       => 0,
+            'payment_status'   => Status::PAYMENT_PENDING,
+            'status'           => Status::ORDER_ON_HOLD,
+            'type'             => Status::ORDER_TYPE_RENEWAL,
+            'fulfillment_type' => 'digital',
+            'receipt_number'   => null,
+            'invoice_no'       => '',
+        ]);
+        $this->txnFactory->create($order->id, [
+            'status' => Status::TRANSACTION_SUCCEEDED,
+            'total'  => $total,
+        ]);
+
+        return $order;
+    }
+
+    public function test_sync_order_statuses_numbers_renewal_paid_through_checkout(): void
+    {
+        $order = $this->createUnpaidRenewalOrder(9900);
+
+        (new StatusHelper($order))->syncOrderStatuses();
+
+        $fresh = Order::query()->find($order->id);
+        $this->assertSame(Status::PAYMENT_PAID, $fresh->payment_status);
+        $this->assertNotEmpty($fresh->receipt_number);
+        $this->assertNotEmpty($fresh->invoice_no);
+    }
+
+    public function test_sync_order_statuses_numbers_zero_total_renewal(): void
+    {
+        $order = $this->createUnpaidRenewalOrder(0);
+
+        (new StatusHelper($order))->syncOrderStatuses();
+
+        $fresh = Order::query()->find($order->id);
+        $this->assertSame(Status::PAYMENT_PAID, $fresh->payment_status);
+        $this->assertNotEmpty($fresh->invoice_no);
+    }
+
+    public function test_sync_order_statuses_numbers_order_turned_renewal_by_on_success_action(): void
+    {
+        // Early installment checkout: the order is type=payment until a cart
+        // on-success action flips it to renewal, after the paid transition.
+        add_action('test_flip_to_renewal', function ($data) {
+            $data['order']->type = Status::ORDER_TYPE_RENEWAL;
+            $data['order']->save();
+        });
+        $orderPaidFired = false;
+        add_action('fluent_cart/order_paid', function () use (&$orderPaidFired) { $orderPaidFired = true; });
+
+        $customer = $this->customerFactory->create();
+        $order = $this->orderFactory->create([
+            'customer_id'      => $customer->id,
+            'total_amount'     => 29700,
+            'total_paid'       => 0,
+            'payment_status'   => Status::PAYMENT_PENDING,
+            'status'           => Status::ORDER_ON_HOLD,
+            'type'             => Status::ORDER_TYPE_PAYMENT,
+            'fulfillment_type' => 'digital',
+            'receipt_number'   => null,
+            'invoice_no'       => '',
+        ]);
+        $this->txnFactory->create($order->id, [
+            'status' => Status::TRANSACTION_SUCCEEDED,
+            'total'  => 29700,
+        ]);
+        Cart::query()->create([
+            'order_id'      => $order->id,
+            'stage'         => 'pending',
+            'cart_hash'     => 'flip-to-renewal-hash',
+            'checkout_data' => [
+                '__on_success_actions__' => ['test_flip_to_renewal'],
+            ],
+        ]);
+
+        (new StatusHelper($order))->syncOrderStatuses();
+
+        remove_all_actions('test_flip_to_renewal');
+        remove_all_actions('fluent_cart/order_paid');
+
+        $fresh = Order::query()->find($order->id);
+        $this->assertSame(Status::ORDER_TYPE_RENEWAL, $fresh->type);
+        $this->assertNotEmpty($fresh->invoice_no);
+        $this->assertFalse($orderPaidFired, 'OrderPaid must stay skipped for a renewal');
+    }
+
+    public function test_update_total_paid_numbers_renewal(): void
+    {
+        $order = $this->createUnpaidRenewalOrder(9900);
+
+        (new StatusHelper($order))->updateTotalPaid(9900);
+
+        $fresh = Order::query()->find($order->id);
+        $this->assertSame(Status::PAYMENT_PAID, $fresh->payment_status);
+        $this->assertNotEmpty($fresh->invoice_no);
+    }
+
     public function test_sync_order_statuses_executes_on_success_actions(): void
     {
         $customActionFired = false;

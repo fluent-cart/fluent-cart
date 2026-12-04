@@ -1,7 +1,7 @@
 <script setup>
 import useOrderTable from "@/utils/table-new/OrderTable";
 import TableWrapper from "@/Bits/Components/TableNew/TableWrapper.vue";
-import PageHeading from "@/Bits/Components/Layout/PageHeading.vue";
+import Page from "@/Bits/Components/Layout/Page.vue";
 import Storage from "@/utils/Storage";
 import {computed, ref, onMounted, onUnmounted, getCurrentInstance} from "vue";
 import OrderStatBar from '@/Bits/Components/Stats/OrderStat/OrderStatBar.vue';
@@ -300,9 +300,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="fct-all-orders-page fct-layout-width">
-    <PageHeading :title="translate('Orders')">
-      <template #action>
+  <Page class="fct-all-orders-page fct-layout-width" :title="translate('Orders')">
+      <template #actions>
         <UserCan :permission="['reports/view', 'orders/manage', 'orders/export', 'orders/delete']">
           <fct-dropdown trigger="click" placement="bottom-end" :items="moreActionItems" @command="handleShowOrderStats">
             <fct-button>
@@ -319,7 +318,6 @@ onUnmounted(() => {
           </fct-button>
         </UserCan>
       </template>
-    </PageHeading>
 
     <!-- Delete Test Orders Dialog -->
     <fct-dialog
@@ -479,5 +477,5 @@ onUnmounted(() => {
         @export="handleExport"
     />
 
-  </div>
+  </Page>
 </template>

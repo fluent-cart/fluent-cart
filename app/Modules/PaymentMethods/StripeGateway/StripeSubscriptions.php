@@ -272,34 +272,96 @@ class StripeSubscriptions extends AbstractSubscriptionModule
         }
 
         // first check if the subscription is already canceled in Stripe
-        $response = (new API())->getStripeObject('subscriptions/' . $vendorSubscriptionId, [], Arr::get($args, 'mode', 'current'));
+        $response = (new API())->getStripeObject('subscriptions/' . $vendorSubscriptionId, [
+            'expand' => ['latest_invoice']
+        ], Arr::get($args, 'mode', 'current'));
 
         if (is_wp_error($response)) {
+            $subscription = Arr::get($args, 'replaced') ? Subscription::query()->find(Arr::get($args, 'subscription_id')) : null;
+            if ($subscription) {
+                $subscription->addLog(
+                    __('Old subscription invoice not checked', 'fluent-cart'),
+                    sprintf(
+                        /* translators: 1: Stripe subscription id, 2: error */
+                        __('Check Stripe subscription %1$s in Stripe for an unpaid invoice and void it, or it can still be paid. Error: %2$s', 'fluent-cart'),
+                        $vendorSubscriptionId,
+                        $response->get_error_message()
+                    ),
+                    'error'
+                );
+            }
+
             return $response;
+        }
+
+        $latestInvoice = Arr::get($response, 'latest_invoice');
+
+        // Voided before the cancel so a failed cancel still leaves no payable invoice.
+        if (Arr::get($args, 'replaced') && is_array($latestInvoice)) {
+            $this->voidLatestCycleInvoice($vendorSubscriptionId, $latestInvoice, $args);
         }
 
         $status = StripeHelper::transformSubscriptionStatus($response);
 
         if ($status == Status::SUBSCRIPTION_CANCELED) {
             $canceledAt = Arr::get($response, 'canceled_at');
-            return [
+            $result = [
                 'status' => Status::SUBSCRIPTION_CANCELED,
                 'canceled_at' =>  $canceledAt ? gmdate('Y-m-d H:i:s', $canceledAt) : NULL
             ];
+        } else {
+            $response = (new API())->deleteStripeObject('subscriptions/' . $vendorSubscriptionId, [], Arr::get($args, 'mode', 'live'));
+
+            if (is_wp_error($response)) {
+                return $response;
+            }
+
+            $canceledAt = Arr::get($response, 'canceled_at');
+
+            $result = [
+                'status'      => StripeHelper::transformSubscriptionStatus($response),
+                'canceled_at' => $canceledAt ? gmdate('Y-m-d H:i:s', $canceledAt) : NULL
+            ];
         }
 
-        $response = (new API())->deleteStripeObject('subscriptions/' . $vendorSubscriptionId, [], Arr::get($args, 'mode', 'live'));
+        return $result;
+    }
 
-        if (is_wp_error($response)) {
-            return $response;
+    /**
+     * Stripe leaves a canceled subscription's open invoices payable, and a paid one
+     * would bill the subscription that replaced it. Only the latest is voided: after
+     * cancel Stripe stops auto-collecting them (auto_advance=false), so only a hand
+     * payment is left, and the latest is the one the customer was last asked to pay.
+     * An older one paid by hand is caught by the renewal webhook guard. Other billing
+     * reasons are left alone.
+     */
+    private function voidLatestCycleInvoice($vendorSubscriptionId, $invoice, $args)
+    {
+        $invoiceId = (string)Arr::get($invoice, 'id', '');
+
+        // Stripe still lets the customer pay an uncollectible invoice.
+        if (!in_array(Arr::get($invoice, 'status'), ['open', 'uncollectible'], true)
+            || Arr::get($invoice, 'billing_reason') !== 'subscription_cycle'
+            || !preg_match('/^[a-zA-Z0-9_-]+$/', $invoiceId)) {
+            return;
         }
 
-        $canceledAt = Arr::get($response, 'canceled_at');
+        $voided = (new API())->createStripeObject('invoices/' . $invoiceId . '/void', [], Arr::get($args, 'mode', 'current'));
+        $subscription = is_wp_error($voided) ? Subscription::query()->find(Arr::get($args, 'subscription_id')) : null;
 
-        return [
-            'status'      => StripeHelper::transformSubscriptionStatus($response),
-            'canceled_at' => $canceledAt ? gmdate('Y-m-d H:i:s', $canceledAt) : NULL
-        ];
+        if ($subscription) {
+            $subscription->addLog(
+                __('Old subscription invoice not voided', 'fluent-cart'),
+                sprintf(
+                    /* translators: 1: Stripe invoice id, 2: Stripe subscription id, 3: error */
+                    __('Void invoice %1$s of Stripe subscription %2$s in Stripe, or it can still be paid. Error: %3$s', 'fluent-cart'),
+                    $invoiceId,
+                    $vendorSubscriptionId,
+                    $voided->get_error_message()
+                ),
+                'error'
+            );
+        }
     }
 
     public function cardUpdate($data, $subscriptionId)

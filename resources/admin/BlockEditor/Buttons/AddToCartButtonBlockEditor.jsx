@@ -211,6 +211,7 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
                                     setIsSelectingProduct( false );
 
                                 }}
+                                onModalDismissed={() => setIsSelectingProduct( false )}
                             />
                         ) }
 

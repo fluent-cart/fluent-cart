@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\Modules\PaymentMethods;
 
+use FluentCart\App\Models\Activity;
 use FluentCart\App\Modules\PaymentMethods\PayPalGateway\IPN;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\Traits\BuildsPayPalWebhookRequests;
@@ -88,6 +89,38 @@ class PayPalWebhookVerificationOrderTest extends DatabaseTestCase
         $this->assertSame(0, $this->payPalRequestCount('verify-webhook-signature'), 'a delivery without signature headers must not be sent to PayPal for verification');
         $this->assertSame(400, $status, 'a webhook without PayPal signature headers must be answered with HTTP 400');
         $this->assertCount(0, $this->receivedPayloads, 'fluent_cart/paypal_webhook_received must not fire for a webhook missing its signature headers');
+    }
+
+    /**
+     * Spec: Cases/paypal-webhooks.md [5]
+     *   "A webhook that arrives without the PayPal signature headers is logged
+     *    with the names of the missing headers only, never the sender's own
+     *    request headers."
+     */
+    public function test_webhook_without_signature_headers_does_not_log_the_request_headers(): void
+    {
+        $this->clearPayPalSignatureHeaders();
+
+        $previousUserAgent = $_SERVER['HTTP_USER_AGENT'] ?? null;
+        $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 <img src="https://attacker.example/beacon.gif">';
+
+        try {
+            $status = (new IPN())->handleWebhookRequest($this->payPalCaptureCompletedWebhookBody());
+        } finally {
+            if ($previousUserAgent === null) {
+                unset($_SERVER['HTTP_USER_AGENT']);
+            } else {
+                $_SERVER['HTTP_USER_AGENT'] = $previousUserAgent;
+            }
+        }
+
+        $log = Activity::query()->where('module_name', 'PayPal')->orderBy('id', 'DESC')->first();
+
+        $this->assertSame(400, $status, 'a webhook without PayPal signature headers must be answered with HTTP 400');
+        $this->assertNotNull($log, 'the rejected delivery must still be recorded in the activity log');
+        $this->assertStringNotContainsString('attacker.example', $log->content, 'a value from the sender\'s request headers must not be stored in the activity log');
+        $this->assertStringNotContainsString('<img', $log->content, 'markup from the sender\'s request headers must not be stored in the activity log');
+        $this->assertStringContainsString('paypal-transmission-sig', $log->content, 'the log must name the missing PayPal signature headers');
     }
 
     /**

@@ -32,20 +32,9 @@
     @apply text-[var(--fct-single-product-primary-text-color,theme('colors.system.dark'))] inline-flex items-center justify-center border border-solid border-[var(--fct-single-product-border-color,theme('colors.gray.outline'))] cursor-pointer transition-all duration-150 bg-[var(--fct-card-bg-color,#ffffff)] p-0 relative outline-hidden shadow-none hover:shadow-none focus:shadow-none focus:ring-0 focus:outline-hidden;
     border-radius: var(--fct-variant-radius, theme('borderRadius.DEFAULT'));
 
-    &:hover:not(.disabled):not(.selected) {
+    &:hover:not(.selected) {
       border-color: var(--fct-single-product-active-border-color);
       @apply text-[var(--fct-single-product-primary-text-color)];
-    }
-    &.disabled {
-      @apply opacity-50 cursor-not-allowed relative;
-
-      &::after {
-        @apply absolute top-1/2 h-[1px] bg-gray-400;
-        content: '';
-        left: -2px;
-        right: -2px;
-        transform: rotate(-45deg);
-      }
     }
   }
 }
@@ -58,7 +47,7 @@
     @apply min-w-[60px] h-[35px] px-3 py-2 text-sm font-medium overflow-hidden gap-2 bg-[var(--fct-secondary-bg-color,theme('colors.gray.50'))] border-transparent hover:text-[var(--fct-single-product-primary-text-color,theme('colors.system.dark'))] hover:border-[var(--fct-single-product-active-border-color,theme('colors.primary.500'))] focus:text-[var(--fct-single-product-primary-text-color,theme('colors.system.dark'))] focus:shadow-none;
     border-radius: var(--fct-variant-radius, theme('borderRadius.md'));
 
-    &:hover:not(.selected):not(.disabled) {
+    &:hover:not(.selected) {
       @apply bg-[var(--fct-secondary-bg-color,theme('colors.gray.50'))];
     }
 
@@ -107,7 +96,7 @@
        invisible rather than showing as grey gaps. */
     @apply min-w-0 h-auto p-1 gap-0 bg-[var(--fct-card-bg-color,#ffffff)];
 
-    &:hover:not(.selected):not(.disabled) {
+    &:hover:not(.selected) {
       @apply bg-[var(--fct-card-bg-color,#ffffff)];
     }
 
@@ -129,7 +118,7 @@
   @apply min-w-[60px] h-[35px] px-3 py-2 text-sm font-medium overflow-hidden bg-[var(--fct-secondary-bg-color,theme('colors.gray.50'))] border border-solid border-transparent text-[var(--fct-single-product-secondary-text-color)];
   border-radius: var(--fct-variant-radius, theme('borderRadius.md'));
 
-  &:hover:not(.selected):not(.disabled) {
+  &:hover:not(.selected) {
     /* Grey lift on hover — same pattern as color/image swatches. */
     @apply bg-[var(--fct-secondary-btn-hover-bg-color,theme('colors.gray.100'))];
     border: 1px solid theme('colors.gray.outline');
@@ -204,10 +193,6 @@
         @apply text-blue-500;
       }
     }
-
-    &.disabled {
-      @apply opacity-50 cursor-not-allowed line-through pointer-events-none;
-    }
   }
 
   .fct-option-label {
@@ -255,3 +240,8 @@
   @apply text-sm text-system-dark;
 }
 
+
+/* Live region for the status message; visually hidden, read by screen readers */
+.fct-variation-status {
+  @apply sr-only;
+}

@@ -1,7 +1,7 @@
 .fct-alert{
   @apply flex gap-1 py-2 px-2.5 rounded text-system-dark border border-solid border-blue-100 bg-blue-50 dark:text-blue-400 dark:bg-blue-alpha-16 dark:border-blue-alpha-16;
   a{
-    @apply text-blue-500 underline focus:underline focus:outline-hidden focus:shadow-none dark:text-gray-300;
+    @apply text-blue-500 underline focus:underline focus:outline-hidden focus:shadow-none dark:text-blue-400;
   }
   .icon{
     @apply text-blue-500 dark:text-blue-400;

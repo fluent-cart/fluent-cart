@@ -203,6 +203,11 @@ class ProductReviewService
 
         $postId = (int) $postId;
 
+        // A non-positive id (e.g. an invalid block id sent as 0) is never enabled; primeReviewsEnabled() skips it, so it has no cache entry.
+        if ($postId <= 0) {
+            return false;
+        }
+
         if (!array_key_exists($postId, static::$reviewsEnabledCache)) {
             static::primeReviewsEnabled([$postId]);
         }
@@ -223,7 +228,7 @@ class ProductReviewService
         $wanted = [];
         foreach ($postIds as $postId) {
             $postId = (int) $postId;
-            if ($postId && !array_key_exists($postId, static::$reviewsEnabledCache)) {
+            if ($postId > 0 && !array_key_exists($postId, static::$reviewsEnabledCache)) {
                 $wanted[$postId] = true;
             }
         }

@@ -3,6 +3,7 @@
 namespace FluentCart\App\Modules\Tax;
 
 use FluentCart\App\App;
+use FluentCart\Api\PaymentMethods;
 use FluentCart\Api\StoreSettings;
 use FluentCart\App\Helpers\AddressHelper;
 use FluentCart\App\Helpers\Helper;
@@ -139,6 +140,15 @@ class TaxModule
 
         add_action('fluent_cart/checkout/before_summary_total', function ($data) {
             $cart = $data['cart'];
+
+            if (!empty(Arr::get($cart->checkout_data, 'gateway_collects_tax'))) {
+                ?>
+                <li>
+                    <span class="fct_summary_label"><?php echo esc_html__('Tax is calculated at payment.', 'fluent-cart'); ?></span>
+                </li>
+                <?php
+                return;
+            }
 
             if (empty($cart->checkout_data['tax_data'])) {
                 return;
@@ -322,7 +332,7 @@ class TaxModule
             return preg_match('/^(billing_|shipping_|ship_to_|fct_billing_tax|is_business)/i', $key);
         }, ARRAY_FILTER_USE_BOTH);
 
-        if (empty($watchings)) {
+        if (empty($watchings) && !$this->gatewayTaxFlips($fillData, Arr::get($data, 'cart'))) {
             return $fillData;
         }
 
@@ -342,11 +352,15 @@ class TaxModule
         $cart = Arr::get($data, 'cart');
         if ($cart) {
             $checkoutData = Arr::get($fillData, 'checkout_data', []);
+            $savedCheckoutData = $cart->checkout_data;
+            // Fees can depend on the patched fields, such as the picked payment method.
+            $cart->checkout_data = $checkoutData;
             remove_filter('fluent_cart/cart/fees', [$this, 'applyRcFeeAdjustments'], 20);
             $cart->clearFeeCache();
             try {
                 $checkoutData['fees'] = $cart->getFees();
             } finally {
+                $cart->checkout_data = $savedCheckoutData;
                 add_filter('fluent_cart/cart/fees', [$this, 'applyRcFeeAdjustments'], 20, 2);
                 $cart->clearFeeCache();
             }
@@ -510,6 +524,7 @@ class TaxModule
             if (!empty($fillData['checkout_data']['tax_data']['valid'])) {
                 $fillData['checkout_data']['tax_data']['valid'] = false;
             }
+            unset($fillData['checkout_data']['gateway_collects_tax']);
             $fillData['cart_data'] = $lineItems;
             return $fillData;
         }
@@ -573,6 +588,17 @@ class TaxModule
                     }
                 }
             }
+        }
+
+        if ($cart instanceof Cart) {
+            $gateCart = clone $cart;
+            $gateCart->cart_data = $lineItems;
+            $gateCart->checkout_data = $checkoutData;
+
+            if (PaymentMethods::cartCollectsOwnTax($gateCart)) {
+                return $this->clearTaxForGateway($fillData, $lineItems, $checkoutData);
+            }
+            unset($checkoutData['gateway_collects_tax']);
         }
 
         $unpricedLineItems = $lineItems;
@@ -847,6 +873,50 @@ class TaxModule
         return $fillData;
     }
 
+    private function gatewayTaxFlips(array $fillData, $cart): bool
+    {
+        if (!$cart instanceof Cart) {
+            return false;
+        }
+
+        $patchedCart = clone $cart;
+        $patchedCart->cart_data = Arr::get($fillData, 'cart_data', []);
+        $patchedCart->checkout_data = Arr::get($fillData, 'checkout_data', []);
+
+        $stored = !empty(Arr::get($patchedCart->checkout_data, 'gateway_collects_tax'));
+
+        return $stored !== PaymentMethods::cartCollectsOwnTax($patchedCart);
+    }
+
+    private function clearTaxForGateway(array $fillData, array $lineItems, array $checkoutData): array
+    {
+        foreach ($lineItems as &$lineItem) {
+            $lineItem['tax_amount'] = 0;
+            unset($lineItem['line_meta']['tax_config'], $lineItem['signup_fee_tax_config'], $lineItem['signup_fee_tax_lines']);
+            if (isset($lineItem['other_info']) && is_array($lineItem['other_info'])) {
+                $lineItem['other_info']['recurring_tax'] = 0;
+                $lineItem['other_info']['signup_fee_tax'] = 0;
+                $lineItem['other_info']['first_iteration_tax'] = 0;
+            }
+        }
+        unset($lineItem);
+
+        $checkoutData['tax_data'] = Arr::only(
+            (array) Arr::get($checkoutData, 'tax_data', []),
+            ['valid', 'name', 'address', 'vat_number', 'country', 'declaration_note']
+        );
+        $checkoutData['gateway_collects_tax'] = true;
+
+        $fillData['cart_data'] = $lineItems;
+        $fillData['checkout_data'] = $checkoutData;
+
+        if (isset($fillData['hook_changes'])) {
+            Arr::set($fillData, 'hook_changes.tax', true);
+        }
+
+        return $fillData;
+    }
+
     /**
      * The lines as the checkout prices them: rule discounts on the items and on each
      * line's shipping share. Uses the same hooks as the summary and placeOrder(), so
@@ -1013,11 +1083,14 @@ class TaxModule
 
         $changes = Arr::get($args, 'changes', []);
         $countryTriggers = ['billing_country', 'shipping_country', 'ship_to_different', 'is_business'];
-        if (empty(array_intersect(array_keys($changes), $countryTriggers))) {
+        $cart = Arr::get($args, 'cart');
+        $methodSwitched = isset($changes['_fct_pay_method'])
+            && PaymentMethods::mayInvolveGatewayTax($cart)
+            && PaymentMethods::involvesGatewayTax($cart, PaymentMethods::getCheckoutMethods($cart));
+        if (!$methodSwitched && empty(array_intersect(array_keys($changes), $countryTriggers))) {
             return $fragments;
         }
 
-        $cart = Arr::get($args, 'cart');
         $taxApplicableCountry = $this->getTaxApplicableCountry(Arr::get($this->taxSettings, 'tax_calculation_basis'), $cart->checkout_data['form_data']);
 
         ob_start();
@@ -1037,6 +1110,12 @@ class TaxModule
     {
         $cart = Arr::get($data, 'cart');
         $order = Arr::get($data, 'order');
+
+        // The gateway charges the tax, so the order keeps no tax rows, not even ones an earlier attempt saved.
+        if ($order->id && !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax'))) {
+            OrderTaxRate::query()->where('order_id', $order->id)->delete();
+            return;
+        }
 
         if (empty($cart->checkout_data['tax_data']) || !$order->id || !$cart) {
             return;
@@ -1201,12 +1280,14 @@ class TaxModule
 
         $checkoutData = $cart->checkout_data;
 
-        // Prefer the live request value; fall back to cart only when the key was never submitted
+        // Prefer the live request value; fall back to cart only when the key was never submitted.
+        // B2B-only mode renders no checkbox, so every checkout is a business one.
         $isBusinessCheckout = apply_filters(
             'fluent_cart/checkout/is_business',
-            array_key_exists('is_business', $requestData)
+            (array_key_exists('is_business', $requestData)
                 ? Arr::get($requestData, 'is_business', 'no') === 'yes'
-                : Arr::get($checkoutData, 'form_data.is_business', 'no') === 'yes',
+                : Arr::get($checkoutData, 'form_data.is_business', 'no') === 'yes')
+                || CheckoutFieldsSchema::isB2BOnlyMode(),
             ['checkout_data' => $checkoutData, 'order' => $order]
         );
 

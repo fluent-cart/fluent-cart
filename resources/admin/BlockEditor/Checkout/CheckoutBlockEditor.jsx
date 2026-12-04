@@ -13,6 +13,7 @@ import {Checkout} from "@/BlockEditor/Icons";
 import SelectVariationModal from "@/BlockEditor/Components/ProductPicker/SelectVariationModal";
 import SelectProductModal from "@/BlockEditor/Components/ProductPicker/SelectProductModal";
 import EditorPanelRow from "@/BlockEditor/Components/EditorPanelRow";
+import SegmentedToggle from "@/BlockEditor/Components/SegmentedToggle";
 import Input from "@/BlockEditor/Components/Input";
 import Empty from "@/BlockEditor/Components/Empty";
 import ProductsProPanel from "./Components/ProductsProPanel";
@@ -38,6 +39,7 @@ Object.assign(window.fluentCartBlockEditor, {
     SelectVariationModal,
     SelectProductModal,
     EditorPanelRow,
+    SegmentedToggle,
     Input,
     Empty,
     Icons,

@@ -119,14 +119,20 @@ class ModalCheckoutRenderer
         // render on the very first modal open instead of only after the
         // customer interacts with the address form.
         $this->maybePopulateFormDataFromCustomer();
+        $methodPinned = $this->maybePinModalPaymentMethod();
 
         // Trigger the recalc only when the cart hasn't been taxed yet. Once
-        // line_meta.tax_config is on the item, the badge already renders from
-        // existing data — another recalc here would just duplicate work
-        // (Tax + Shipping each call $cart->save() on this action).
-        // Payload shape matches Cart::addItem() so every handler receives the
-        // data it expects.
-        if (empty(Arr::get($this->cart->cart_data, '0.line_meta.tax_config'))) {
+        // line_meta.tax_config is on the item, or tax is still left to the
+        // gateway (which removes tax_config), another recalc here would just
+        // duplicate work (Tax + Shipping each call $cart->save() on this action).
+        // The gateway flag is re-checked: the prefill above or a settings change
+        // can leave it stale. Payload shape matches Cart::addItem() so every
+        // handler receives the data it expects.
+        $taxSettled = !empty(Arr::get($this->cart->cart_data, '0.line_meta.tax_config'))
+            || (!empty(Arr::get($this->cart->checkout_data, 'gateway_collects_tax'))
+                && PaymentMethods::cartCollectsOwnTax($this->cart));
+
+        if ($methodPinned || !$taxSettled) {
             do_action('fluent_cart/cart/cart_data_items_updated', [
                 'cart'       => $this->cart,
                 'scope'      => 'modal_open',
@@ -152,6 +158,42 @@ class ModalCheckoutRenderer
         <?php
     }
 
+
+    /**
+     * The modal list filter can hide the method the page would check. When a tax-collecting gateway is
+     * involved, store the modal's checked method so the tax recalc prices for it. Saved by that recalc.
+     */
+    private function maybePinModalPaymentMethod(): bool
+    {
+        if (!PaymentMethods::mayInvolveGatewayTax($this->cart)) {
+            return false;
+        }
+
+        $modalRoutes = apply_filters('fluent_cart/modal_checkout/filter_active_payment_methods', []);
+        if (empty($modalRoutes)) {
+            return false;
+        }
+
+        $offered = PaymentMethods::getCheckoutMethods($this->cart);
+        if (!PaymentMethods::involvesGatewayTax($this->cart, $offered)) {
+            return false;
+        }
+
+        $modalOffered = array_filter($offered, function ($method) use ($modalRoutes) {
+            return in_array($method->getMeta('route'), $modalRoutes);
+        });
+
+        $modalRoute = (string) PaymentMethods::getEffectiveMethod($this->cart, $modalOffered);
+        if (!$modalRoute || $modalRoute === (string) PaymentMethods::getEffectiveMethod($this->cart, $offered)) {
+            return false;
+        }
+
+        $checkoutData = is_array($this->cart->checkout_data) ? $this->cart->checkout_data : [];
+        Arr::set($checkoutData, 'form_data._fct_pay_method', $modalRoute);
+        $this->cart->checkout_data = $checkoutData;
+
+        return true;
+    }
 
     private function maybePopulateFormDataFromCustomer()
     {
@@ -666,7 +708,6 @@ class ModalCheckoutRenderer
             }
         }
 
-        $selectedPaymentMethod = Arr::get($this->cart->checkout_data, 'form_data._fct_pay_method', '');
         $activePaymentMethods = PaymentMethods::getActiveMethodInstance($this->cart);
         $hadActiveMethods = !empty($activePaymentMethods);
 
@@ -682,31 +723,13 @@ class ModalCheckoutRenderer
             });
         }
 
-        if (!$selectedPaymentMethod && !empty($activePaymentMethods)) {
-            // reset() not [0] — array_filter above preserves keys, so key 0 may be gone.
-            $firstMethod = reset($activePaymentMethods);
-            $selectedPaymentMethod = $firstMethod ? $firstMethod->getMeta('route') : '';
-        }
-
-        /**
-         * The payment method rendered as checked. An add-on that renders its own
-         * selector outside this list (e.g. saved payment methods) returns a route
-         * that is not in the list, so no gateway here is checked — the page then
-         * arrives with the add-on's choice already selected instead of a gateway
-         * being checked first and switched over by JS after load.
-         *
-         * @param string $selectedPaymentMethod
-         * @param array  $context ['cart' => Cart, 'payment_methods' => array]
-         */
-        $selectedPaymentMethod = (string) apply_filters('fluent_cart/checkout/selected_payment_method', $selectedPaymentMethod, [
-            'cart'            => $this->cart,
-            'payment_methods' => $activePaymentMethods
-        ]);
+        $selectedPaymentMethod = (string) PaymentMethods::getEffectiveMethod($this->cart, $activePaymentMethods);
+        $taxByGateway = PaymentMethods::involvesGatewayTax($this->cart, $activePaymentMethods);
 
         $checkoutMethodStyle = $this->storeSettings->get('checkout_method_style', 'logo');
 
         ?>
-        <div id="fluent_payment_methods" class="fct_modal_payment_methods fluent_payment_methods fct-collapse__inner">
+        <div id="fluent_payment_methods" class="fct_modal_payment_methods fluent_payment_methods fct-collapse__inner"<?php echo $taxByGateway ? ' data-fct-tax-by-gateway' : ''; ?>>
             <!-- Payment Methods -->
             <div class="fct_payment_methods_list fct_payment_method_mode_<?php echo esc_attr($checkoutMethodStyle); ?>">
                 <?php if (!empty($activePaymentMethods)): ?>

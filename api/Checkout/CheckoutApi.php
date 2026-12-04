@@ -6,6 +6,7 @@ use FluentCart\App\Modules\MultiCurrency\Services\CartCurrency;
 use FluentCart\Api\Resource\CustomerResource as ApiCustomerResource;
 use FluentCart\Api\Resource\FrontendResource\CustomerAddressResource;
 use FluentCart\Api\Resource\FrontendResource\CustomerResource;
+use FluentCart\Api\PaymentMethods;
 use FluentCart\Api\StoreSettings;
 use FluentCart\App\App;
 use FluentCart\App\Events\Order\OrderCreated;
@@ -30,6 +31,7 @@ use FluentCart\App\Services\OrderService;
 use FluentCart\App\Services\Payments\PaymentHelper;
 use FluentCart\App\Services\Payments\PaymentInstance;
 use FluentCart\App\Services\Renderer\CheckoutFieldsSchema;
+use FluentCart\App\Modules\Tax\TaxModule;
 use FluentCart\Framework\Http\Response;
 use FluentCart\App\Services\RateLimiter;
 use FluentCart\Framework\Support\Arr;
@@ -47,11 +49,15 @@ class CheckoutApi
      * cart and reload, so the total and payment form match what is charged.
      * The notice explains why once the page has reloaded.
      */
-    private static function refuseForCurrency(Cart $cart, \WP_Error $error)
+    private static function refuseForCurrency(Cart $cart, \WP_Error $error, array $data)
     {
         CartCurrency::releaseCheckout($cart);
         $checkoutData = is_array($cart->checkout_data) ? $cart->checkout_data : [];
         $checkoutData['__checkout_error_notices'] = [$error->get_error_message()];
+        // The note saves on a debounce the reload can beat; keep the posted one for the reloaded page.
+        if (is_scalar(Arr::get($data, 'order_notes'))) {
+            Arr::set($checkoutData, 'form_data.order_notes', sanitize_textarea_field((string) $data['order_notes']));
+        }
         $cart->checkout_data = $checkoutData;
         $cart->save();
 
@@ -105,7 +111,7 @@ class CheckoutApi
         $shownQuote = sanitize_text_field((string) Arr::get($data, 'fct_shown_quote', ''));
         $currencySnapshot = CartCurrency::checkoutSnapshot($cart, $shownCurrency, $shownQuote);
         if (is_wp_error($currencySnapshot)) {
-            static::refuseForCurrency($cart, $currencySnapshot);
+            static::refuseForCurrency($cart, $currencySnapshot, $data);
         }
         CartCurrency::holdForCheckout($cart);
 
@@ -117,7 +123,7 @@ class CheckoutApi
             static::refuseForCurrency($cart, new \WP_Error(
                 'prices_changed',
                 __('Some prices in your cart have changed. Please review your order and place it again.', 'fluent-cart')
-            ));
+            ), $data);
         }
 
         $cartData = $cart->cart_data;
@@ -137,6 +143,14 @@ class CheckoutApi
             $prevOrder->load('order_items');
         }
         $isLockedCart = $cart->isLocked();
+
+        // A pay link opened before another paid renewal covered this invoice's period.
+        if ($prevOrder && $prevOrder->type === Status::ORDER_TYPE_RENEWAL && $prevOrder->getMeta('replaced_by_order_id')) {
+            wp_send_json([
+                'status'  => 'failed',
+                'message' => __('This invoice is already paid by another order.', 'fluent-cart'),
+            ]);
+        }
 
         if ($prevOrder &&
             (
@@ -240,7 +254,51 @@ class CheckoutApi
             ], 422);
         }
 
-        $paymentMethod = PaymentHelper::validateAndGetPayMethod($cartCheckoutHelper, $orderData, $shippingCharge);
+        // A fixed fee stays on a 100% discounted cart, and the page offers methods for it. Fees can
+        // follow the method, so price them for the posted one, as the order below is.
+        $feeCart = clone $cart;
+        static::setPaymentMethod($feeCart, Arr::get($orderData, 'others._fct_pay_method'));
+        static::setFormFields($feeCart, $validatedData);
+        $feeCart->email = static::getCustomerEmail(Arr::get($orderData, 'billing_address', []));
+        $feeCart->clearFeeCache();
+
+        // The page hides the payment methods at a $0 total, and its total counts
+        // discounts the saved items do not hold yet (a pricing rule). Trusted only
+        // where the saved items alone would refuse the missing method.
+        $shownFree = !Arr::get($orderData, 'others._fct_pay_method')
+            && $cartCheckoutHelper->getItemsAmountTotal(false, false) + $shippingCharge > 0
+            && $cart->getEstimatedTotal() <= 0 && $cart->getEstimatedRecurringTotal() <= 0;
+
+        $paymentMethod = PaymentHelper::validateAndGetPayMethod($cartCheckoutHelper, $orderData, $shippingCharge + $feeCart->getFeeTotal(), $shownFree);
+
+        // The page priced tax for another method: re-price for this one and reload. A method forced for a
+        // zero total is not the buyer's pick and has no tax to differ.
+        $shownGatewayTax = !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax')) && TaxModule::isTaxEnabled();
+        if ($paymentMethod === Arr::get($orderData, 'others._fct_pay_method')
+            && $shownGatewayTax !== PaymentMethods::routeCollectsTax((string) $paymentMethod, $cart)) {
+            static::setPaymentMethod($cart, $paymentMethod);
+            static::setFormFields($cart, $validatedData);
+            do_action('fluent_cart/cart/cart_data_items_updated', ['cart' => $cart, 'scope' => 'payment_method_fee_recalculate']);
+            static::refuseForCurrency($cart, new \WP_Error(
+                'tax_changed',
+                __('The tax changed for this payment method. Please review your order and place it again.', 'fluent-cart')
+            ), $data);
+        }
+
+        // The reused order's transaction keeps its vendor ids; the old gateway may refuse the switch.
+        if ($prevOrder) {
+            $switchValidation = apply_filters('fluent_cart/checkout/validate_payment_method_switch', true, [
+                'order'          => $prevOrder,
+                'payment_method' => $paymentMethod,
+            ]);
+            if (is_wp_error($switchValidation)) {
+                wp_send_json([
+                    'status'  => 'failed',
+                    'code'    => $switchValidation->get_error_code(),
+                    'message' => $switchValidation->get_error_message(),
+                ], 403);
+            }
+        }
 
         Arr::set($orderData, 'others.payment_method', $paymentMethod);
 
@@ -340,7 +398,7 @@ class CheckoutApi
         // refuse rather than build the order at a rate the shopper was not shown
         $lockChanged = CartCurrency::heldLockChanged($cart);
         if ($lockChanged) {
-            static::refuseForCurrency($cart, $lockChanged);
+            static::refuseForCurrency($cart, $lockChanged, $data);
         }
 
         // Last chance to write into cart_data before the order is built from it.
@@ -387,6 +445,15 @@ class CheckoutApi
             ),
             'fees'                      => $fees,
         ]);
+
+        // With no posted method the order goes through the zero-payment method, so
+        // it must be free. Also on a retry, where the saved items are already free.
+        if (!Arr::get($orderData, 'others._fct_pay_method') && $checkoutProcessor->getOrderTotal() > 0) {
+            static::refuseForCurrency($cart, new \WP_Error(
+                'prices_changed',
+                __('Some prices in your cart have changed. Please review your order and place it again.', 'fluent-cart')
+            ), $data);
+        }
 
         $createdOrder = $checkoutProcessor->createDraftOrder($prevOrder);
         if (is_wp_error($createdOrder)) {
@@ -672,6 +739,8 @@ class CheckoutApi
             $paymentInstance->subscription->status = Status::SUBSCRIPTION_INTENDED;
             $paymentInstance->subscription->save();
         }
+
+        \FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode::flagStoreConversion($paymentInstance);
 
         $data = $gateway->makePaymentFromPaymentInstance($paymentInstance);
 
@@ -1146,7 +1215,12 @@ class CheckoutApi
 
         $isB2B = Arr::get($data, 'is_business', 'no') === 'yes' || CheckoutFieldsSchema::isB2BOnlyMode();
 
-        if ($isB2B && CheckoutFieldsSchema::isVatNumberRequired()) {
+        // Required only when the page shows the field; it is hidden while the gateway collects the tax.
+        $postedMethod = (string) Arr::get($data, '_fct_pay_method', '');
+        $vatFieldHidden = $postedMethod
+            ? PaymentMethods::routeCollectsTax($postedMethod, $cart)
+            : !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax')) && TaxModule::isTaxEnabled();
+        if ($isB2B && CheckoutFieldsSchema::isVatNumberRequired() && !$vatFieldHidden) {
             $vatNumber = Arr::get($data, 'fct_billing_tax_id', '');
             if (empty($vatNumber)) {
                 $errors['fct_billing_tax_id']['required'] = __('VAT / Tax ID is required.', 'fluent-cart');

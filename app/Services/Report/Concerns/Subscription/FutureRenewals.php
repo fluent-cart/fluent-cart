@@ -33,6 +33,8 @@ trait FutureRenewals
         $lastDay = (new DateTime(gmdate('Y-m-d H:i:s', SubscriptionHelper::addBillingInterval($localStart->format('Y-m-d H:i:s'), $horizonInterval)), wp_timezone()))->subDay();
         $localEnd = $lastDay->endOfMonth();
         $endDate = ReportHelper::toGmt($localEnd);
+        // A scheduled cancel counts while it is still ahead of the as-of day, so a past as-of replays the same way
+        $cancelAfter = $asOf ? min($startDate->format('Y-m-d H:i:s'), gmdate('Y-m-d H:i:s')) : gmdate('Y-m-d H:i:s');
 
         $currency = ReportCurrency::resolve($params['currency'] ?? null, true);
         $variationIds = (array) Arr::get($params, 'variationIds', []);
@@ -69,7 +71,7 @@ trait FutureRenewals
                 $overdue['count']++;
                 $overdue['amount'] += (int) $subscription->recurring_total;
             }
-            $renewalDates = $this->getRenewalDatesInPeriod($subscription, $startDate, $endDate);
+            $renewalDates = $this->getRenewalDatesInPeriod($subscription, $startDate, $endDate, $cancelAfter);
             $renewals = count($renewalDates);
 
             if (!$renewals) {
@@ -137,7 +139,7 @@ trait FutureRenewals
             'rate_window'    => [ReportHelper::local($windowStart)->format('Y-m-d'), ReportHelper::local($windowEnd)->subDay()->format('Y-m-d')],
             'overdue'        => $overdue,
             'retrying'       => $this->retryingRenewals($currency, $variationIds),
-            'wont_renew'     => $this->endingInHorizon($currency, $variationIds, $startDate, $endDate),
+            'wont_renew'     => $this->endingInHorizon($currency, $variationIds, $startDate, $endDate, $cancelAfter),
             'period'         => [
                 $localStart->format('Y-m-d H:i:s'),
                 $localEnd->format('Y-m-d H:i:s'),
@@ -197,6 +199,7 @@ trait FutureRenewals
                 'status',
                 'trial_days',
                 'config',
+                'canceled_at',
             ])
             ->whereIn('status', [Status::SUBSCRIPTION_ACTIVE, Status::SUBSCRIPTION_EXPIRING, Status::SUBSCRIPTION_TRIALING])
             ->where('bill_times', '<=', 0)
@@ -325,17 +328,18 @@ trait FutureRenewals
 
     /**
      * Canceled subscriptions still in their paid term that end inside the horizon: renewals that will not happen
-     * unless the customer comes back
+     * unless the customer comes back. A live subscription whose scheduled cancel falls in the current period counts
+     * too, at its next billing date.
      */
-    private function endingInHorizon($currency, array $variationIds, $startDate, $endDate): array
+    private function endingInHorizon($currency, array $variationIds, $startDate, $endDate, string $cancelAfter): array
     {
         $params = ['currency' => $currency];
         $query = ReportCurrency::subscriptionsTable($params, 's')
             ->leftJoinSub(self::lastPaidRenewalQuery(), 'lr', 'lr.parent_id', '=', 's.parent_order_id')
             ->where('s.bill_times', '<=', 0)
             ->when($variationIds, fn($q) => $q->whereIn('s.variation_id', $variationIds))
-            ->whereRaw(self::keepsAccessSql('s.'))
-            ->selectRaw(self::termEndSql('s.') . ' AS term_end, s.recurring_total');
+            ->whereRaw('(' . self::keepsAccessSql('s.') . ' OR ' . self::cancelsThisPeriodSql('s.', $cancelAfter) . ')')
+            ->selectRaw("CASE WHEN s.status = '" . Status::SUBSCRIPTION_CANCELED . "' THEN " . self::termEndSql('s.') . ' ELSE s.next_billing_date END AS term_end, s.recurring_total');
         $rows = App::db()->query()->fromSub(ReportCurrency::whereCurrencyColumn($query, 's.currency', $currency), 'c')
             ->whereBetween('c.term_end', [$startDate->format('Y-m-d H:i:s'), $endDate->format('Y-m-d H:i:s')])
             ->get();
@@ -356,7 +360,7 @@ trait FutureRenewals
      *
      * @return \DateTimeImmutable[]
      */
-    private function getRenewalDatesInPeriod($subscription, $startDate, $endDate)
+    private function getRenewalDatesInPeriod($subscription, $startDate, $endDate, string $cancelAfter)
     {
         if (!$subscription->next_billing_date) {
             return [];
@@ -372,9 +376,15 @@ trait FutureRenewals
         $schedule = ReportHelper::billingScheduleFromConfig($subscription->config);
         $dates = ReportHelper::billingDates($subscription->next_billing_date, (string) $subscription->billing_interval, $count, $periodEnd, $schedule);
 
+        // A gateway-scheduled cancel collects nothing from its cancel date on
+        $cancelAt = $subscription->canceled_at ? new \DateTimeImmutable((string) $subscription->canceled_at, new \DateTimeZone('UTC')) : null;
+        if ($cancelAt && $cancelAt->format('Y-m-d H:i:s') <= $cancelAfter) {
+            $cancelAt = null;
+        }
+
         // An unknown interval yields one date, so the plan renews once, as before
-        return array_values(array_filter($dates, function ($date) use ($periodStart) {
-            return $date >= $periodStart;
+        return array_values(array_filter($dates, function ($date) use ($periodStart, $cancelAt) {
+            return $date >= $periodStart && (!$cancelAt || $date < $cancelAt);
         }));
     }
 }

@@ -347,6 +347,12 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
                                 preSelectedVariations={preSelectedVariations}
                                 onModalClosed={(selectedVariations) => {
                                     let variations = {...selectedVariations};
+                                    // The picker reopens pre-checked from this, so it must follow each confirm.
+                                    setPreSelectedVariations(variations);
+                                    if (!Object.keys(variations).length) {
+                                        // No groups remain, so no tab may stay selected.
+                                        setAttributes({active_tab: 0});
+                                    }
                                     setAttributes({variationsData: {...variations}});
                                     setAttributes({variations: Object.keys(variations)});
                                     onChangeVariationGroup(variations);

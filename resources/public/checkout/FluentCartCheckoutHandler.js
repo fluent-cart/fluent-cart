@@ -8,6 +8,7 @@ import CheckoutHelper from "./CheckoutHelper";
 import Url from "../../admin/utils/support/Url";
 import ShippingService from "./ShippingService";
 import ProgressiveShippingRates from "./ProgressiveShippingRates";
+import ShippingMethodHold, {clearShippingMethodError, shippingMethodMissing, showShippingMethodError} from "./ShippingMethodHold";
 import AddressService from "./AddressService";
 import DataWatcher from "./DataWatcher";
 import CheckoutUIService from "./CheckoutUIService";
@@ -116,6 +117,7 @@ class FluentCartCheckoutHandler {
 
         if (!this.isAllDigital) {
             ProgressiveShippingRates.init(this.form);
+            ShippingMethodHold.init(this.form, this.checkoutUiService);
         }
 
         AddressService.init(this, () => {
@@ -335,7 +337,17 @@ class FluentCartCheckoutHandler {
     }
 
     async handleOrder(e) {
-        if (this.isSubmitting() || this.checkoutUiService.isCheckoutButtonDisabled()) {
+        if (this.isSubmitting()) {
+            return;
+        }
+        // Rates still loading, or no options: the section already says so.
+        if (shippingMethodMissing(this.form)) {
+            if (this.form.querySelector('input[name="fc_shipping_method"]') && !this.form.querySelector('[data-fct-pending-rate-sources]')) {
+                showShippingMethodError(this.form, this.translate('You must select a shipping method.'));
+            }
+            return false;
+        }
+        if (this.checkoutUiService.isCheckoutButtonDisabled()) {
             return;
         }
         const errorMessages = document.querySelectorAll('.fct-error-message');
@@ -381,6 +393,7 @@ class FluentCartCheckoutHandler {
         }
 
         this.removeValidationErrors();
+        clearShippingMethodError(this.form);
 
         const callbacks = window.fluentCartCheckout?.beforeCheckoutCallbacks;
 
@@ -441,6 +454,10 @@ class FluentCartCheckoutHandler {
                         const errorData = data.errors[fieldKey];
                         const firstError = Object.values(errorData)[0];
                         message += firstError + ' \n';
+                    }
+                    const shippingErrors = data.errors.shipping_method;
+                    if (shippingErrors && typeof shippingErrors === 'object') {
+                        showShippingMethodError(this.form, Object.values(shippingErrors)[0]);
                     }
                     new Toastify({
                         text: message,

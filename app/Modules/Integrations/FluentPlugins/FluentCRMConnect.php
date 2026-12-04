@@ -241,18 +241,17 @@ class FluentCRMConnect extends BaseIntegrationManager
         $contactData['timezone'] = Arr::get($order->config, 'user_tz', '');
         $contactData = array_filter($contactData);
 
-        // When double opt-in is disabled, mark as subscribed immediately
-        if (!$doubleOptIn) {
-            $contactData['status'] = 'subscribed';
-        } else {
-            // When double opt-in is enabled, keep as pending until they confirm
-            $contactData['status'] = 'pending';
+        // A purchase is not re-consent: keep suppressed statuses (FluentCRM 3.1.8 and older overwrite them).
+        $existingContact = FluentCrmApi('contacts')->getContact($customer->email);
+        $isSuppressed = $existingContact && in_array($existingContact->status, fluentcrm_strict_statues(), true);
+
+        if (!$isSuppressed) {
+            $contactData['status'] = $doubleOptIn ? 'pending' : 'subscribed';
         }
 
-
-        $contact = FluentCrmApi('contacts')->createOrUpdate($contactData, !$doubleOptIn);
-        if ($doubleOptIn && $contact->status != 'subscribed') {
-            // if double opt-in is enabled
+        $contact = FluentCrmApi('contacts')->createOrUpdate($contactData, false);
+        // Never email bounced or complained addresses.
+        if ($doubleOptIn && in_array($contact->status, ['pending', 'unsubscribed'], true)) {
             $contact->sendDoubleOptinEmail();
         }
 

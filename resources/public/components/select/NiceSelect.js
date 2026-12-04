@@ -259,7 +259,8 @@ class NiceSelect {
         const element = option?.element;
 
         if (element) {
-            element.click();
+            // A click would bubble to the dropdown and focus its search box, scrolling the page here.
+            this._onDropdownItemClicked(option, {target: element});
             removeClass(this.dropdown, "open");
         }
     }

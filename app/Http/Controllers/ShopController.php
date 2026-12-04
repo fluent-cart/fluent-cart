@@ -157,13 +157,14 @@ class ShopController extends Controller
 
                 return [
                     'products' => [
-                        'views'        => $preLoadedView,
-                        'current_page' => $page,
-                        'last_page'    => max((int)ceil($total / $perPage), 1),
-                        'total'        => $total,
-                        'per_page'     => $perPage,
-                        'from'         => $from,
-                        'to'           => $to,
+                        'views'            => $preLoadedView,
+                        'current_page'     => $page,
+                        'last_page'        => max((int)ceil($total / $perPage), 1),
+                        'total'            => $total,
+                        'per_page'         => $perPage,
+                        'from'             => $from,
+                        'to'               => $to,
+                        'cursor_restarted' => (bool) Arr::get($products, 'products.cursor_restarted'),
                     ]
                 ];
 
@@ -200,13 +201,14 @@ class ShopController extends Controller
 
             return [
                 'products' => [
-                    'views'        => $view,
-                    'current_page' => $page,
-                    'last_page'    => max((int)ceil($total / $perPage), 1),
-                    'total'        => $total,
-                    'per_page'     => $perPage,
-                    'from'         => $from,
-                    'to'           => $to,
+                    'views'            => $view,
+                    'current_page'     => $page,
+                    'last_page'        => max((int)ceil($total / $perPage), 1),
+                    'total'            => $total,
+                    'per_page'         => $perPage,
+                    'from'             => $from,
+                    'to'               => $to,
+                    'cursor_restarted' => (bool) Arr::get($products, 'products.cursor_restarted'),
                 ]
             ];
 
@@ -265,6 +267,7 @@ class ShopController extends Controller
         $products['to'] = $to;
         $products['page'] = $page;
         $products['current_page'] = $page;
+        $products['cursor_restarted'] = (bool) Arr::get($products, 'products.cursor_restarted');
 
         unset($products['data']);
         unset($products['products']);

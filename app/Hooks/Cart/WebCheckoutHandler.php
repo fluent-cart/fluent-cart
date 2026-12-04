@@ -19,6 +19,7 @@ use FluentCart\App\Models\ShippingMethod;
 use FluentCart\App\Modules\PaymentMethods\Core\GatewayManager;
 use FluentCart\App\Modules\Tax\TaxModule;
 use FluentCart\App\Services\Localization\LocalizationManager;
+use FluentCart\App\Services\Payments\PaymentHelper;
 use FluentCart\App\Services\Renderer\AddressSelectRenderer;
 use FluentCart\App\Services\Renderer\CartDrawerRenderer;
 use FluentCart\App\Services\Renderer\CartRenderer;
@@ -846,7 +847,8 @@ class WebCheckoutHandler
 
         $allData = App::request()->all();
         $dataKey = sanitize_text_field((string) Arr::get($allData, 'data_key'));
-        $dataValue = sanitize_text_field((string) Arr::get($allData, 'data_value'));
+        $rawValue = (string) Arr::get($allData, 'data_value');
+        $dataValue = $dataKey === 'order_notes' ? sanitize_textarea_field($rawValue) : sanitize_text_field($rawValue);
 
         if ($dataKey) {
             $allData[$dataKey] = $dataValue;
@@ -902,6 +904,12 @@ class WebCheckoutHandler
 
         $normalizeData = $this->normalizeCheckoutChangeData($normalizeData, $allData, $cart);
 
+        if (!$normalizeData) {
+            return [
+                'message' => __('No changes detected', 'fluent-cart')
+            ];
+        }
+
         // Validate these data and filter out invalid data points and also push the
         // address data into this array.
 
@@ -912,6 +920,7 @@ class WebCheckoutHandler
         }
 
         $oldTaxTotal = (int) Arr::get($cart->checkout_data, 'tax_data.tax_total', 0);
+        $wasGatewayTax = !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax'));
         $fillData = [
             'checkout_data' => $checkoutData,
             'cart_data' => $cart->cart_data,
@@ -953,7 +962,9 @@ class WebCheckoutHandler
 
         $cart->fill($fillData);
         $newTaxTotal = (int) Arr::get($cart->checkout_data, 'tax_data.tax_total', 0);
-        $taxAmountChanged = $oldTaxTotal !== $newTaxTotal;
+        // A zero-tax cart can flip the gateway gate with the total unchanged; the modal still needs its notice.
+        $taxAmountChanged = $oldTaxTotal !== $newTaxTotal
+            || $wasGatewayTax !== !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax'));
         $cart->clearFeeCache();
 
         $cart = CartHelper::getCart();
@@ -1039,6 +1050,24 @@ class WebCheckoutHandler
                 $fragments[] = [
                     'selector' => '[data-fct-modal-checkout-summary]',
                     'content'  => $modalCheckoutRender->getFragment('checkout_summary'),
+                    'type'     => 'replace'
+                ];
+            }
+
+            $hasMethodsFragment = in_array('[data-fluent-cart-checkout-payment-methods]', array_column($fragments, 'selector'), true);
+            $offeredMethods = !$hasMethodsFragment && PaymentMethods::mayInvolveGatewayTax($cart)
+                ? PaymentMethods::getCheckoutMethods($cart)
+                : [];
+            if (
+                $offeredMethods
+                && PaymentMethods::involvesGatewayTax($cart, $offeredMethods)
+                && (string) $normalizeData['_fct_pay_method'] !== (string) PaymentMethods::getEffectiveMethod($cart, $offeredMethods)
+            ) {
+                $fragments[] = [
+                    'selector' => '[data-fluent-cart-checkout-payment-methods]',
+                    'content'  => $enableModalCheckout === 'yes'
+                        ? $modalCheckoutRender->getFragment('payment_methods')
+                        : $cartRender->getFragment('payment_methods'),
                     'type'     => 'replace'
                 ];
             }
@@ -1219,7 +1248,7 @@ class WebCheckoutHandler
                     $errors[$dataKey] = __('Invalid state code.', 'fluent-cart');
                     $sanitizedData[$dataKey] = null;
                 } else {
-                    $sanitizedData[$dataKey] = $dataValue;
+                    $sanitizedData[$dataKey] = sanitize_text_field($dataValue);
                 }
             } else if ($dataKey === 'shipping_state' && !empty($dataValue)) {
                 $shipToDifferent = ((Arr::get($allData, 'ship_to_different', 'no') === 'yes') == 'yes');
@@ -1229,17 +1258,22 @@ class WebCheckoutHandler
                     $errors[$dataKey] = __('Invalid state code.', 'fluent-cart');
                     $sanitizedData[$dataKey] = null;
                 } else {
-                    $sanitizedData[$dataKey] = $dataValue;
+                    $sanitizedData[$dataKey] = sanitize_text_field($dataValue);
                 }
             } else if ($dataKey === '_fct_pay_method') {
+                // Placement's checks plus the list's currency check; a method that fails them leaves the saved one as is.
                 $value = sanitize_text_field($dataValue);
-                $methods = PaymentMethods::getActiveMeta();
-                $methods = array_column($methods, 'route');
-                if (!in_array($value, $methods)) {
-                    $value = null;
+                $gateway = GatewayManager::has($value) ? GatewayManager::getInstance($value) : null;
+                if (
+                    $gateway
+                    && $gateway->isCurrencySupported()
+                    && Arr::get($gateway->validatePaymentMethod(['isValid' => false]), 'isValid')
+                    && (!$cart || PaymentHelper::isOfferedForCart($gateway, $cart))
+                ) {
+                    $sanitizedData[$dataKey] = $value;
+                } else {
                     $errors[$dataKey] = __('Invalid payment method.', 'fluent-cart');
                 }
-                $sanitizedData[$dataKey] = $value;
             } else if ($dataKey === 'shipping_method_id' && $cart && !$cart->requireShipping()) {
                 // Nothing to ship: never quote carriers for it.
                 $sanitizedData[$dataKey] = null;
@@ -1278,6 +1312,8 @@ class WebCheckoutHandler
                 } else {
                     $sanitizedData[$dataKey] = sanitize_text_field($dataValue);
                 }
+            } else if ($dataKey === 'order_notes') {
+                $sanitizedData[$dataKey] = sanitize_textarea_field($dataValue);
             } else {
                 $sanitizedData[$dataKey] = sanitize_text_field($dataValue);
             }

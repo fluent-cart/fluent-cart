@@ -783,7 +783,7 @@
       @apply w-full text-start bg-transparent border-0 rounded-sm px-2.5 py-1.5 text-sm cursor-pointer text-system-dark hover:bg-gray-25 dark:text-gray-200 dark:hover:bg-dark-500;
 
       &.is-active {
-        @apply font-medium text-blue-500 bg-blue-50 dark:text-blue-300 dark:bg-dark-500;
+        @apply font-medium text-dark-500 bg-gray-50 dark:text-gray-300 dark:bg-dark-500;
       }
     }
   }
@@ -802,7 +802,7 @@
   @apply flex flex-col items-start gap-0.5 leading-snug py-2;
 
   &.is-active {
-    @apply font-medium text-blue-500 dark:text-blue-300;
+    @apply font-medium text-dark-500 bg-gray-50 dark:text-gray-300 dark:bg-dark-500;
   }
 
   .fct-report-filter-compare-range {

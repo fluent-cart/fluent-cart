@@ -11,6 +11,7 @@ use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Modules\PaymentMethods\Core\AbstractPaymentGateway;
 use FluentCart\App\Modules\PaymentMethods\Core\PaymentGatewayInterface;
+use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionService;
 use FluentCart\App\Models\Concerns\CanUpdateBatch;
 use FluentCart\App\Models\Concerns\HasActivity;
@@ -462,7 +463,7 @@ class Subscription extends Model
         ];
 
         $canEdit = $this->usesRenewalEngine() && !in_array($status, $terminalStatuses);
-        $canCancel = !in_array($status, $terminalStatuses);
+        $canCancel = !in_array($status, $terminalStatuses) && !$this->isCancelScheduled();
 
         // One open-invoice lookup shared by the invoice actions below. Only runs
         // for store-billed subscriptions in states where any of them can apply.
@@ -502,6 +503,7 @@ class Subscription extends Model
             'canResume'        => $this->canResume(),
             'canFetch'         => !$this->usesRenewalEngine() && $hasVendorId,
             'canCancel'        => $canCancel,
+            'cancelScheduled'  => $this->isCancelScheduled(),
             // Admin one-click reactivate is for store-billed subscriptions only (the REST
             // endpoint rejects automatic); automatic reactivation runs through the gateway
             // URL flow, gated by canReactivate().
@@ -513,6 +515,18 @@ class Subscription extends Model
             // re-synced to the edited amount when it exists.
             'hasPendingRenewal' => $hasOpenInvoice,
         ];
+    }
+
+    /**
+     * A subscription not yet ended or past due with a future canceled_at has a cancel scheduled for that date.
+     *
+     * @return bool
+     */
+    public function isCancelScheduled(): bool
+    {
+        return !in_array($this->status, [Status::SUBSCRIPTION_CANCELED, Status::SUBSCRIPTION_EXPIRED, Status::SUBSCRIPTION_COMPLETED, Status::SUBSCRIPTION_PAST_DUE], true)
+            && $this->canceled_at
+            && strtotime($this->canceled_at) > time();
     }
 
     /**
@@ -560,12 +574,19 @@ class Subscription extends Model
     /**
      * Store-billed (manual/system) with a future due date has nothing to charge yet —
      * reactivation should flip the subscription active locally instead of checkout.
+     * Under store-managed billing an automatic sub whose gateway period was paid
+     * qualifies too: it turns store-billed. Past due / failing means unpaid.
      *
      * @return bool
      */
     public function shouldSubscriptionActiveLocally(): bool
     {
-        return $this->usesRenewalEngine() && $this->next_billing_date && strtotime($this->next_billing_date) > time();
+        $reactivatesStoreBilled = $this->usesRenewalEngine()
+            || ($this->isAutomatic()
+                && in_array($this->status, [Status::SUBSCRIPTION_CANCELED, Status::SUBSCRIPTION_EXPIRED, Status::SUBSCRIPTION_EXPIRING], true)
+                && SubscriptionManagementMode::isStoreManaged());
+
+        return $reactivatesStoreBilled && $this->next_billing_date && strtotime($this->next_billing_date) > time();
     }
 
     /**
@@ -616,6 +637,9 @@ class Subscription extends Model
      */
     public function cancelReplacedVendorSubscription(string $paymentMethod, string $vendorSubscriptionId, string $reason = '')
     {
+        // Recorded first: its webhooks must stop renewing this row even if the cancel fails.
+        SubscriptionManagementMode::rememberReplacedVendorId($this, $vendorSubscriptionId);
+
         $mode = $this->order ? $this->order->mode : '';
         $gateway = App::gateway($paymentMethod);
 
@@ -625,6 +649,7 @@ class Subscription extends Model
                 'mode'            => $mode,
                 'effective_from'  => 'immediately',
                 'subscription_id' => $this->id,
+                'replaced'        => true,
             ]);
         } else {
             $result = new \WP_Error('gateway_unavailable', __('The payment gateway is not available.', 'fluent-cart'));
@@ -1286,9 +1311,21 @@ class Subscription extends Model
             ];
         }
 
-        $updateData['status'] = Status::SUBSCRIPTION_CANCELED;
+        // A gateway that cancels at period end returns a live status with the future end date.
+        $cancelScheduled = in_array(Arr::get($updateData, 'status'), [Status::SUBSCRIPTION_ACTIVE, Status::SUBSCRIPTION_TRIALING], true)
+            && strtotime((string) Arr::get($updateData, 'canceled_at')) > time()
+            && $this->status !== Status::SUBSCRIPTION_COMPLETED
+            && Arr::get($args, 'effective_from') !== 'immediately';
 
-        if (empty($updateData['canceled_at']) && !$this->canceled_at) {
+        if (!$cancelScheduled) {
+            $updateData['status'] = Status::SUBSCRIPTION_CANCELED;
+        }
+
+        if (empty($updateData['canceled_at']) && (!$this->canceled_at || $this->isCancelScheduled())) {
+            $updateData['canceled_at'] = gmdate('Y-m-d H:i:s', time());
+        }
+
+        if (Arr::get($args, 'effective_from') === 'immediately' && strtotime((string) Arr::get($updateData, 'canceled_at', $this->canceled_at)) > time()) {
             $updateData['canceled_at'] = gmdate('Y-m-d H:i:s', time());
         }
 

@@ -104,7 +104,9 @@ class CustomerRecoveryTest extends WPTestCase
         } finally {
             CustomerMeta::setEventDispatcher($dispatcher);
         }
-        $this->assertSame(204, CustomerMeta::query()->where('customer_id', $target->id)->count());
+        $this->assertSame(206, CustomerMeta::query()->where('customer_id', $target->id)->count(), 'All 205 source rows and the target row survive');
+        $this->assertSame('source', $target->getMeta('_merged_' . $source->id . '_key0'), 'The target collision is archived');
+        $this->assertSame('late', $target->getMeta('_merged_' . $source->id . '_key1'), 'The collision in a later batch is archived');
         $this->assertSame('source', CustomerMeta::query()->where('customer_id', $target->id)->where('meta_key', 'key1')->value('meta_value'));
         $this->assertSame('target', CustomerMeta::query()->where('customer_id', $target->id)->where('meta_key', 'key0')->value('meta_value'));
         $this->assertSame(1, CustomerAddresses::query()->where('customer_id', $target->id)->where('is_primary', 1)->count());

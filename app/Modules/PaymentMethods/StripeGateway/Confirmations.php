@@ -500,6 +500,8 @@ class Confirmations
                     
                     $transaction->status = Status::TRANSACTION_SUCCEEDED;
                     $transaction->save();
+
+                    SubscriptionManagementMode::completeAutomaticConversion($transaction, 'stripe', 'Stripe', $subscription);
                 }
             }
 
@@ -783,7 +785,7 @@ class Confirmations
             return $response;
         }
 
-        $transaction = OrderTransaction::query()->where('vendor_charge_id', $setupIntent)->first();
+        $transaction = OrderTransaction::query()->where('vendor_charge_id', $setupIntent)->whereIn('payment_method', StripeHelper::PAYMENT_METHODS)->first();
 
         if (!$transaction) {
             return new \WP_Error(
@@ -851,6 +853,9 @@ class Confirmations
             $this->savePaymentMethodToCustomerMeta($customer, $paymentMethod, $order);
         }
 
+
+        // A trialing Stripe subscription is confirmed once its card is saved.
+        SubscriptionManagementMode::completeAutomaticConversion($transaction, 'stripe', 'Stripe');
 
         $subscription = Subscription::query()->where('id', $transaction->subscription_id)->first();
 
@@ -1026,6 +1031,7 @@ class Confirmations
         $transaction = OrderTransaction::query()->where('id', $transaction->id)->first();
         if ($transaction->status === Status::TRANSACTION_SUCCEEDED) {
             if ($transaction->subscription_id) {
+                SubscriptionManagementMode::completeAutomaticConversion($transaction, 'stripe', 'Stripe');
                 $subscription = Subscription::query()->where('id', $transaction->subscription_id)->first();
                 // Only automatic subs have a remote to resync; store-managed (system/manual) have none.
                 if ($subscription && $subscription->vendor_subscription_id) {
@@ -1147,6 +1153,11 @@ class Confirmations
         }
 
         $transaction = $confirmed;
+
+        // Before the branches below: recordManualRenewal() books the renewal by collection method.
+        SubscriptionManagementMode::completeAutomaticConversion($transaction, 'stripe', 'Stripe');
+        // Clears the replaced vendor id, so the period-end read below skips the old Stripe subscription.
+        SubscriptionManagementMode::completeStoreConversion($transaction);
 
         fluent_cart_add_log(__('Stripe Payment Confirmation', 'fluent-cart'), __('Payment confirmation received from Stripe. Transaction ID:', 'fluent-cart') . ' ' . $intentId,  'info', [
             'module_name' => 'order',

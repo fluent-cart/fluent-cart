@@ -96,6 +96,8 @@ export default class DataWatcher {
             'shipping_postcode',
             'shipping_company_name',
             'shipping_phone',
+
+            'order_notes',
         ];
 
         for (let input of inputs) {

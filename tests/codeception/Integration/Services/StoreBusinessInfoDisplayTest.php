@@ -5,6 +5,7 @@ namespace Tests\Integration\Services;
 use FluentCart\Api\StoreSettings;
 use FluentCart\App\App;
 use FluentCart\App\Models\Order;
+use FluentCart\App\Services\Renderer\CheckoutFieldsSchema;
 use FluentCart\App\Services\Renderer\Receipt\ReceiptRenderer;
 use FluentCart\App\Services\Renderer\Receipt\ThankYouRender;
 use FluentCart\App\Services\ShortCodeParser\SmartCodeParser;
@@ -253,6 +254,32 @@ class StoreBusinessInfoDisplayTest extends DatabaseTestCase
 
         $this->assertSame('SK', $order->getMeta('store_business_info')['store_country']);
         $this->assertSame('SK', $order->getStoreBusinessInfo()['store_country']);
+    }
+
+    public function test_b2b_only_checkout_saves_the_posted_tax_id_without_an_is_business_field(): void
+    {
+        $previous = fluent_cart_get_option('_fc_checkout_fields', []);
+        fluent_cart_update_option('_fc_checkout_fields', ['business_details' => ['b2b_only_mode' => ['enabled' => 'yes']]]);
+        CheckoutFieldsSchema::resetFieldsCache();
+
+        try {
+            $customer = (new CustomerFactory())->create();
+            $order = (new OrderFactory())->create(['customer_id' => $customer->id]);
+            $order->updateMeta('business_info', ['tax_number' => 'OLD-1', 'company_name' => 'Old Co']);
+
+            (new \FluentCart\App\Modules\Tax\TaxModule())->storeBusinessInfoOnOrder([
+                'cart'         => (object) ['checkout_data' => []],
+                'order'        => $order,
+                'request_data' => ['fct_billing_tax_id' => 'NEW-2'],
+            ]);
+
+            $order = Order::find($order->id);
+            $this->assertSame('NEW-2', $order->getMeta('business_info')['tax_number'], 'B2B-only mode is a business checkout with no checkbox posted');
+            $this->assertSame('NEW-2', $order->getCustomerTaxNumber(), 'The new tax ID replaces the old one on a reused order');
+        } finally {
+            fluent_cart_update_option('_fc_checkout_fields', $previous);
+            CheckoutFieldsSchema::resetFieldsCache();
+        }
     }
 
     public function test_the_country_labels_filter_overrides_the_receipt_and_the_shortcodes(): void

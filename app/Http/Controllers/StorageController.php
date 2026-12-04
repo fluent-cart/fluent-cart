@@ -61,7 +61,8 @@ class StorageController extends Controller
 
     public function verifyConnectInfo(Request $request, GlobalStorageHandler $globalHandler)
     {
-        $data = $request->settings;
+        $data = $request->get('settings');
+        $data = is_array($data) ? $data : [];
         $driver = sanitize_text_field($request->get('driver'));
         $storageDriver = $this->resolveStorageDriver($driver);
         if (is_wp_error($storageDriver)) {

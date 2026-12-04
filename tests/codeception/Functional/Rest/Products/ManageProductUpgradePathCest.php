@@ -263,4 +263,33 @@ class ManageProductUpgradePathCest
         Assert::assertArrayHasKey('numeric', $fieldErrors, 'validation error body must surface the failing rule key (numeric) so the UI can render the right hint');
         Assert::assertSame(0, Meta::query()->where('object_type', 'variant_upgrade')->count(), 'rejected save must not persist any fct_meta rows');
     }
+    public function signupFeeCreditDefaultsToIncludedAndRejectsUnsupportedChoices(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $from = (new ProductFactory())->create();
+        $to = (new ProductFactory())->create();
+        $payload = [
+            'from_variant' => $from->variants->first()->id,
+            'to_variants' => [$to->variants->first()->id],
+            'is_prorate' => '1', 'discount_amount' => '750',
+        ];
+        $route = '/fluent-cart/v2/products/' . $from->ID . '/upgrade-path';
+        $I->post($route, $payload);
+        $I->seeResponseCodeIs(200);
+        $path = Meta::query()->where('object_id', $payload['from_variant'])
+            ->where('meta_key', 'variant_upgrade_path')->first();
+        Assert::assertSame('1', $path->meta_value['include_signup_fee']);
+
+        $payload['discount_amount'] = '500';
+        $I->post('/fluent-cart/v2/products/upgrade-path/' . $path->id . '/update', $payload);
+        $I->seeResponseCodeIs(200);
+        Assert::assertSame('1', Meta::query()->find($path->id)->meta_value['include_signup_fee']);
+
+        foreach (['invalid', '', null, [], '0'] as $choice) {
+            $I->post($route, $payload + ['include_signup_fee' => $choice]);
+            $I->seeResponseCodeIs(422);
+        }
+        Assert::assertSame(1, Meta::query()->where('object_id', $payload['from_variant'])
+            ->where('meta_key', 'variant_upgrade_path')->count());
+    }
 }

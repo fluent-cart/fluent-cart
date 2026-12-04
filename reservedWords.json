@@ -1,4 +1,5 @@
 {
+  "Upgrade_Signup_Help": "Includes the previous plan's unrefunded signup fee, prorated by the remaining billing period. After a paid renewal, credit is based on the renewal payment.",
     "OrderBump_Product_Deleted_Help": "The product for this offer was deleted. Open this bump and choose another product to make the offer work again.",
     "OrderBump_Position_Help": "Offers with the same position are shown together. Offers left on Default stay under the order notes.",
     "OrderBump_Preview_Hidden": "This order bump is disabled on checkout, so customers will not see it.",
@@ -8,6 +9,7 @@
     "Coupon_Coupons_Calculated": "Coupons will be calculated based on their priority. The lower the number the higher the priority is.",
     "Coupon_List_Email": "List of email addresses that can use the coupon. Separate multiple emails with commas. You may also use regular expressions.",
     "Coupon_Mark_Coupon": "Mark this coupon as recurring to apply it automatically to every future subscription order. This discount will automatically apply on every renewal. However, the coupon will not be applied if it reduces the payable amount to zero.",
+    "Coupon_Total_Limit": "Total number of times this coupon can be redeemed across the entire store. Checkouts placed at the same moment can each use it, so use can go slightly over this limit.",
     "Coupon_Maximum_Logged": "Maximum an logged in user can use. 0 means unlimited. Only logged in user can use this coupon.",
     "CouponRpt_Compare_Customers": "Compare customers won with a coupon against those who paid full price, and see each coupon's refund rate and what its customers are worth.",
     "CouponRpt_Discount_Given": "Discount given as a share of what the coupon orders would have cost at full price.",
@@ -40,6 +42,7 @@
     "Integration_Configure_Integrations": "Configure your integrations and extend FluentCart to enhance your store's functionality.",
     "Integration_Don_Integration": "You don't have any integration module enabled. Please go to integration modules and enable and configured from available modules",
     "Integration_Integration_Feeds": "These integration feeds will be applied globally across all your orders and related actions.",
+    "Inventory_Same_Moment": "Checkouts placed at the same moment can each buy the last units, so a product can sell slightly more than its stock.",
     "Inventory_Stock_Management": "Stock Management module is currently disabled. Please enable it in %1$smodule settings%2$s to use inventory features.",
     "License_Licensing_Module": "The Licensing module is turned off. Turn it on in Settings → Features & addon to manage licenses.",
     "License_Licensing_Now": "Licensing now ships with FluentCart Pro v%s or later. Ask a site administrator to update FluentCart Pro.",

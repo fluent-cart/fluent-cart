@@ -100,6 +100,18 @@ class DataBackfills
             'simple_variation_title' => [
                 'title' => __('Simple Product Variation Title', 'fluent-cart'),
             ],
+            // 2026-11-27 — a Paddle cancel undone before scheduled cancels shipped kept its
+            // future canceled_at on an active row, which now reads as a scheduled cancel.
+            // Remove after one or two releases.
+            'paddle_stale_cancel_date' => [
+                'title' => __('Paddle Cancel Date Cleanup', 'fluent-cart'),
+            ],
+            // 2026-11-28 — the WooCommerce migrator stored Stripe and PayPal subscriptions as
+            // system, so FluentCart charged them while the gateway subscription billed too.
+            // Remove after one or two releases.
+            'gateway_subscription_collection_repair' => [
+                'title' => __('Gateway Subscription Billing Repair', 'fluent-cart'),
+            ],
         ];
     }
 
@@ -365,6 +377,14 @@ class DataBackfills
 
         if ($slug === 'simple_variation_title') {
             return self::fillSimpleVariationTitles();
+        }
+
+        if ($slug === 'paddle_stale_cancel_date') {
+            return self::clearPaddleStaleCancelDates();
+        }
+
+        if ($slug === 'gateway_subscription_collection_repair') {
+            return self::moveGatewaySubscriptionsToAutomatic();
         }
 
         // registered slug without a runner — mark done so it can't wedge the
@@ -1252,6 +1272,107 @@ class DataBackfills
                 array_merge($ids, ['simple', '', ''])
             )) !== false;
         });
+    }
+
+    /**
+     * Paddle saves a real period-end cancel as canceled, so a live Paddle row with a
+     * future canceled_at is always a cancel that was undone without clearing the date.
+     *
+     * @return bool true when done; false = budget spent or a write failed, more remains
+     */
+    private static function clearPaddleStaleCancelDates()
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        $ended = [Status::SUBSCRIPTION_CANCELED, Status::SUBSCRIPTION_EXPIRED, Status::SUBSCRIPTION_COMPLETED];
+
+        $stale = function ($query) use ($now, $ended) {
+            return $query->where('current_payment_method', 'paddle')
+                ->whereNotIn('status', $ended)
+                ->where('canceled_at', '>', $now);
+        };
+
+        return self::runKeysetChunks('paddle_stale_cancel_date', '_fluent_cart_paddle_cancel_date_cursor', function ($lastId, $chunkSize) use ($stale) {
+            return $stale(Subscription::query()->select(['id'])->where('id', '>', $lastId))
+                ->orderBy('id', 'ASC')
+                ->limit($chunkSize)
+                ->get();
+        }, function ($rows) use ($stale) {
+            // conditions re-checked so a row canceled since the scan keeps its date
+            return $stale(Subscription::query()->whereIn('id', $rows->pluck('id')->toArray()))
+                ->update(['canceled_at' => null]) !== false;
+        });
+    }
+
+    /**
+     * A live system row holding a Stripe or PayPal subscription id is billed by the
+     * gateway and by the renewal engine. Only the collection method changes: open
+     * invoices, charge state and the gateway are left as they are.
+     *
+     * @return bool true when done; false = budget spent, more remains (a failed write throws)
+     */
+    private static function moveGatewaySubscriptionsToAutomatic()
+    {
+        $match = function ($query) {
+            return $query->where('collection_method', 'system')
+                ->whereIn('status', [Status::SUBSCRIPTION_ACTIVE, Status::SUBSCRIPTION_TRIALING, Status::SUBSCRIPTION_EXPIRED, Status::SUBSCRIPTION_PAST_DUE])
+                ->where(function ($query) {
+                    $query->where(function ($query) {
+                        $query->where('current_payment_method', 'stripe')
+                            ->where('vendor_subscription_id', 'LIKE', 'sub\\_%');
+                    })->orWhere(function ($query) {
+                        $query->where('current_payment_method', 'paypal')
+                            ->where('vendor_subscription_id', 'LIKE', 'I-%');
+                    });
+                });
+        };
+
+        $done = self::runKeysetChunks('gateway_subscription_collection_repair', '_fluent_cart_gateway_sub_collection_repair_cursor', function ($lastId, $chunkSize) use ($match) {
+            return $match(Subscription::query()->select(['id'])->where('id', '>', $lastId))
+                ->orderBy('id', 'ASC')
+                ->limit($chunkSize)
+                ->get();
+        }, function ($rows) use ($match) {
+            $movedIds = [];
+            // a failed UPDATE throws; the finally keeps rows already moved in this chunk in the report
+            try {
+                foreach ($rows as $row) {
+                    // re-checked at write time: a webhook may have changed the row since the scan
+                    $moved = $match(Subscription::query()->where('id', $row->id))
+                        ->update(['collection_method' => 'automatic']);
+
+                    if ($moved) {
+                        $movedIds[] = (int)$row->id;
+                    }
+                }
+            } finally {
+                if ($movedIds) {
+                    $report = (array)fluent_cart_get_option('_fluent_cart_gateway_sub_collection_report', [], false);
+                    $report['moved_ids'] = array_values(array_unique(array_merge((array)Arr::get($report, 'moved_ids', []), $movedIds)));
+                    $report['repaired_at'] = gmdate('Y-m-d H:i:s');
+                    fluent_cart_update_option('_fluent_cart_gateway_sub_collection_report', $report);
+                }
+            }
+
+            return true;
+        }, ['chunk_size' => 50]);
+
+        if ($done) {
+            $movedIds = (array)Arr::get((array)fluent_cart_get_option('_fluent_cart_gateway_sub_collection_report', [], false), 'moved_ids', []);
+
+            if ($movedIds) {
+                fluent_cart_add_log(
+                    'Gateway subscription billing repair completed',
+                    'Collection method changed from system to automatic, so only the gateway bills these subscriptions: #' . implode(', #', $movedIds) . '.',
+                    'info',
+                    [
+                        'module_name' => 'subscription',
+                        'module_id'   => 0
+                    ]
+                );
+            }
+        }
+
+        return $done;
     }
 
     /**

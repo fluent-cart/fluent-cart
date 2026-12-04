@@ -26,6 +26,12 @@ class CustomerMerger
 {
     const BATCH_SIZE = 100;
 
+    /**
+     * Always archived as `_merged_<source id>_<key>`, never combined. A card save rewrites
+     * saved cards from one gateway customer, so merged cards would vanish or point at the wrong one.
+     */
+    const ARCHIVE_META_KEYS = ['saved_payment_method'];
+
     /** Fail closed: recovery relies on InnoDB rollback and row locks. */
     public static function supportsTransactions(): bool
     {
@@ -153,29 +159,44 @@ class CustomerMerger
         }
     }
 
-    /** Target values win; batch duplicate detection and writes without loading values. */
+    /** Archive collisions at transfer time, including late writes and keys restored by listeners. */
     protected static function moveMeta(int $sourceId, int $targetId): void
     {
         $rows = CustomerMeta::query()->where('customer_id', $sourceId)->orderBy('id')
-            ->limit(static::BATCH_SIZE)->toBase()->get(['id', 'meta_key']);
+            ->limit(static::BATCH_SIZE)->lockForUpdate()->toBase()->get(['id', 'meta_key']);
         $keys = CustomerMeta::query()->where('customer_id', $targetId)
-            ->whereIn('meta_key', $rows->pluck('meta_key')->toArray())->groupBy('meta_key')->toBase()->pluck('meta_key')->toArray();
-        $move = [];
-        $discard = [];
+            ->whereIn('meta_key', $rows->pluck('meta_key')->toArray())->lockForUpdate()->toBase()->pluck('meta_key')->toArray();
         foreach ($rows as $row) {
-            if (in_array($row->meta_key, $keys, true)) {
-                $discard[] = $row->id;
+            if (in_array($row->meta_key, $keys, true) || in_array($row->meta_key, static::ARCHIVE_META_KEYS, true)) {
+                $archiveKey = static::archiveMetaKey($sourceId, $targetId, (int) $row->id, (string) $row->meta_key);
+                CustomerMeta::query()->where('customer_id', $sourceId)->where('id', $row->id)
+                    ->update(['meta_key' => $archiveKey]);
             } else {
-                $move[] = $row->id;
                 $keys[] = $row->meta_key;
             }
         }
-        if ($discard) {
-            CustomerMeta::query()->where('customer_id', $sourceId)->whereIn('id', $discard)->delete();
+        if ($rows->isNotEmpty()) {
+            CustomerMeta::query()->where('customer_id', $sourceId)->whereIn('id', $rows->pluck('id')->toArray())
+                ->update(['customer_id' => $targetId]);
         }
-        if ($move) {
-            CustomerMeta::query()->where('customer_id', $sourceId)->whereIn('id', $move)->update(['customer_id' => $targetId]);
-        }
+    }
+
+    protected static function archiveMetaKey(int $sourceId, int $targetId, int $metaId, string $key): string
+    {
+        $base = '_merged_' . $sourceId . '_' . $key;
+        $suffix = mb_strlen($base, 'UTF-8') > 192 ? '_' . $metaId : '';
+        $attempt = 0;
+        do {
+            $candidate = mb_substr($base, 0, 192 - strlen($suffix), 'UTF-8') . $suffix;
+            $exists = CustomerMeta::query()->whereIn('customer_id', [$sourceId, $targetId])
+                ->where('meta_key', $candidate)->where('id', '!=', $metaId)->lockForUpdate()->toBase()->first(['id']);
+            if (!$exists) {
+                return $candidate;
+            }
+            // Keep Pro's short archive key when free; row IDs distinguish truncated or reused names.
+            $suffix = '_' . $metaId . ($attempt ? '_' . $attempt : '');
+            $attempt++;
+        } while (true);
     }
 
     public static function hasCoreResources(int $customerId): bool

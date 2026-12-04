@@ -23,6 +23,8 @@ export default class Paginator {
     // from, and without them the next results come back in the default card template.
     #templateClientId = '';
     #templateProvider = '';
+    #requestId = 0;
+    #abortController = null;
 
     applyingFilter = false;
     placeholderImage;
@@ -306,9 +308,22 @@ export default class Paginator {
             });
 
 
-            fetch(url)
+            // A filter applied while this request runs starts a newer one; this response then
+            // belongs to the old list, and its products and cursor must not reach the new one.
+            // Aborted, the old request also ends at once, so it cannot hold the loading state.
+            const requestId = ++this.#requestId;
+            if (this.#abortController) {
+                this.#abortController.abort();
+            }
+            this.#abortController = new AbortController();
+
+            fetch(url, {signal: this.#abortController.signal})
                 .then(res => res.json())
                 .then(response => {
+                    if (requestId !== this.#requestId) {
+                        resolve('');
+                        return;
+                    }
                     const views = response.products.views;
                     const isHidden = true;
                     // if (noResultElement) {
@@ -341,13 +356,18 @@ export default class Paginator {
                         }
                     }
 
-                    if (clearContainerAfterDataLoaded) {
+                    // A restarted cursor serves page 1 again: replace the list, never append to it.
+                    if (clearContainerAfterDataLoaded || response.products?.cursor_restarted) {
                         this.clearContainer();
                     }
                     this.onDataLoaded(response, views);
                     resolve(true);
                 })
                 .catch(errors => {
+                    if (requestId !== this.#requestId) {
+                        resolve('');
+                        return;
+                    }
                     this.onDataLoadError(errors);
                     reject(errors);
                 })

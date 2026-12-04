@@ -292,7 +292,8 @@ class AdvancedVariationRenderer
                              role="option"
                              aria-selected="false"
                              data-value="<?php echo esc_attr($term->id); ?>"
-                             data-term-slug="<?php echo esc_attr($term->slug); ?>">
+                             data-term-slug="<?php echo esc_attr($term->slug); ?>"
+                             data-term-title="<?php echo esc_attr($term->title); ?>">
                             <span class="fct-option-label">
                                 <?php echo esc_html($term->title); ?>
                             </span>
@@ -340,7 +341,8 @@ class AdvancedVariationRenderer
                              role="option"
                              aria-selected="false"
                              data-value="<?php echo esc_attr($term->id); ?>"
-                             data-term-slug="<?php echo esc_attr($term->slug); ?>">
+                             data-term-slug="<?php echo esc_attr($term->slug); ?>"
+                             data-term-title="<?php echo esc_attr($term->title); ?>">
                             <div class="fct-color-option">
                                 <?php if ($color) : ?>
                                     <span class="fct-color-swatch" style="background-color: <?php echo esc_attr($color); ?>"></span>
@@ -393,7 +395,8 @@ class AdvancedVariationRenderer
                              role="option"
                              aria-selected="false"
                              data-value="<?php echo esc_attr($term->id); ?>"
-                             data-term-slug="<?php echo esc_attr($term->slug); ?>">
+                             data-term-slug="<?php echo esc_attr($term->slug); ?>"
+                             data-term-title="<?php echo esc_attr($term->title); ?>">
                             <div class="fct-image-option">
                                 <?php if ($image) : ?>
                                     <img

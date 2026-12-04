@@ -35,6 +35,10 @@ class VatFieldRenderer
      */
     public function renderInner($checkoutData)
     {
+        if (!empty(Arr::get($checkoutData, 'gateway_collects_tax')) && TaxModule::isTaxEnabled()) {
+            return;
+        }
+
         $vatNumber   = Arr::get($checkoutData, 'tax_data.vat_number', '');
         $isValid     = Arr::get($checkoutData, 'tax_data.valid', false);
         $isRequired  = CheckoutFieldsSchema::isVatNumberRequired();

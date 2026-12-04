@@ -5,6 +5,7 @@
  * @var \FluentCart\App\Models\Order $order
  * @var array $reminder
  */
+use FluentCart\App\Services\Payments\SubscriptionHelper;
 
 $endSide = \FluentCart\App\Services\Email\EmailDirection::end();
 
@@ -12,7 +13,7 @@ $reminder = (isset($reminder) && is_array($reminder)) ? $reminder : [];
 $billingDate = \FluentCart\Framework\Support\Arr::get($reminder, 'billing_date', $subscription->next_billing_date);
 $billingLabel = \FluentCart\App\Services\DateTime\DateFormatter::format($billingDate, true, $order);
 $renewalAmount = $subscription->recurring_total ?? 0;
-$billingInterval = $subscription->billing_interval ?? '';
+$billingInterval = SubscriptionHelper::getIntervalLabel($subscription);
 ?>
 
 <div class="space_bottom_30">

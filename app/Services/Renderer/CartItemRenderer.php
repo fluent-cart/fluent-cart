@@ -256,9 +256,9 @@ class CartItemRenderer
         ?>
         <div class="fct_item_payment_info">
             <div class="fct_setup_fee_info">
-                <span class="setup-fee"><?php esc_html_e($setupFeeName) ?></span>
+                <span class="setup-fee"><?php echo esc_html($setupFeeName) ?></span>
                 <span class="setup-fee-amount">
-                    <?php esc_html_e($setupFeePrice) ?>
+                    <?php echo esc_html($setupFeePrice) ?>
                     <?php do_action('fluent_cart/cart/line_item/setup_fee_price_info', $this->getEventInfo()); ?>
                 </span>
             </div>

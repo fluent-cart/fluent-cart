@@ -90,6 +90,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
             this.#setup();
 
+            // #setup writes the store-wide default stock; the advanced selector writes its variant last.
+            if (this.#variationController && typeof this.#variationController.refreshVariantDisplay === 'function') {
+                this.#variationController.refreshVariantDisplay();
+            }
+
             this.#initTabOnDemand();
             this.#setMobileViewClass();
             this.#listenWindowResize();
