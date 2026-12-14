@@ -3,6 +3,8 @@
 namespace Tests\Functional\Rest\Customers;
 
 use PHPUnit\Framework\Assert;
+use FluentCart\App\Services\CustomerIdentity\CustomerMergeState;
+use FluentCart\App\Models\Customer;
 use Tests\Support\Factory\CustomerFactory;
 use Tests\Support\Factory\WPUserFactory;
 use Tests\Support\FunctionalTester;
@@ -15,6 +17,26 @@ class LinkWpUserCest
     public function _before(FunctionalTester $I): void
     {
         $I->resetFluentCartTables();
+    }
+
+    public function mergedSourcesCannotBeReassignedOrDetached(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $owner = (new CustomerFactory())->createWithUser();
+        $source = (new CustomerFactory())->create();
+        $otherUserId = WPUserFactory::create();
+        CustomerMergeState::record((int) $source->id, (int) $owner->id);
+        $route = '/fluent-cart/v2/customers/' . (int) $source->id;
+
+        $I->post($route . '/attachable-user', ['user_id' => (string) $otherUserId]);
+        $I->seeResponseCodeIs(422);
+        Assert::assertEmpty($source->fresh()->user_id, 'Staff must use the retained profile rather than reuse a merged source.');
+        Assert::assertSame((int) $owner->id, CustomerMergeState::details($source->fresh())['target_id'], 'Rejected reassignment preserves ownership.');
+
+        Customer::query()->where('id', $source->id)->update(['user_id' => $otherUserId]);
+        $I->post($route . '/detach-user');
+        $I->seeResponseCodeIs(422);
+        Assert::assertSame($otherUserId, (int) $source->fresh()->user_id, 'Detaching a mapped profile must not reactivate its old recovery mapping.');
     }
 
     /**

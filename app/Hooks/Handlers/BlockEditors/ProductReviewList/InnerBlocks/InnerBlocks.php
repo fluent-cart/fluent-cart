@@ -8,6 +8,7 @@ use FluentCart\App\Services\Renderer\ProductReviewRenderer;
 use FluentCart\App\Services\Renderer\ReviewListRenderer;
 use FluentCart\App\Services\Renderer\ReviewThreadMarkup;
 use FluentCart\Framework\Support\Arr;
+use FluentCart\App\Services\Renderer\RenderHelper;
 
 /**
  * The review item, taken apart into blocks.
@@ -1149,7 +1150,7 @@ class InnerBlocks
             foreach ($block->inner_blocks as $innerBlock) {
                 if (isset($innerBlock->parsed_block)) {
                     $innerContext = array_merge($innerBlock->context, $blockContext, $rowContext);
-                    $instance = new \WP_Block($innerBlock->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($innerBlock->parsed_block, $block, $innerContext);
                     $fields .= $instance->render();
                 }
             }

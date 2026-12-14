@@ -125,7 +125,189 @@ class OrderService
      */
     public static function pluckProductIds(Order $order): array
     {
-        return array_column($order->order_items->toArray(), 'post_id');
+        return static::productIdsWithBundleChildren($order->order_items->toArray());
+    }
+
+    /**
+     * The products of these order lines, plus the children of each bundle:
+     * stock management moves a bundle's children too.
+     *
+     * @param array $orderItems Order lines as arrays with post_id and object_id.
+     */
+    public static function productIdsWithBundleChildren(array $orderItems): array
+    {
+        $productIds = array_map('intval', array_column($orderItems, 'post_id'));
+        $variationIds = array_filter(array_map('intval', array_column($orderItems, 'object_id')));
+
+        if ($variationIds) {
+            $variations = ProductVariation::query()->with('product_detail')->whereIn('id', array_unique($variationIds))->get();
+            $childIds = [];
+            foreach ($variations as $variation) {
+                if ($variation->product_detail && Arr::get($variation->product_detail->other_info, 'is_bundle_product') === 'yes') {
+                    $childIds = array_merge($childIds, (array) Arr::get($variation->other_info, 'bundle_child_ids', []));
+                }
+            }
+            $childIds = array_filter(array_map('intval', $childIds));
+            if ($childIds) {
+                $productIds = array_merge($productIds, array_map('intval', ProductVariation::query()->whereIn('id', array_unique($childIds))->pluck('post_id')->toArray()));
+            }
+        }
+
+        return array_values(array_unique(array_filter($productIds)));
+    }
+
+    /**
+     * Bundle child lines this order lacks, built the way checkout builds them, unsaved
+     * and keyed by the parent line id. Before 2.3.2 one-time bundle orders saved none.
+     *
+     * @param iterable $orderItems The order's lines, as models or arrays.
+     */
+    public static function missingBundleChildItems(int $orderId, $orderItems): array
+    {
+        $parentsWithChildren = [];
+        $candidates = [];
+        foreach ($orderItems as $item) {
+            $paymentType = Arr::get($item, 'payment_type');
+            if ($paymentType === 'bundle') {
+                $parentsWithChildren[(int) Arr::get($item, 'line_meta.bundle_parent_item_id')] = true;
+            } elseif ($paymentType !== 'signup_fee') {
+                $candidates[] = $item;
+            }
+        }
+
+        $candidates = array_filter($candidates, function ($item) use ($parentsWithChildren) {
+            return !isset($parentsWithChildren[(int) Arr::get($item, 'id')]);
+        });
+
+        if (!$candidates) {
+            return [];
+        }
+
+        // The line keeps the children it was sold with; the bundle's current list is only a fallback.
+        $childIdsByItem = [];
+        $withoutSnapshot = [];
+        foreach ($candidates as $item) {
+            $otherInfo = (array) Arr::get($item, 'other_info', []);
+            if (array_key_exists('bundle_child_ids', $otherInfo)) {
+                $childIdsByItem[(int) Arr::get($item, 'id')] = (array) $otherInfo['bundle_child_ids'];
+            } else {
+                $withoutSnapshot[] = $item;
+            }
+        }
+
+        if ($withoutSnapshot) {
+            $current = ProductVariation::query()
+                ->whereIn('id', array_unique(array_map(function ($item) {
+                    return (int) Arr::get($item, 'object_id');
+                }, $withoutSnapshot)))
+                ->get()
+                ->keyBy('id');
+
+            foreach ($withoutSnapshot as $item) {
+                $variation = $current->get((int) Arr::get($item, 'object_id'));
+                if ($variation && Helper::isBundleItem($variation->other_info)) {
+                    $childIdsByItem[(int) Arr::get($item, 'id')] = (array) Arr::get($variation->other_info, 'bundle_child_ids', []);
+                }
+            }
+        }
+
+        $allChildIds = [];
+        foreach ($childIdsByItem as $itemId => $ids) {
+            $childIdsByItem[$itemId] = array_values(array_filter(array_map('intval', $ids)));
+            $allChildIds = array_merge($allChildIds, $childIdsByItem[$itemId]);
+        }
+
+        if (!$allChildIds) {
+            return [];
+        }
+
+        $children = ProductVariation::query()
+            ->with('product:ID,post_title')
+            ->whereIn('id', array_unique($allChildIds))
+            ->get()
+            ->keyBy('id');
+
+        $missing = [];
+        foreach ($candidates as $item) {
+            $itemId = (int) Arr::get($item, 'id');
+            foreach (Arr::get($childIdsByItem, $itemId, []) as $childId) {
+                $child = $children->get($childId);
+                // A deleted child, or the bundle listing itself, has nothing to restore.
+                if (!$child || $childId === (int) Arr::get($item, 'object_id')) {
+                    continue;
+                }
+
+                $missing[$itemId][] = [
+                    'order_id'         => $orderId,
+                    'payment_type'     => 'bundle',
+                    'post_id'          => $child->post_id,
+                    'object_id'        => $child->id,
+                    'post_title'       => $child->product ? $child->product->post_title : '',
+                    'title'            => $child->variation_title,
+                    'fulfillment_type' => $child->fulfillment_type ?: 'digital',
+                    'quantity'         => Arr::get($item, 'quantity'),
+                    'cost'             => 0,
+                    'unit_price'       => 0,
+                    'subtotal'         => 0,
+                    'tax_amount'       => 0,
+                    'shipping_charge'  => 0,
+                    'discount_total'   => 0,
+                    'line_total'       => 0,
+                    'other_info'       => [
+                        'bundle_parent_product_id'   => Arr::get($item, 'post_id'),
+                        'bundle_parent_variation_id' => Arr::get($item, 'object_id'),
+                    ],
+                    'line_meta'        => ['bundle_parent_item_id' => $itemId],
+                ];
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * Saves the lines from missingBundleChildItems() and links them to their parent.
+     *
+     * @return int Number of lines created.
+     */
+    public static function restoreMissingBundleChildItems(Order $order): int
+    {
+        $missing = static::missingBundleChildItems((int) $order->id, $order->order_items);
+        if (!$missing) {
+            return 0;
+        }
+
+        $created = App::db()->transaction(function () use ($order, $missing) {
+            $count = 0;
+            foreach ($missing as $parentId => $rows) {
+                $ids = [];
+                foreach ($rows as $row) {
+                    $ids[] = OrderItem::query()->create($row)->id;
+                }
+
+                $parent = OrderItem::query()->find($parentId);
+                $parent->line_meta = array_merge((array) $parent->line_meta, ['bundle_item_ids' => $ids]);
+                $parent->save();
+                $count += count($ids);
+            }
+
+            return $count;
+        });
+
+        $order->load('order_items');
+
+        fluent_cart_add_log(
+            __('Bundle items restored', 'fluent-cart'),
+            sprintf(
+                /* translators: %d: number of order lines */
+                __('%d missing bundle item lines were added to this order.', 'fluent-cart'),
+                $created
+            ),
+            'info',
+            ['module_name' => 'order', 'module_id' => (int) $order->id]
+        );
+
+        return $created;
     }
 
 
@@ -544,6 +726,8 @@ class OrderService
             'can_switch_payment_method' => $subscription->canSwitchPaymentMethod(),
             'can_update_payment_method' => $subscription->canUpdatePaymentMethod(),
             'collection_method'      => $subscription->collection_method,
+            'access_valid_until'     => $subscription->accessValidUntil(),
+            'cancel_scheduled'       => $subscription->isCancelScheduled(),
             'is_auto_charged'        => $subscription->isSystem(),
             'item_name'              => $subscription->display_item_name
         ];

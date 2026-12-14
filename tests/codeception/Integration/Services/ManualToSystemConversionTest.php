@@ -409,9 +409,11 @@ class ManualToSystemConversionTest extends DatabaseTestCase
         ['sub' => $sub, 'invoice' => $invoice] = $this->buildSystemSubscriptionWithInvoice();
         $transaction = $this->invoiceTransaction($invoice);
         SubscriptionManagementMode::flagAutomaticConversion($transaction, 'system');
+        $sub->update(['vendor_plan_id' => 'P-CONV']);
 
         (new PayPalProcessor())->activateSubscription([
             'id'           => 'I-CONV',
+            'plan_id'      => 'P-CONV',
             'status'       => 'ACTIVE',
             'billing_info' => [
                 'next_billing_time' => gmdate('Y-m-d\TH:i:s\Z', time() + MONTH_IN_SECONDS),

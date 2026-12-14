@@ -2,16 +2,34 @@ import {beforeAll, describe, expect, it} from 'vitest';
 import React from 'react';
 
 let findCardSwatches;
+let ProductButtonBlock;
+let SingleProductDataProvider;
 
 beforeAll(async () => {
     // The block reads the editor globals when it loads.
     globalThis.window = {};
+    globalThis.React = React;
     globalThis.wp = {
         element: React,
         blockEditor: {useBlockProps: () => ({})},
         data: {useSelect: () => null, select: () => null},
     };
-    ({findCardSwatches} = await import('@/BlockEditor/ShopApp/InnerBlocks/ProductButtonBlock.jsx'));
+    ({findCardSwatches, default: ProductButtonBlock} = await import('@/BlockEditor/ShopApp/InnerBlocks/ProductButtonBlock.jsx'));
+    ({SingleProductDataProvider} = await import('@/BlockEditor/ShopApp/Context/SingleProductContext.jsx'));
+});
+
+describe('card button stock preview', () => {
+    const render = async (product) => {
+        const {renderToStaticMarkup} = await import('react-dom/server');
+        const Edit = ProductButtonBlock.edit;
+        return renderToStaticMarkup(React.createElement(SingleProductDataProvider, {value: {product}}, React.createElement(Edit, {clientId: 'button'})));
+    };
+    const product = (extra) => ({ID: 1, detail: {variation_type: 'simple', stock_availability: 'in-stock'}, ...extra});
+
+    it('follows the server stock verdict over the raw stock column', async () => {
+        expect(await render(product({stock_allows_sale: false}))).toContain('Out of Stock');
+        expect(await render(product({stock_allows_sale: true, detail: {variation_type: 'simple', stock_availability: 'out-of-stock'}}))).not.toContain('Out of Stock');
+    });
 });
 
 describe('card button preview scope', () => {

@@ -98,6 +98,17 @@ describe('fct-input', () => {
         expect(input.attrs.autocomplete).toBe('cc-name');
         expect(input.attrs['aria-describedby']).toBe('card-help');
     });
+
+    it('counts with countGraphemes instead of the native maxlength, so an emoji is one character', async () => {
+        const root = mount(fctComponents.FctInput, {
+            modelValue: '😀😀', maxlength: 3, showWordLimit: true, countGraphemes: value => Array.from(value).length,
+        });
+        await nextTick();
+        const counter = root.findAll(node => String(node.className || '').includes('el-input__count-inner'))[0];
+
+        expect(firstTag(root, 'input').attrs.maxlength).toBeUndefined();
+        expect(counter.textContent.replace(/\s/g, '')).toBe('2/3');
+    });
 });
 
 describe('fct-* root element', () => {
@@ -188,6 +199,15 @@ describe('fct-choice', () => {
         shipping.listeners.click(new MouseEvent());
         expect(onClick).toHaveBeenCalledTimes(1);
         expect(onClick.mock.calls[0][1]).toEqual(options[1]);
+    });
+
+    it('puts id and aria-describedby on the group, so a row label and help text reach it', async () => {
+        const root = mount(fctComponents.FctChoice, {type: 'radio', options, modelValue: 'order', id: 'mode', 'aria-describedby': 'mode-help'});
+        await nextTick();
+        const group = root.findAll(node => node.attrs.role === 'radiogroup')[0];
+
+        expect(group.attrs.id).toBe('mode');
+        expect(group.attrs['aria-describedby']).toBe('mode-help');
     });
 
     it.each([

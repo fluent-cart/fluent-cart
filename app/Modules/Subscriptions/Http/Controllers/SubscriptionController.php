@@ -160,6 +160,7 @@ class SubscriptionController extends Controller
             }
         } else {
             // Manual subscription or automatic without vendor ID - just update locally
+            $subscription->cancelUnfinishedConversionAtGateway();
             $subscription->fill([
                 'status'      => Status::SUBSCRIPTION_CANCELED,
                 'canceled_at' => gmdate('Y-m-d H:i:s'),

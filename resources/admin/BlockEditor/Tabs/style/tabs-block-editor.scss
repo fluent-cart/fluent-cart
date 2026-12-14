@@ -1,0 +1,174 @@
+@import "tailwindcss/theme.css" theme(reference inline);
+@config "../../Components/style/fct-global-block-editor.config.mjs";
+
+// The editor shows the tabs as the page does: every header in one row, each still its own blocks
+// edited in place, and the open tab's content below. A tab's own box steps aside (display: contents)
+// so its header and content can join the block's row. The page's width queries never match here.
+.fct-tabs.block-editor-block-list__block {
+  container-type: normal;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  column-gap: 16px;
+}
+
+.fct-tabs > .fct-tab {
+  display: contents;
+}
+
+// The editor hides a block by making it invisible and flat; a tab with no box of its own would still
+// keep its header's space in the row, so its parts leave the row too.
+.fct-tabs > .fct-tab.is-block-hidden > *,
+.fct-tabs > .fct-tab > .fct-tab__header.is-block-hidden {
+  display: none;
+}
+
+// A header lays its blocks out in a row, as a title in the page's row does.
+.fct-tabs > .fct-tab > .fct-tab__header {
+  order: 0;
+  // A long title shrinks to the block's width instead of running past it.
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+  padding: 10px 4px;
+  border-bottom: 2px solid transparent;
+}
+
+// The open tab's content, full width under the row; its top line is the row's underline.
+.fct-tabs > .fct-tab > .fct-tab__content {
+  order: 1;
+  flex: 1 0 100%;
+  margin-top: -1px;
+  padding-bottom: 16px;
+  border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+
+// Sidebar: the Tabs list.
+.fct-tabs-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fct-tabs-panel__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  border-radius: 4px;
+
+  &.is-active {
+    @apply bg-gray-50;
+  }
+
+  &.is-dragging {
+    opacity: 0.4;
+  }
+
+  &.is-drop-before::before,
+  &.is-drop-after::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    left: 0;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--wp-admin-theme-color);
+  }
+
+  &.is-drop-before::before {
+    top: -2px;
+  }
+
+  &.is-drop-after::before {
+    bottom: -2px;
+  }
+}
+
+.fct-tabs-panel__drag {
+  display: inline-flex;
+  flex: none;
+  padding: 6px 4px;
+  color: color-mix(in srgb, currentColor 55%, transparent);
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.fct-tabs-panel .fct-tabs-panel__name {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+  justify-content: flex-start;
+  font-weight: 400;
+}
+
+.fct-tabs-panel .fct-tabs-panel__row.is-active > .fct-tabs-panel__name {
+  font-weight: 600;
+}
+
+.fct-tabs-panel__title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.fct-tabs-panel__hidden {
+  flex: none;
+  font-size: 11px;
+}
+
+.fct-tabs-panel__row > .components-button.has-icon[aria-disabled="true"] {
+  opacity: 0.3;
+}
+
+// A dashed outline, like the other places that add something new.
+.fct-inspector-control-row .components-button.has-icon.fct-tabs-panel__add {
+  @apply border-gray-300 text-primary-500;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 36px;
+  margin-top: 12px;
+  border-width: 1px;
+  border-style: dashed;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 500;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+
+  svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  &:hover:not([aria-disabled="true"]) {
+    @apply border-primary-500 bg-gray-25 text-primary-500;
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--wp-admin-theme-color);
+  }
+}
+
+.fct-tabs-panel__id {
+  width: 100%;
+  margin-top: 16px;
+}

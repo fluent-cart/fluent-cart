@@ -4,6 +4,7 @@ namespace FluentCart\App\Hooks\Handlers\BlockEditors;
 
 use FluentCart\App\Hooks\Handlers\ShortCodes\ProductCardShortCode;
 use FluentCart\App\Services\Renderer\ProductRenderer;
+use FluentCart\App\Services\Renderer\RenderHelper;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Support\Arr;
 use FluentCart\App\Models\Product;
@@ -81,15 +82,17 @@ class ProductInfoBlockEditor extends BlockEditor
 
         $innerBlocksContent = '';
         if ($block instanceof \WP_Block && !empty($block->inner_blocks)) {
-            $innerBlocksContent .= '<div class="product-info-block-wrapper">';
-            foreach ($block->inner_blocks as $inner_block) {
-                if (isset($inner_block->parsed_block)) {
-                    $innerBlocksContent .= '<div class="product-info-child-block">';
-                    $innerBlocksContent .= $inner_block->render();
-                    $innerBlocksContent .= '</div>';
+            $innerBlocksContent = RenderHelper::renderWithSharedTitle($product->ID, function () use ($block) {
+                $html = '<div class="product-info-block-wrapper">';
+                foreach ($block->inner_blocks as $inner_block) {
+                    if (isset($inner_block->parsed_block)) {
+                        $html .= '<div class="product-info-child-block">';
+                        $html .= RenderHelper::filterInnerBlock($inner_block, $block)->render();
+                        $html .= '</div>';
+                    }
                 }
-            }
-            $innerBlocksContent .= '</div>';
+                return $html . '</div>';
+            });
         }
 
         if ($queryType === 'custom') {

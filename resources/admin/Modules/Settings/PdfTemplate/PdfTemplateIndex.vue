@@ -3,7 +3,7 @@ import {nextTick, onBeforeUnmount, onMounted, reactive, ref} from "vue";
 import {useRouter} from "vue-router";
 import Rest from "@/utils/http/Rest";
 import Notify from "@/utils/Notify";
-import translate from "@/utils/translator/Translator";
+import translate, {_x} from "@/utils/translator/Translator";
 import SettingsPage from "../Parts/SettingsPage.vue";
 import Section from "@/Bits/Components/Layout/Section.vue";
 import AppConfig from "@/utils/Config/AppConfig";
@@ -303,7 +303,7 @@ onBeforeUnmount(() => {
                         </div>
                         <div class="fct-pdf-template-actions">
                             <fct-button size="small" :to="{ name: 'edit-pdf-template', params: { template: key } }">
-                                {{ translate('Customize') }}
+                                {{ _x('Customize', 'PDF template') }}
                             </fct-button>
                             <fct-button
                                 v-if="template.is_customized"

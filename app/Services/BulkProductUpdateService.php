@@ -14,6 +14,7 @@ use FluentCart\Framework\Http\Request\Request;
 use FluentCart\Framework\Support\Arr;
 use FluentCart\App\Http\Rules\RequiredWhenRule;
 use FluentCart\App\Http\Rules\WhenFilledRule;
+use FluentCart\Database\Migrations\ProductVariationMigrator;
 use FluentCart\Framework\Validator\Validator;
 
 class BulkProductUpdateService
@@ -178,11 +179,11 @@ class BulkProductUpdateService
         $postId = absint(Arr::get($data, 'ID', 0));
 
         $rules = [
-            'post_title'                 => 'required|sanitizeText|maxLength:200',
+            'post_title'                 => 'required|sanitizeText|' . ProductVariationMigrator::titleLengthRule(),
             'post_status'                => 'required|sanitizeText|in:publish,draft',
             'variants.*.variation_title' => ($variationType === 'simple_variations')
-                ? 'required|sanitizeText|maxLength:200'
-                : 'nullable|sanitizeText|maxLength:200',
+                ? 'required|sanitizeText|' . ProductVariationMigrator::titleLengthRule()
+                : 'nullable|sanitizeText|' . ProductVariationMigrator::titleLengthRule(),
             'variants.*.sku'             => 'nullable|sanitizeText|maxLength:100',
             'variants.*.item_price'      => 'nullable|numeric|min:0',
             'variants.*.compare_price'   => [
@@ -258,11 +259,11 @@ class BulkProductUpdateService
 
         $messages = [
             'post_title.required'                                => __('Title is required.', 'fluent-cart'),
-            'post_title.maxLength'                               => __('Title may not be greater than 200 characters.', 'fluent-cart'),
+            'post_title.maxLength'                               => __('Title may not be greater than 255 characters.', 'fluent-cart'),
             'post_status.required'                               => __('Status is required.', 'fluent-cart'),
             'post_status.in'                                     => __('Status must be published or draft.', 'fluent-cart'),
             'variants.*.variation_title.required'                => __('Variant title is required.', 'fluent-cart'),
-            'variants.*.variation_title.maxLength'               => __('Variant title may not be greater than 200 characters.', 'fluent-cart'),
+            'variants.*.variation_title.maxLength'               => __('Variant title may not be greater than 255 characters.', 'fluent-cart'),
             'variants.*.sku.maxLength'                           => __('SKU may not be greater than 100 characters.', 'fluent-cart'),
             'variants.*.item_price.numeric'                      => __('Price must be a number.', 'fluent-cart'),
             'variants.*.item_price.min'                          => __('Price must be a positive number.', 'fluent-cart'),

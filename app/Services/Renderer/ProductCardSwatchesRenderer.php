@@ -92,8 +92,7 @@ class ProductCardSwatchesRenderer
         // The card button may only act for the rows when they always pin a single variant.
         $shownGroups = array_column($rows, 'group_id');
         $resolves = (bool) $rows;
-        $manageStock = ModuleSettings::isActive('stock_management');
-        $isBundle = $product->isBundleProduct();
+        $children = ModuleSettings::isActive('stock_management') && $product->isBundleProduct() ? ProductVariation::loadBundleChildren($variants) : null;
         $variantData = [];
         $combinations = [];
         $tax = new \FluentCart\App\Modules\Tax\TaxModule();
@@ -109,14 +108,14 @@ class ProductCardSwatchesRenderer
 
             $combinations[$signature] = true;
 
-            // isStock() reads the product; hand it over instead of a query per variant.
+            // Hand the product over, so code reading it makes no query per variant.
             $variant->setRelation('product', $product);
             $isSubscription = $variant->payment_type === 'subscription';
             $variantData[] = [
                 'id'           => (int) $variant->id,
                 'terms'        => $terms,
                 'image'        => self::$variantImages[$variant->id] ?? '',
-                'in_stock'     => !$manageStock || $isBundle || $variant->isStock(),
+                'in_stock'     => $product->stockAllowsSale($variant, $children),
                 'subscription' => $isSubscription,
                 'price'        => $isSubscription
                     ? $variant->getSubscriptionTermsText()
@@ -239,10 +238,7 @@ class ProductCardSwatchesRenderer
             $soldOutDisplay = $listSoldOut;
         }
         $marksSoldOut = in_array($soldOutDisplay, ['cross', 'hide'], true);
-        // The card's buy button follows the product's own stock too, so a product marked out of stock
-        // has every value sold out, whatever its variants say.
-        $productSoldOut = $marksSoldOut && ModuleSettings::isActive('stock_management') && !$product->isStock();
-        $soldOut = $marksSoldOut ? self::soldOutTerms($swatchData, $productSoldOut) : [];
+        $soldOut = $marksSoldOut ? self::soldOutTerms($swatchData) : [];
         if ($soldOutDisplay === 'hide' && $soldOut) {
             foreach ($swatchData['rows'] as $index => $row) {
                 $swatchData['rows'][$index]['terms'] = array_values(array_filter($row['terms'], function ($term) use ($soldOut, $row) {
@@ -511,12 +507,11 @@ class ProductCardSwatchesRenderer
     /**
      * The values no in-stock variant has, by row: [group_id => [term_id => true]]. A list product's
      * one row ('option') holds variant ids, so there a value is sold out when its variant is.
-     * A product marked out of stock ($productSoldOut) has every value sold out.
      */
-    private static function soldOutTerms(array $swatchData, bool $productSoldOut = false): array
+    private static function soldOutTerms(array $swatchData): array
     {
         $inStock = [];
-        foreach ($productSoldOut ? [] : $swatchData['variants'] as $variant) {
+        foreach ($swatchData['variants'] as $variant) {
             if ($variant['in_stock']) {
                 foreach ($variant['terms'] as $groupId => $termId) {
                     $inStock[$groupId][(int) $termId] = true;

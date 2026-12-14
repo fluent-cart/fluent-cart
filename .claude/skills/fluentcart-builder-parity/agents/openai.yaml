@@ -1,0 +1,4 @@
+interface:
+  display_name: "FluentCart Builder Parity"
+  short_description: "Port Gutenberg blocks to builders and verify parity"
+  default_prompt: "Use $fluentcart-builder-parity to port a completed FluentCart Gutenberg block family to the requested builder addons, matching content and design controls and verifying each builder in the browser."

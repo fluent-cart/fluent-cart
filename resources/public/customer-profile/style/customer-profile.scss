@@ -29,6 +29,8 @@
 @use "./scss/order";
 @use "./scss/portal-sections";
 @use "./scss/update-payment";
+@use "./scss/tabs";
+@use "./scss/sort-dropdown";
 @use "./scss/responsive";
 @import "tailwindcss/theme.css" theme(reference inline);
 
@@ -413,6 +415,40 @@ div[data-fluent-cart-customer-profile-app] {
     border-radius: var(--fct-container-radius, theme('borderRadius.DEFAULT'));
     .fct-single-order-box-inner {
       padding: var(--fct-container-padding-y, theme('spacing.5')) var(--fct-container-padding-x, theme('spacing.5'));
+    }
+  }
+}
+
+// Checkout custom field answers: label left, value right; long text goes under its label.
+.fct-order-custom-fields {
+  @apply m-0;
+
+  &__row {
+    @apply flex justify-between gap-5 py-2 text-sm leading-5 border-0 border-b border-solid border-[color:var(--fct-customer-dashboard-border-color,#D6DAE1)];
+
+    &:first-child {
+      @apply pt-0;
+    }
+
+    &:last-child {
+      @apply pb-0 border-b-0;
+    }
+
+    &.is-stacked {
+      @apply flex-col gap-1;
+    }
+
+    dt {
+      @apply m-0 text-[var(--fct-customer-dashboard-text-color,#565865)];
+    }
+
+    dd {
+      @apply m-0 min-w-0 text-end whitespace-pre-line text-[var(--fct-customer-dashboard-title-color,#2F3448)];
+      overflow-wrap: anywhere;
+    }
+
+    &.is-stacked dd {
+      @apply text-start;
     }
   }
 }
@@ -806,6 +842,62 @@ div[data-fluent-cart-customer-profile-app] {
   }
 }
 
+// Tabs row is the first row of the table box; the table drops its own border inside it.
+.fct-customer-purchase-history-card,
+.fct-customer-subscriptions-card,
+.fct-customer-licenses-card,
+.fct-customer-downloads-card {
+  @apply mt-6 border border-solid border-[color:var(--fct-customer-dashboard-border-color,#D6DAE1)] overflow-hidden dark:border-primary-500;
+  border-radius: var(--fct-container-radius, theme('borderRadius.DEFAULT'));
+
+  .fct-customer-dashboard-table {
+    @apply border-0 rounded-none;
+  }
+}
+
+.fct-customer-purchase-history-toolbar,
+.fct-customer-subscriptions-toolbar,
+.fct-customer-licenses-toolbar,
+.fct-customer-downloads-toolbar {
+  @apply flex flex-wrap items-center justify-between gap-3 px-3 py-2.5 border-0 border-b border-solid border-[color:var(--fct-customer-dashboard-border-color,#D6DAE1)] dark:border-primary-500;
+
+  .actions {
+    @apply flex items-center gap-1.5 ms-auto;
+  }
+}
+
+.fct-customer-downloads-toolbar .el-input {
+  @apply w-full;
+
+  .el-input__inner {
+    @apply text-[13px];
+  }
+
+  .el-input__prefix svg {
+    @apply w-4 h-4 transition-colors duration-150;
+  }
+  .el-input__prefix {
+    @apply ps-2.5;
+  }
+
+  .el-input__wrapper {
+    @apply shadow-xs! transition-[border-color,box-shadow] duration-150;
+
+    &:hover {
+      @apply border-[color:var(--fct-customer-dashboard-input-hover-border,#98A2B3)]!;
+    }
+
+    &.is-focus {
+      @apply border-[color:var(--fct-customer-dashboard-focus-border-color,#253241)]!;
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--fct-customer-dashboard-focus-border-color, #253241) 12%, transparent) !important;
+    }
+  }
+
+  .el-input__wrapper.is-focus .el-input__prefix svg {
+    @apply text-[var(--fct-customer-dashboard-focus-border-color,#253241)];
+  }
+}
+
 // fct-collapsible-search-wrap
 .fct-collapsible-search-wrap {
   @apply flex items-center gap-1.5;
@@ -813,8 +905,12 @@ div[data-fluent-cart-customer-profile-app] {
     @apply w-[220px];
   }
 
+  .el-input__wrapper {
+    @apply py-0;
+  }
+
   .el-input__inner {
-    @apply text-[13px];
+    @apply text-[13px] h-[30px]! min-h-0! py-0!;
   }
 }
 

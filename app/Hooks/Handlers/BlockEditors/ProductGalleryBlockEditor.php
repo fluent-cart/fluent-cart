@@ -48,6 +48,11 @@ class ProductGalleryBlockEditor extends BlockEditor
         ];
     }
 
+    protected function skipInnerBlocks(): bool
+    {
+        return true;
+    }
+
     public function render(array $shortCodeAttribute, $block = null)
     {
         AssetLoader::loadSingleProductAssetsWithoutReviews();
@@ -109,12 +114,28 @@ class ProductGalleryBlockEditor extends BlockEditor
         $maxThumbnails = Arr::get($shortCodeAttribute, 'maxThumbnails', '');
         $maxThumbnails = $maxThumbnails !== '' ? (int) $maxThumbnails : null;
 
+        $renderer = new ProductRenderer($product);
         ob_start();
-        (new ProductRenderer($product))->renderGallery([
-            'thumbnail_mode'    => 'all',
+        // With inner blocks they are the layout, so the gallery's own layout settings do not apply.
+        if ($block instanceof \WP_Block && !empty($block->inner_blocks)) {
+            if ($renderer->canRenderGallery()) {
+                $renderer->renderGalleryWrapperStart([
+                    'thumb_position' => '',
+                    // Zoom is each Gallery Content's own setting here.
+                    'media_data'     => true,
+                ]);
+                echo $this->renderChildren($product, $block, [self::PRODUCT_GALLERY_CONTEXT => (int) $product->ID], 'product_gallery'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- rendered blocks
+                $renderer->renderGalleryWrapperEnd();
+            }
+            return ob_get_clean();
+        }
+
+        $renderer->renderGallery([
+            'thumbnail_mode'    => Arr::get($shortCodeAttribute, 'thumbnailMode') === 'by-variants' ? 'by-variants' : 'all',
             'thumb_position'    => $thumbPosition,
             'scrollable_thumbs' => $scrollableThumbs,
             'max_thumbnails'    => $maxThumbnails,
+            'enable_zoom'       => $enableImageZoom === 'no' ? 'no' : 'yes',
         ]);
         return ob_get_clean();
     }

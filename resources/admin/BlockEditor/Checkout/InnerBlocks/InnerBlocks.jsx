@@ -1,4 +1,5 @@
 import blocktranslate from "@/BlockEditor/BlockEditorTranslator";
+import CheckoutFieldsBlock from "@/BlockEditor/Checkout/InnerBlocks/CheckoutFieldsBlock";
 import CheckoutNameFieldsBlock from "@/BlockEditor/Checkout/InnerBlocks/CheckoutNameFieldsBlock";
 import CheckoutCreateAccountFieldBlock from "@/BlockEditor/Checkout/InnerBlocks/CheckoutCreateAccountFieldBlock";
 import CheckoutAddressFieldsBlock from "@/BlockEditor/Checkout/InnerBlocks/CheckoutAddressFieldsBlock";
@@ -26,6 +27,7 @@ import CheckoutEuVatBlock from "@/BlockEditor/Checkout/InnerBlocks/CheckoutEuVat
 
 
 const componentsMap = {
+    CheckoutFieldsBlock,
     CheckoutNameFieldsBlock,
     CheckoutCreateAccountFieldBlock,
     CheckoutAddressFieldsBlock,

@@ -32,6 +32,7 @@ export const useInsideProductReviews = (clientId) => useSelect((select) => {
         'fluent-cart/product-carousel-loop',
         'fluent-cart/related-product',
         'fluent-cart/product-template',
+        'fluent-cart/buy-section',
     ];
 
     return getBlockParents(clientId).some(

@@ -13,6 +13,7 @@ use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\Factory\OrderFactory;
 use Tests\Support\Factory\OrderItemFactory;
+use Tests\Support\Factory\OrderTransactionFactory;
 use Tests\Support\Traits\BuildsSubscriptions;
 use Tests\Support\Traits\ConfiguresStripeTestMode;
 
@@ -40,6 +41,9 @@ class StripeReplacedSubscriptionInvoiceTest extends DatabaseTestCase
     private int $deleteStatusCode = 200;
 
     private int $getStatusCode = 200;
+
+    /** @var callable|null runs when the payment intent is fetched */
+    private $onPaymentIntentFetch = null;
 
     private $stripeHttpMock;
 
@@ -82,6 +86,9 @@ class StripeReplacedSubscriptionInvoiceTest extends DatabaseTestCase
                     }
                 }
             } else {
+                if ($this->onPaymentIntentFetch && strpos($path, '/v1/payment_intents/') !== false) {
+                    call_user_func($this->onPaymentIntentFetch);
+                }
                 $body = [];
             }
 
@@ -252,6 +259,27 @@ class StripeReplacedSubscriptionInvoiceTest extends DatabaseTestCase
         $this->assertInstanceOf(Order::class, $created);
         $this->assertSame($ordersBefore + 1, Order::query()->count());
         $this->assertCount(0, $this->errorLogs($subscription));
+    }
+
+    public function test_renewal_recorded_by_parallel_delivery_returns_null_without_reading_wp_error(): void
+    {
+        [$order, $subscription] = $this->buildStripeSubscription('sub_NEW');
+        // A parallel delivery records the payment after the early duplicate check.
+        $this->onPaymentIntentFetch = function () use ($order, $subscription) {
+            $this->onPaymentIntentFetch = null;
+            (new OrderTransactionFactory())->create($order->id, [
+                'subscription_id'  => $subscription->id,
+                'vendor_charge_id' => 'pi_in_RACE1',
+                'payment_method'   => 'stripe',
+                'status'           => Status::TRANSACTION_SUCCEEDED,
+            ]);
+        };
+        $ordersBefore = Order::query()->count();
+
+        $result = (new Webhook())->processSubscriptionRenewal($this->cycleInvoice('in_RACE1', 'sub_NEW', $order));
+
+        $this->assertNull($result);
+        $this->assertSame($ordersBefore, Order::query()->count());
     }
 
     public function test_paid_invoice_of_old_subscription_after_abandoned_reactivation_records_renewal(): void

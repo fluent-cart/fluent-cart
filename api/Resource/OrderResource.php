@@ -43,6 +43,7 @@ use FluentCart\App\Models\Subscription;
 use FluentCart\App\Models\SubscriptionMeta;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Services\AdminOrderPricing;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\OrderService;
 use FluentCart\App\Services\ShipmentService;
 use FluentCart\App\Services\Payments\PaymentHelper;
@@ -1541,7 +1542,7 @@ class OrderResource extends BaseResourceApi
     {
         $productIds = OrderService::pluckProductIds($order);
         if (!empty($productIds)) {
-//            (new StockChanged($productIds))->dispatch();
+            (new StockChanged($productIds))->dispatch();
         }
     }
 
@@ -2050,7 +2051,8 @@ class OrderResource extends BaseResourceApi
 
             // Dispatch inside transaction so stock restore is atomic with deletion.
             // Must run before deleteOrderRelatedData() which removes stock_movement meta and order items.
-            (new OrderDeleting($order, $connectedOrderIds, $isTestMode, $order->type))->dispatch();
+            $deletingEvent = new OrderDeleting($order, $connectedOrderIds, $isTestMode, $order->type);
+            $deletingEvent->dispatch();
 
             // Pre-load relations before cleanup so the OrderDeleted event has address data
             $deletedOrder->load('customer', 'shipping_address', 'billing_address');
@@ -2065,9 +2067,8 @@ class OrderResource extends BaseResourceApi
                     (new OrderDeleted($deletedOrder, $connectedOrderIds))->dispatch();
                 }
             }
-            if (!empty($deletedOrderItems)) {
-                static::triggerEventsOnStockChanged($deletedOrderItems);
-            }
+            // OrderDeleting also restocks bundle children, which the order items do not name
+            static::triggerEventsOnStockChanged($deletedOrderItems, $deletingEvent->restockedProductIds);
 
             return static::makeSuccessResponse(
                 '',
@@ -2198,6 +2199,16 @@ class OrderResource extends BaseResourceApi
             }
 
             $order['unconfirmed_shipments'] = $orderModel ? ShipmentService::unconfirmedShipments($orderModel) : [];
+            // Admin view, so hidden and file answers are kept. A file goes out as its name and size: the link uses `name` and the index.
+            $answers = $orderModel ? CheckoutCustomFieldService::getDisplayAnswers($orderModel->getMeta('custom_fields_data')) : [];
+            $order['custom_fields'] = array_map(function ($answer, $name) {
+                if (Arr::get($answer, 'type') === 'file') {
+                    $answer['value'] = array_map(function ($file) {
+                        return Arr::only((array) $file, ['name', 'size']);
+                    }, (array) Arr::get($answer, 'value', []));
+                }
+                return $answer + ['name' => (string) $name];
+            }, array_values($answers), array_keys($answers));
 
             //phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
             $shippingMeta = OrderMetaResource::find($order['id'], ['meta_key' => 'order_shipping']);
@@ -2259,16 +2270,12 @@ class OrderResource extends BaseResourceApi
         return OrderMetaResource::create($params);
     }
 
-    private static function triggerEventsOnStockChanged($orderItems)
+    private static function triggerEventsOnStockChanged($orderItems, array $extraProductIds = [])
     {
-        if (!empty($orderItems)) {
-            $productIds = [];
-            foreach ($orderItems as $orderItem) {
-                $productIds[] = Arr::get($orderItem, 'post_id');
-            }
-            if (!empty($productIds)) {
-//                (new StockChanged($productIds))->dispatch();
-            }
+        $productIds = array_merge($extraProductIds, OrderService::productIdsWithBundleChildren((array) $orderItems));
+        $productIds = array_values(array_unique(array_filter(array_map('intval', $productIds))));
+        if (!empty($productIds)) {
+            (new StockChanged($productIds))->dispatch();
         }
     }
 
@@ -2528,10 +2535,8 @@ class OrderResource extends BaseResourceApi
                             }
                         }
 
+                        // No stock event here: shipping moves units between on_hold and committed, available stays the same
                         (new OrderStatusUpdated($order, $oldStatus, $newStatus, Arr::get($params, 'manage_stock'), $actionActivity, $changeType))->dispatch();
-
-                        $orderItems = json_decode(json_encode(Arr::get($order, 'order_items', [])), true);
-                        static::triggerEventsOnStockChanged($orderItems);
                     }
 
                     return static::makeSuccessResponse(

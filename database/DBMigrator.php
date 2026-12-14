@@ -23,6 +23,7 @@ use FluentCart\Database\Migrations\ProductDetailsMigrator;
 use FluentCart\Database\Migrations\ProductDownloadsMigrator;
 use FluentCart\Database\Migrations\ProductMetaMigrator;
 use FluentCart\Database\Migrations\ProductReviewsMigrator;
+use FluentCart\App\Services\Permission\PermissionManager;
 use FluentCart\Database\Migrations\ProductVariationMigrator;
 use FluentCart\Database\Migrations\ScheduledActionsMigrator;
 use FluentCart\Database\Migrations\ShippingClassesMigrator;
@@ -152,6 +153,7 @@ class DBMigrator
     {
         self::maybeMigrateCustomerRecoveryIndexes();
         self::maybeMigrateCurrencySchema();
+        self::maybeWidenVariationTitle();
 
         /*
          * TODO We will remove this after final release
@@ -721,6 +723,34 @@ class DBMigrator
             update_option($option, self::CURRENCY_SCHEMA_VERSION, false);
             // Snapshot rows from before the cohort columns hold neither split; rebuild them once
             RetentionSnapshotsMigrator::markRebuildNeededIfPopulated();
+        } finally {
+            self::releaseMigrationLock();
+        }
+    }
+
+    /**
+     * A simple product copies its title (up to 255 characters) into
+     * variation_title. Recorded only once the column is verified wide, so a
+     * failed ALTER is retried on the next request.
+     */
+    public static function maybeWidenVariationTitle(): void
+    {
+        if (get_option(ProductVariationMigrator::TITLE_WIDENED_OPTION) === 'yes') {
+            return;
+        }
+        // Never ALTER on a shopper's request. Whoever may create or edit a
+        // product may trigger it, so a delegated manager is not left waiting
+        // for a site administrator.
+        if (!(defined('WP_CLI') && WP_CLI)
+            && !current_user_can('manage_options')
+            && !PermissionManager::hasAnyPermission(['products/create', 'products/edit'])) {
+            return;
+        }
+        if (!self::acquireMigrationLock()) {
+            return;
+        }
+        try {
+            ProductVariationMigrator::widenVariationTitleColumn();
         } finally {
             self::releaseMigrationLock();
         }

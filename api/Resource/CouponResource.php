@@ -144,6 +144,10 @@ class CouponResource extends BaseResourceApi
         if (array_key_exists('notes', $data) && $data['notes'] === null) {
             unset($data['notes']);
         }
+        // Same for an omitted conditions object
+        if (array_key_exists('conditions', $data) && $data['conditions'] === null) {
+            unset($data['conditions']);
+        }
 
         if (!$id) {
             return static::makeErrorResponse([
@@ -219,7 +223,10 @@ class CouponResource extends BaseResourceApi
         if (!empty(Arr::get($data, 'conditions.max_discount_amount'))) {
             $data['conditions']['max_discount_amount'] = Helper::toCent($data['conditions']['max_discount_amount']);
         }
-        $data['conditions']['min_purchase_amount'] = Helper::toCent(Arr::get($data['conditions'], 'min_purchase_amount', 0));
+        // No conditions on an update means the stored ones stay
+        if (isset($data['conditions'])) {
+            $data['conditions']['min_purchase_amount'] = Helper::toCent(Arr::get($data['conditions'], 'min_purchase_amount', 0));
+        }
         return $data;
     }
 

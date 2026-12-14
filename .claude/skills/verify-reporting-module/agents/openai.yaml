@@ -1,0 +1,4 @@
+interface:
+  display_name: "Verify reporting module"
+  short_description: "Audit report calculations, behavior, and release changes"
+  default_prompt: "Use $verify-reporting-module to review the reports module at the current commit."

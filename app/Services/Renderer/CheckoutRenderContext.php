@@ -35,6 +35,11 @@ class CheckoutRenderContext
     protected static $meta = [];
 
     /**
+     * @var array Keys already claimed in the current render pass.
+     */
+    protected static $claimed = [];
+
+    /**
      * Run $callback with $cart in force, restoring whatever was in force before
      * — including when the callback throws. A leaked cart would follow every
      * later checkout render in the request.
@@ -48,16 +53,34 @@ class CheckoutRenderContext
     {
         $previousCart = self::$cart;
         $previousMeta = self::$meta;
+        $previousClaimed = self::$claimed;
 
         self::$cart = $cart;
         self::$meta = $meta;
+        self::$claimed = [];
 
         try {
             return $callback();
         } finally {
             self::$cart = $previousCart;
             self::$meta = $previousMeta;
+            self::$claimed = $previousClaimed;
         }
+    }
+
+    /**
+     * True the first time $key is claimed in the current render pass, false after.
+     *
+     * @param string $key
+     * @return bool
+     */
+    public static function claimOnce($key)
+    {
+        if (isset(self::$claimed[$key])) {
+            return false;
+        }
+        self::$claimed[$key] = true;
+        return true;
     }
 
     /**
@@ -89,5 +112,6 @@ class CheckoutRenderContext
     {
         self::$cart = null;
         self::$meta = [];
+        self::$claimed = [];
     }
 }

@@ -1,0 +1,34 @@
+    /**
+     * Wire up the self-hosted updater. MUST run on every request (before any
+     * dependency bail-out) so update checks and the license notice keep working
+     * even when the parent plugin is temporarily inactive.
+     */
+    public function initUpdater()
+    {
+        require_once {{PATH_CONST}} . 'includes/PluginManager/Updater.php';
+
+        $pluginFile = {{FILE_CONST}};
+
+        new \{{NAMESPACE_ROOT}}\PluginManager\Updater(
+            'https://fluentcart.com/',
+            $pluginFile,
+            [
+                'version'           => {{VERSION_CONST}},
+                'addon_slug'        => '{{ADDON_SLUG}}',
+                'parent_product_id' => {{PARENT_PRODUCT_ID}},
+                'plugin_title'      => '{{PLUGIN_TITLE}}',
+{{IS_FREE_CONFIG}}            ]
+        );
+
+        add_filter('plugin_row_meta', function ($links, $pluginFilePath) use ($pluginFile) {
+            if (plugin_basename($pluginFile) !== $pluginFilePath) {
+                return $links;
+            }
+
+            $checkUpdateUrl = esc_url(admin_url('plugins.php?{{PLUGIN_SLUG}}-check-update=' . time()));
+
+            $links['check_update'] = '<a style="color: #583fad;font-weight: 600;" href="' . $checkUpdateUrl . '" aria-label="' . esc_attr__('Check Update', '{{TEXT_DOMAIN}}') . '">' . esc_html__('Check Update', '{{TEXT_DOMAIN}}') . '</a>';
+
+            return $links;
+        }, 10, 2);
+    }

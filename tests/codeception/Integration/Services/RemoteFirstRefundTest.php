@@ -28,6 +28,9 @@ class RemoteFirstRefundTest extends DatabaseTestCase
     private OrderFactory $orderFactory;
     private OrderTransactionFactory $txnFactory;
 
+    /** @var int[][] post_ids of each fluent_cart/product_stock_changed fired by the last item refund */
+    private array $stockChanged = [];
+
     public function setUp(): void
     {
         parent::setUp();
@@ -43,7 +46,10 @@ class RemoteFirstRefundTest extends DatabaseTestCase
         parent::tearDown();
     }
 
-    private function assertItemRefundLeavesStockAt(int $expectedAvailable, bool $webhookFirst, bool $manageStock = true): void
+    /**
+     * @return int the refunded product's ID
+     */
+    private function assertItemRefundLeavesStockAt(int $expectedAvailable, bool $webhookFirst, bool $manageStock = true): int
     {
         $savedModules = get_option(ModuleSettings::MODULE_SETTINGS_OPTION);
         update_option(ModuleSettings::MODULE_SETTINGS_OPTION, ['stock_management' => ['active' => 'yes']]);
@@ -65,6 +71,11 @@ class RemoteFirstRefundTest extends DatabaseTestCase
                 'line_total' => 10000,
             ]);
             $events = $this->countOrderRefundedEvents();
+            $this->stockChanged = [];
+            $stockListener = function ($payload) {
+                $this->stockChanged[] = array_map('intval', (array) $payload['post_ids']);
+            };
+            add_action('fluent_cart/product_stock_changed', $stockListener);
             if ($webhookFirst) {
                 FakeRefundGateway::$beforeReturn = function ($charge, $amount) {
                     $this->stripeChargeRefunded($charge, 're_fake_1', $amount);
@@ -84,6 +95,9 @@ class RemoteFirstRefundTest extends DatabaseTestCase
                 ]],
             ]);
         } finally {
+            if (isset($stockListener)) {
+                remove_action('fluent_cart/product_stock_changed', $stockListener);
+            }
             update_option(ModuleSettings::MODULE_SETTINGS_OPTION, $savedModules);
             ModuleSettings::getAllSettings(false);
         }
@@ -92,6 +106,8 @@ class RemoteFirstRefundTest extends DatabaseTestCase
         $this->assertCount(1, $this->refundRows($txn->order_id));
         $this->assertSame(1, $events->fired);
         $this->assertSame($expectedAvailable, (int) ProductVariation::query()->findOrFail($variant->id)->available);
+
+        return (int) $product->ID;
     }
 
     private function orderLogs(int $orderId, string $status)
@@ -257,6 +273,21 @@ class RemoteFirstRefundTest extends DatabaseTestCase
     public function test_item_refund_restocks_once_when_the_webhook_announced_it_first(): void
     {
         $this->assertItemRefundLeavesStockAt(8, true);
+    }
+
+    // Rebuild hooks and other stock listeners need the restock announced
+    public function test_item_refund_restock_fires_stock_changed(): void
+    {
+        $productId = $this->assertItemRefundLeavesStockAt(8, false);
+
+        $this->assertSame([[$productId]], $this->stockChanged, 'The restock must fire StockChanged once, naming its product.');
+    }
+
+    public function test_item_refund_restock_fires_stock_changed_when_the_webhook_announced_it_first(): void
+    {
+        $productId = $this->assertItemRefundLeavesStockAt(8, true);
+
+        $this->assertSame([[$productId]], $this->stockChanged, 'The webhook-first restock fires no fluent_cart/order_refunded, so it must fire StockChanged itself.');
     }
 
     public function test_item_refund_without_manage_stock_keeps_stock_when_the_webhook_announced_it_first(): void

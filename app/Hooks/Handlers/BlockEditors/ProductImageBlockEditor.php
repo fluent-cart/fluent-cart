@@ -8,6 +8,7 @@ use FluentCart\App\Services\Renderer\ProductCardRender;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\App\Vite;
 use FluentCart\Framework\Support\Arr;
+use FluentCart\App\Services\Renderer\RenderHelper;
 use FluentCart\App\Models\Product;
 
 class ProductImageBlockEditor extends BlockEditor
@@ -126,7 +127,7 @@ class ProductImageBlockEditor extends BlockEditor
             foreach ($block->inner_blocks as $inner_block) {
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $innerBlocksContent .= $instance->render();
                 }
             }

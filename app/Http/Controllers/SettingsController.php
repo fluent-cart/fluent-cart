@@ -123,10 +123,17 @@ class SettingsController extends Controller
 
     public function saveConfirmation(Request $request)
     {
+        $settings = $request->get('settings');
+        if (!is_array($settings)) {
+            return $this->sendError([
+                'message' => __('Settings are required.', 'fluent-cart')
+            ], 422);
+        }
+
         try {
-            return (new Confirmation())->save($request->settings);
+            return (new Confirmation())->save($settings);
         } catch (\Exception $e) {
-            $this->sendError([
+            return $this->sendError([
                 'message' => $e->getMessage()
             ], 423);
         }

@@ -93,6 +93,9 @@ class PayPalGatewayCallbackTest extends DatabaseTestCase
             'vendor_charge_id' => 'CAPTURE-CLAIMED',
         ]);
 
+        // A one-time transaction always carries the PayPal order the store created.
+        $transaction->update(['meta' => array_merge($transaction->meta ?? [], ['paypal_order_id' => 'PAYPAL-ORDER-CLAIMED'])]);
+
         App::request()->set('payId', 'PAYPAL-ORDER-CLAIMED');
         App::request()->set('ref_id', $transaction->uuid);
 
@@ -184,6 +187,41 @@ class PayPalGatewayCallbackTest extends DatabaseTestCase
         $this->assertTrue($capture['died']);
         $this->assertSame(422, $capture['status']);
         $this->assertSame('This PayPal subscription has already been used!', $capture['json']['message'] ?? null);
+    }
+
+    /**
+     * @dataProvider plansTheStoreDidNotSave
+     */
+    public function test_paypal_subscription_confirmation_rejects_a_plan_the_store_did_not_save(string $savedPlanId): void
+    {
+        $setup = $this->makePendingPayPalSubscriptionSetup($savedPlanId);
+
+        App::request()->set('subscription_id', 'I-buyer-plan');
+        App::request()->set('ref_id', $setup['transaction']->uuid);
+
+        $gateway = new TestablePayPalGatewayCallback([
+            'id'        => 'I-buyer-plan',
+            'status'    => 'ACTIVE',
+            'plan_id'   => 'P-buyer',
+            'custom_id' => $setup['subscription']->uuid,
+        ]);
+
+        $capture = WpDieCapture::capture(function () use ($gateway) {
+            $gateway->confirmPayPalSubscription();
+        });
+
+        $this->assertSame(422, $capture['status']);
+        $this->assertSame('PayPal subscription plan does not match the expected plan.', $capture['json']['message'] ?? null);
+        $this->assertSame(Status::SUBSCRIPTION_PENDING, $setup['subscription']->fresh()->status);
+        $this->assertSame(Status::TRANSACTION_PENDING, $setup['transaction']->fresh()->status);
+    }
+
+    public function plansTheStoreDidNotSave(): array
+    {
+        return [
+            'another plan saved' => ['P-expected'],
+            'no plan saved'      => [''],
+        ];
     }
 
     private function makePendingPayPalSubscriptionSetup(string $vendorPlanId): array

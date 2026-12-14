@@ -1418,18 +1418,84 @@ class TaxModule
             wp_send_json(['message' => __('Security check failed', 'fluent-cart')], 403);
         }
 
+        $vatNumber = isset($_REQUEST['vat_number']) ? sanitize_text_field(wp_unslash($_REQUEST['vat_number'])) : '';
+        $result = $this->applyVatNumber(CartHelper::getCart(), $vatNumber);
+
+        if (is_wp_error($result)) {
+            wp_send_json(['message' => $result->get_error_message()], (int) Arr::get((array) $result->get_error_data(), 'status', 422));
+        }
+
+        $cart = $result['cart'];
+        $taxData = $result['tax_data'];
+        $checkoutData = $result['checkout_data'];
+        $countryCode = $result['country_code'];
+        $appliesReverseCharge = $result['applies_reverse_charge'];
+
+        ob_start();
+        (new CartSummaryRender($cart))->render(false);
+        $cartSummaryInner = ob_get_clean();
+
+        ob_start();
+        (new VatFieldRenderer(Arr::get($taxData, 'country', $countryCode)))->renderInner($checkoutData);
+        $euVatView = ob_get_clean();
+
+        $modalCheckoutRender = new ModalCheckoutRenderer($cart);
+
+        wp_send_json([
+            'success'   => true,
+            'message'   => $appliesReverseCharge
+                ? __('VAT has been applied successfully', 'fluent-cart')
+                : __('VAT number has been validated successfully', 'fluent-cart'),
+            'tax_data'  => $taxData,
+            'fragments' => [
+                [
+                    'selector' => '[data-fluent-cart-checkout-page-cart-items-wrapper]',
+                    'content'  => $cartSummaryInner,
+                    'type'     => 'replace'
+                ],
+                [
+                    'selector' => '[data-fluent-cart-checkout-page-tax-wrapper]',
+                    'content'  => $euVatView,
+                    'type'     => 'replace'
+                ],
+                // The modal checkout has no cart-items wrapper; it renders its own summary
+                [
+                    'selector' => '[data-fct-modal-checkout-summary-group]',
+                    'content'  => $modalCheckoutRender->getFragment('summary_group'),
+                    'type'     => 'replace'
+                ],
+                [
+                    'selector' => '[data-fct-modal-checkout-summary]',
+                    'content'  => $modalCheckoutRender->getFragment('checkout_summary'),
+                    'type'     => 'replace'
+                ]
+            ],
+        ], 200);
+    }
+
+    /**
+     * Validates a VAT number for the cart's tax country and applies reverse charge when
+     * it is due. The checkout AJAX handler and other callers use it.
+     *
+     * @param Cart|null $cart
+     * @param string    $vatNumber
+     * @return array|\WP_Error cart, tax_data, checkout_data, country_code, applies_reverse_charge;
+     *                         the error data holds the HTTP status
+     */
+    public function applyVatNumber($cart, $vatNumber)
+    {
+        $this->getSettings();
+
         if (!$this->isEnabled()) {
-            wp_send_json(['message' => __('Tax is not enabled.', 'fluent-cart')], 422);
+            return new \WP_Error('vat_invalid', __('Tax is not enabled.', 'fluent-cart'), ['status' => 422]);
         }
 
         if (!CheckoutFieldsSchema::isVatNumberEnabled()) {
-            wp_send_json(['message' => __('VAT number collection is not enabled.', 'fluent-cart')], 422);
+            return new \WP_Error('vat_invalid', __('VAT number collection is not enabled.', 'fluent-cart'), ['status' => 422]);
         }
 
-        $cart = CartHelper::getCart();
-
-        if (empty($cart->checkout_data) || empty($cart->checkout_data['form_data'])) {
-            wp_send_json(['message' => __('Invalid checkout session.', 'fluent-cart')], 422);
+        if (!$cart || empty($cart->checkout_data) || empty($cart->checkout_data['form_data'])) {
+            return new \WP_Error('vat_invalid', __('Invalid checkout session.', 'fluent-cart'), ['status' => 422]);
         }
 
         $taxCalculationBasis = Arr::get($this->taxSettings, 'tax_calculation_basis');
@@ -1450,13 +1516,11 @@ class TaxModule
         $euCountryCodes = Arr::get(LocalizationManager::getInstance()->taxContinents('EU'), 'countries', []);
 
         if (!$countryCode || !in_array($countryCode, $euCountryCodes)) {
-            wp_send_json(['message' => __('VAT validation is only available for EU countries.', 'fluent-cart')], 422);
+            return new \WP_Error('vat_invalid', __('VAT validation is only available for EU countries.', 'fluent-cart'), ['status' => 422]);
         }
 
-        $vatNumber = isset($_REQUEST['vat_number']) ? sanitize_text_field(wp_unslash($_REQUEST['vat_number'])) : '';
-
         if (!$vatNumber) {
-            wp_send_json(['message' => __('Missing required data', 'fluent-cart')], 422);
+            return new \WP_Error('vat_invalid', __('Missing required data', 'fluent-cart'), ['status' => 422]);
         }
 
         // Each check waits on the EU VIES service, so cap them per visitor. A transient,
@@ -1477,7 +1541,7 @@ class TaxModule
         }
 
         if ($checks >= 10) {
-            wp_send_json(['message' => __('Too many VAT checks. Please try again in a few minutes.', 'fluent-cart')], 429);
+            return new \WP_Error('vat_invalid', __('Too many VAT checks. Please try again in a few minutes.', 'fluent-cart'), ['status' => 429]);
         }
 
         // Strip EU country code prefix from VAT number if present
@@ -1491,11 +1555,11 @@ class TaxModule
         $taxData = $this->validateEuVatNumber($countryCode, $vatNumber);
 
         if (is_wp_error($taxData)) {
-            wp_send_json(['message' => $taxData->get_error_message()], 422);
+            return new \WP_Error('vat_invalid', $taxData->get_error_message(), ['status' => 422]);
         }
 
         if (!Arr::get($taxData, 'valid')) {
-            wp_send_json(['message' => __('VAT number is not valid!', 'fluent-cart')], 422);
+            return new \WP_Error('vat_invalid', __('VAT number is not valid!', 'fluent-cart'), ['status' => 422]);
         }
 
         $localRc = Arr::get($this->taxSettings, 'eu_vat_settings.local_reverse_charge', 'no');
@@ -1564,46 +1628,13 @@ class TaxModule
         $cart->fill($fillData);
         $cart->save();
 
-        ob_start();
-        (new CartSummaryRender($cart))->render(false);
-        $cartSummaryInner = ob_get_clean();
-
-        ob_start();
-        (new VatFieldRenderer(Arr::get($taxData, 'country', $countryCode)))->renderInner($checkoutData);
-        $euVatView = ob_get_clean();
-
-        $modalCheckoutRender = new ModalCheckoutRenderer($cart);
-
-        wp_send_json([
-            'success'   => true,
-            'message'   => $appliesReverseCharge
-                ? __('VAT has been applied successfully', 'fluent-cart')
-                : __('VAT number has been validated successfully', 'fluent-cart'),
-            'tax_data'  => $taxData,
-            'fragments' => [
-                [
-                    'selector' => '[data-fluent-cart-checkout-page-cart-items-wrapper]',
-                    'content'  => $cartSummaryInner,
-                    'type'     => 'replace'
-                ],
-                [
-                    'selector' => '[data-fluent-cart-checkout-page-tax-wrapper]',
-                    'content'  => $euVatView,
-                    'type'     => 'replace'
-                ],
-                // The modal checkout has no cart-items wrapper; it renders its own summary
-                [
-                    'selector' => '[data-fct-modal-checkout-summary-group]',
-                    'content'  => $modalCheckoutRender->getFragment('summary_group'),
-                    'type'     => 'replace'
-                ],
-                [
-                    'selector' => '[data-fct-modal-checkout-summary]',
-                    'content'  => $modalCheckoutRender->getFragment('checkout_summary'),
-                    'type'     => 'replace'
-                ]
-            ],
-        ], 200);
+        return [
+            'cart'                   => $cart,
+            'tax_data'               => $taxData,
+            'checkout_data'          => $checkoutData,
+            'country_code'           => $countryCode,
+            'applies_reverse_charge' => $appliesReverseCharge,
+        ];
     }
 
     public function removeVat()
@@ -1619,6 +1650,49 @@ class TaxModule
         } else {
             $cart = CartResource::get();
         }
+
+        $cart = $this->clearVatNumber($cart);
+
+        ob_start();
+        (new CartSummaryRender($cart))->render(false);
+        $cartSummaryInner = ob_get_clean();
+
+        $modalCheckoutRender = new ModalCheckoutRenderer($cart);
+
+        wp_send_json([
+            'success'       => true,
+            'message'       => __('VAT has been removed successfully', 'fluent-cart'),
+            'checkout_data' => [],
+            'fragments'     => [
+                [
+                    'selector' => '[data-fluent-cart-checkout-page-cart-items-wrapper]',
+                    'content'  => $cartSummaryInner,
+                    'type'     => 'replace'
+                ],
+                [
+                    'selector' => '[data-fct-modal-checkout-summary-group]',
+                    'content'  => $modalCheckoutRender->getFragment('summary_group'),
+                    'type'     => 'replace'
+                ],
+                [
+                    'selector' => '[data-fct-modal-checkout-summary]',
+                    'content'  => $modalCheckoutRender->getFragment('checkout_summary'),
+                    'type'     => 'replace'
+                ]
+            ]
+        ]);
+    }
+
+    /**
+     * Drops the cart's VAT number and reverse charge, then recalculates tax. The checkout
+     * AJAX handler and other callers use it.
+     *
+     * @param Cart $cart
+     * @return Cart
+     */
+    public function clearVatNumber($cart)
+    {
+        $this->getSettings();
 
         // recalculate tax amount
         do_action('fluent_cart/checkout/cart_amount_updated', [
@@ -1649,34 +1723,7 @@ class TaxModule
         $cart->fill($fillData);
         $cart->save();
 
-        ob_start();
-        (new CartSummaryRender($cart))->render(false);
-        $cartSummaryInner = ob_get_clean();
-
-        $modalCheckoutRender = new ModalCheckoutRenderer($cart);
-
-        wp_send_json([
-            'success'       => true,
-            'message'       => __('VAT has been removed successfully', 'fluent-cart'),
-            'checkout_data' => [],
-            'fragments'     => [
-                [
-                    'selector' => '[data-fluent-cart-checkout-page-cart-items-wrapper]',
-                    'content'  => $cartSummaryInner,
-                    'type'     => 'replace'
-                ],
-                [
-                    'selector' => '[data-fct-modal-checkout-summary-group]',
-                    'content'  => $modalCheckoutRender->getFragment('summary_group'),
-                    'type'     => 'replace'
-                ],
-                [
-                    'selector' => '[data-fct-modal-checkout-summary]',
-                    'content'  => $modalCheckoutRender->getFragment('checkout_summary'),
-                    'type'     => 'replace'
-                ]
-            ]
-        ]);
+        return $cart;
     }
 
     protected function getTermsByProductIds($products)

@@ -190,6 +190,25 @@ class IPN
                         return;
                     }
 
+                    if (!PayPalHelper::isStorePlan($subscription, $paypalSubscription)) {
+                        fluent_cart_add_log(
+                            __('PayPal Subscription Plan Mismatch', 'fluent-cart'),
+                            sprintf(
+                                /* translators: %1$s: expected plan ID, %2$s: received plan ID */
+                                __('PayPal subscription plan mismatch. Expected: %1$s, Received: %2$s. Subscription not activated.', 'fluent-cart'),
+                                $subscription->vendor_plan_id,
+                                Arr::get($paypalSubscription, 'plan_id', '')
+                            ),
+                            'error',
+                            [
+                                'module_name' => 'order',
+                                'module_id'   => $transaction->order_id,
+                                'log_type'    => 'webhook'
+                            ]
+                        );
+                        return;
+                    }
+
                     $mismatch = false;
 
                     if ($transaction->status !== Status::TRANSACTION_SUCCEEDED) {
@@ -296,6 +315,28 @@ class IPN
             fluent_cart_add_log(
                 __('PayPal Webhook Verification Failed', 'fluent-cart'),
                 __('Could not verify PayPal payment from webhook. Charge ID: ', 'fluent-cart') . $vendorChargeId,
+                'error',
+                [
+                    'module_name' => 'order',
+                    'module_id'   => $transaction->order_id,
+                    'log_type'    => 'webhook'
+                ]
+            );
+            return;
+        }
+
+        // A saved-account charge whose reply was lost has no saved order id: its order carries a saved reference.
+        $vaultChargeRefs = array_filter((array) Arr::get((array) ($transaction->meta ?? []), 'paypal_vault_charge_refs', []));
+        $isStoreOrder = PayPalHelper::isStoreOrder($transaction, (string) $paypalOrderId)
+            || in_array((string) Arr::get($paypalIntent, 'purchase_units.0.custom_id', ''), $vaultChargeRefs, true);
+        if (!$isStoreOrder || !PayPalHelper::paysStore($paypalIntent)) {
+            fluent_cart_add_log(
+                __('PayPal Webhook Order Mismatch', 'fluent-cart'),
+                sprintf(
+                    /* translators: %1$s: PayPal charge ID */
+                    __('The PayPal order is not the order that the store created for this transaction. Order not confirmed. Charge ID: %1$s', 'fluent-cart'),
+                    $vendorChargeId
+                ),
                 'error',
                 [
                     'module_name' => 'order',
@@ -802,10 +843,6 @@ class IPN
             return false;
         }
 
-        if ($vendorSubscriptionId && !$subscriptionModel->vendor_subscription_id) {
-            $subscriptionModel->update(['vendor_subscription_id' => $vendorSubscriptionId]);
-        }
-
         $amount = Helper::toCent(Arr::get($charge, 'amount.total', 0));
         $chargeId = Arr::get($charge, 'id');
         if (!$amount || !$chargeId) {
@@ -859,32 +896,34 @@ class IPN
         }
 
         // Verify the PayPal subscription plan matches the expected plan
-        if ($subscriptionModel->vendor_plan_id && $paypalSubscription && !is_wp_error($paypalSubscription)) {
-            $paypalPlanId = Arr::get($paypalSubscription, 'plan_id', '');
-            if ($paypalPlanId && $paypalPlanId !== $subscriptionModel->vendor_plan_id) {
-                fluent_cart_add_log(
-                    __('PayPal Recurring Plan Mismatch', 'fluent-cart'),
-                    sprintf(
-                        /* translators: %1$s: expected plan ID, %2$s: received plan ID, %3$d: subscription ID */
-                        __('Recurring payment plan mismatch. Expected: %1$s, Received: %2$s. Subscription ID: %3$d. Payment not recorded.', 'fluent-cart'),
-                        $subscriptionModel->vendor_plan_id,
-                        $paypalPlanId,
-                        $subscriptionModel->id
-                    ),
-                    'error',
-                    [
-                        'module_type' => 'FluentCart\App\Models\Subscription',
-                        'module_id'   => $subscriptionModel->id,
-                        'module_name' => 'subscription',
-                        'log_type'    => 'webhook'
-                    ]
-                );
-                return false;
-            }
+        $paypalPlanId = Arr::get($paypalSubscription, 'plan_id', '');
+        if (!PayPalHelper::isStorePlan($subscriptionModel, $paypalSubscription)) {
+            fluent_cart_add_log(
+                __('PayPal Recurring Plan Mismatch', 'fluent-cart'),
+                sprintf(
+                    /* translators: %1$s: expected plan ID, %2$s: received plan ID, %3$d: subscription ID */
+                    __('Recurring payment plan mismatch. Expected: %1$s, Received: %2$s. Subscription ID: %3$d. Payment not recorded.', 'fluent-cart'),
+                    $subscriptionModel->vendor_plan_id,
+                    $paypalPlanId,
+                    $subscriptionModel->id
+                ),
+                'error',
+                [
+                    'module_type' => 'FluentCart\App\Models\Subscription',
+                    'module_id'   => $subscriptionModel->id,
+                    'module_name' => 'subscription',
+                    'log_type'    => 'webhook'
+                ]
+            );
+            return false;
         }
 
         if (PayPalHelper::isPlanOverridden($paypalSubscription, 'subscription', $subscriptionModel->id)) {
             return false;
+        }
+
+        if ($vendorSubscriptionId && !$subscriptionModel->vendor_subscription_id) {
+            $subscriptionModel->update(['vendor_subscription_id' => $vendorSubscriptionId]);
         }
 
         // Latest charge transaction = pending one for initial subscription OR for renewal

@@ -227,6 +227,35 @@ class OrderResourceTest extends DatabaseTestCase
         $this->assertNotEmpty($data['order']);
     }
 
+    public function test_view_returns_custom_field_answers_including_hidden(): void
+    {
+        $customer = $this->customerFactory->create();
+        $order = $this->orderFactory->create(['customer_id' => $customer->id]);
+        $order->updateMeta('custom_fields_data', [
+            'company' => ['label' => 'Company', 'type' => 'text', 'value' => 'Acme'],
+            'source'  => ['label' => 'Source', 'type' => 'hidden', 'value' => 'ads'],
+            'broken'  => 'not an answer',
+            'brief'   => ['label' => 'Brief', 'type' => 'file', 'value' => [['file' => 'a/brief/x.pdf', 'name' => 'brief.pdf', 'size' => 45]]],
+        ]);
+
+        $answers = OrderResource::view($order->id)['order']['custom_fields'];
+
+        // `name` builds a file's download link; the stored path stays on the server.
+        $this->assertSame([
+            ['label' => 'Company', 'type' => 'text', 'value' => 'Acme', 'name' => 'company'],
+            ['label' => 'Source', 'type' => 'hidden', 'value' => 'ads', 'name' => 'source'],
+            ['label' => 'Brief', 'type' => 'file', 'value' => [['name' => 'brief.pdf', 'size' => 45]], 'name' => 'brief'],
+        ], $answers);
+    }
+
+    public function test_view_returns_no_custom_field_answers_for_order_without_them(): void
+    {
+        $customer = $this->customerFactory->create();
+        $order = $this->orderFactory->create(['customer_id' => $customer->id]);
+
+        $this->assertSame([], OrderResource::view($order->id)['order']['custom_fields']);
+    }
+
     public function test_view_returns_wp_error_for_nonexistent_order(): void
     {
         $result = OrderResource::view(999999);

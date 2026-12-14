@@ -1,0 +1,15 @@
+    $addons['{{PLUGIN_SLUG}}'] = [
+        'title'       => __('{{PLUGIN_TITLE}}', 'fluent-cart-pro'),
+        'description' => __('{{PLUGIN_DESCRIPTION}}', 'fluent-cart-pro'),
+        'logo'        => \FluentCart\App\Vite::getAssetUrl('{{LOGO_PATH}}'),
+        'plugin_slug' => '{{PLUGIN_SLUG}}',
+        'plugin_file' => '{{PLUGIN_FILE_BASENAME}}',
+        'source_type' => 'cdn',
+        'source_link' => '{{SOURCE_LINK}}',
+        'license_required' => [
+            'enabled'           => {{LICENSE_ENABLED}},
+            'parent_product_id' => 21480
+        ],
+        'upcoming'    => false,
+        'repo_link'   => 'https://fluentcart.com/fluentcart-addons/'
+    ];

@@ -3,6 +3,7 @@
 namespace FluentCart\App\Services\Email;
 
 use FluentCart\App\App;
+use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\Model;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\ProductReview;
@@ -102,6 +103,9 @@ class EmailNotificationMailer
         }, 999, 1);
 
         add_action('fluent_cart/renewal_created', function ($data) {
+            if ($this->isZeroTotalOrder($data)) {
+                return;
+            }
             $this->mailEmailsOfEvent('renewal_created', $data);
         }, 999, 1);
 
@@ -112,7 +116,10 @@ class EmailNotificationMailer
         // Fired by RenewalService when a system renewal order is created ahead of
         // its automatic charge — the customer's advance notice of amount and date.
         add_action('fluent_cart/subscriptions/system_renewal_scheduled', function ($data) {
-            $shouldSend = apply_filters('fluent_cart/subscriptions/upcoming_charge_notification', true, $data);
+            if ($this->isZeroTotalOrder($data)) {
+                return;
+            }
+            $shouldSend =apply_filters('fluent_cart/subscriptions/upcoming_charge_notification', true, $data);
 
             if ($shouldSend) {
                 $this->mailEmailsOfEvent('system_upcoming_charge', $data);
@@ -182,10 +189,16 @@ class EmailNotificationMailer
         }, 999, 1);
 
         add_action('fluent_cart/subscription_renewal_reminder', function ($data) {
+            if ($this->isZeroRecurringSubscription($data)) {
+                return;
+            }
             $this->mailEmailsOfEvent('subscription_renewal_reminder', $data);
         }, 999, 1);
 
         add_action('fluent_cart/subscription_trial_end_reminder', function ($data) {
+            if ($this->isZeroRecurringSubscription($data)) {
+                return;
+            }
             $this->mailEmailsOfEvent('subscription_trial_end_reminder', $data);
         }, 999, 1);
 
@@ -526,11 +539,68 @@ class EmailNotificationMailer
             'data'         => $data,
         ]);
 
-        $mailer->send(true);
+        $sent = $mailer->send(true);
 
         if ($pdfPath && file_exists($pdfPath)) {
             wp_delete_file($pdfPath);
         }
+
+        return $sent;
+    }
+
+    /**
+     * Send the purchase receipt of a paid order to its customer again.
+     * Mails directly: firing order_paid again would re-run every integration.
+     *
+     * @return true|\WP_Error
+     */
+    public function resendOrderReceipt(Order $order)
+    {
+        $isPaid = in_array($order->payment_status, [Status::PAYMENT_PAID, Status::PAYMENT_PARTIALLY_REFUNDED], true);
+        if (!$isPaid || in_array($order->status, [Status::ORDER_CANCELED, Status::ORDER_FAILED], true)) {
+            return new \WP_Error('not_paid', __('A receipt can be resent only for a paid order.', 'fluent-cart'));
+        }
+
+        // order_paid never fires for a renewal, so its customer never got this email.
+        if ($order->type === Status::ORDER_TYPE_RENEWAL) {
+            return new \WP_Error('renewal', __('A receipt cannot be resent for a renewal order.', 'fluent-cart'));
+        }
+
+        $order = Order::query()->with(['customer', 'shipping_address', 'billing_address', 'transactions', 'orderTaxRates'])->find($order->id);
+
+        if (!$order->customer || !is_email($order->customer->email)) {
+            return new \WP_Error('no_email', __('This order has no customer email address.', 'fluent-cart'));
+        }
+
+        $mailName = 'order_paid_customer';
+        if (!apply_filters('fluent_cart/should_send_email_notification', true, [
+            'event'     => 'order_paid',
+            'mail_name' => $mailName,
+            'order'     => $order,
+        ])) {
+            return new \WP_Error('blocked', __('Another plugin stopped this email.', 'fluent-cart'));
+        }
+
+        $sent = $this->mailByEmailName($mailName, [
+            'order'       => $order,
+            'customer'    => $order->customer,
+            'transaction' => $order->transactions->firstWhere('status', Status::TRANSACTION_SUCCEEDED) ?: [],
+        ]);
+
+        if (!$sent) {
+            return new \WP_Error('send_failed', __('The receipt email could not be sent. Check your email settings.', 'fluent-cart'));
+        }
+
+        $order->addLog(
+            __('Receipt resent', 'fluent-cart'),
+            sprintf(
+                /* translators: %s: customer email address */
+                __('Purchase receipt resent to %s by admin.', 'fluent-cart'),
+                $order->customer->email
+            )
+        );
+
+        return true;
     }
 
     /**
@@ -541,6 +611,20 @@ class EmailNotificationMailer
      * @param array $context event, mail_name, recipient, notification, data
      * @return Mailer
      */
+    protected function isZeroTotalOrder($data): bool
+    {
+        $order = Arr::get($data, 'order');
+
+        return $order instanceof Order && (int) $order->total_amount <= 0;
+    }
+
+    protected function isZeroRecurringSubscription($data): bool
+    {
+        $subscription = Arr::get($data, 'subscription');
+
+        return $subscription instanceof Subscription && (int) $subscription->recurring_total <= 0;
+    }
+
     private function applyMailerFilter(Mailer $mailer, array $context): Mailer
     {
         $filtered = apply_filters('fluent_cart/email_notification/mailer', $mailer, $context);

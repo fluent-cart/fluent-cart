@@ -116,6 +116,10 @@ const inputs = [
 
     'resources/admin/BlockEditor/BuySection/BuySectionBlockEditor.jsx',
     'resources/admin/BlockEditor/BuySection/style/buy-section-block-editor.scss',
+    'resources/admin/BlockEditor/VariationPrice/VariationPriceBlockEditor.jsx',
+    'resources/admin/BlockEditor/BundleItems/BundleItemsBlockEditor.jsx',
+    'resources/admin/BlockEditor/Variations/VariationsBlockEditor.jsx',
+    'resources/admin/BlockEditor/Quantity/QuantityBlockEditor.jsx',
     'resources/admin/BlockEditor/Excerpt/ExcerptBlockEditor.jsx',
     'resources/admin/BlockEditor/Excerpt/style/excerpt-block-editor.scss',
     'resources/admin/BlockEditor/ProductDescription/ProductDescriptionBlockEditor.jsx',
@@ -132,6 +136,8 @@ const inputs = [
     'resources/admin/BlockEditor/ProductInfo/style/product-info-block-editor.scss',
     'resources/admin/BlockEditor/ProductGallery/ProductGalleryBlockEditor.jsx',
     'resources/admin/BlockEditor/ProductGallery/style/product-gallery-block-editor.scss',
+    'resources/admin/BlockEditor/GalleryContent/GalleryContentBlockEditor.jsx',
+    'resources/admin/BlockEditor/GalleryControls/GalleryControlsBlockEditor.jsx',
     'resources/admin/BlockEditor/Stock/StockBlock.jsx',
 
     // Buttons
@@ -155,6 +161,12 @@ const inputs = [
 
     // Store Logo
     'resources/admin/BlockEditor/StoreLogo/StoreLogoBlockEditor.jsx',
+
+    // Tabs
+    'resources/admin/BlockEditor/Tabs/TabsBlockEditor.jsx',
+    'resources/admin/BlockEditor/Tabs/style/tabs-block-editor.scss',
+    'resources/public/tabs/style/tabs.scss',
+    'resources/public/tabs/tabs.js',
 
     // Related products
     'resources/admin/BlockEditor/RelatedProduct/RelatedProductBlockEditor.jsx',
@@ -200,7 +212,6 @@ const inputs = [
 
     // Product Package Description
     'resources/admin/BlockEditor/ProductPackageDescription/ProductPackageDescriptionBlockEditor.jsx',
-    'resources/admin/BlockEditor/ProductPackageDescription/style/product-package-description-block-editor.scss',
 
     "resources/admin/global.js",
     "resources/admin/admin_hooks.js",

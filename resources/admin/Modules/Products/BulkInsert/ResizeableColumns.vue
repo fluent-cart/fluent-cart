@@ -1,5 +1,5 @@
 <template>
-  <div class="max-w-full overflow-x-scroll">
+  <div class="max-w-full">
     <div class="resizable-table" :class="{ 'is-resizing': resizingIndex !== null }" @scroll="emit('scroll', $event)">
       <div class="relative">
         <table id="tb" ref="table" :style="{ tableLayout: 'fixed', width: tableWidth + 'px' }">

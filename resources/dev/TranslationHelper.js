@@ -338,6 +338,17 @@ function updatePhpTranslations(newTranslations, existingTranslations, filePath, 
         phpArray[t] = t;
     });
 
+    // _x() falls back to the plain entry until translators fill in the contextual one,
+    // so a string that gains a context keeps the translation it already had.
+    const fallbackFor = {};
+    Object.keys(contexts).forEach(key => {
+        const text = contexts[key].text;
+        if (!phpArray.hasOwnProperty(text)) {
+            phpArray[text] = text;
+            fallbackFor[text] = key;
+        }
+    });
+
     let phpContent = `<?php if ( ! defined( 'ABSPATH' ) ) exit; \n\nreturn [\n`;
     Object.keys(phpArray).sort().forEach(key => {
 
@@ -360,7 +371,7 @@ function updatePhpTranslations(newTranslations, existingTranslations, filePath, 
 
         if (includeSource) {
             phpContent += `    /**\n    * Found In\n`;
-            const locations = (newTranslations[key] || 'reservedWords.json').split(', ');
+            const locations = (newTranslations[key] || newTranslations[fallbackFor[key]] || 'reservedWords.json').split(', ');
             locations.forEach((location, index) => {
                 phpContent += `    * ${index + 1}) @see ${location}\n`;
             });

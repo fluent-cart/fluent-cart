@@ -91,3 +91,21 @@ body:not(.fluent-cart-no-colors) {
     }
   }
 }
+
+// Standalone buttons and builder modules keep WordPress's button markup, at (0,1,1) like Buy Now's.
+// WordPress's button has no border, and the white secondary button needs one to show.
+// A block or add-on background (fct-has-background) keeps its own text colour: the store's could be unreadable on it.
+body:not(.fluent-cart-no-colors) :where(.wp-element-button:is([data-fluent-cart-add-to-cart-button], [data-type="fluent-cart/add-to-cart-button"]):not(.has-background, .fct-has-background)) {
+  background-color: var(--fct-add-to-cart-btn-bg-color);
+  color: var(--fct-add-to-cart-btn-text-color);
+  border: 1px solid var(--fct-add-to-cart-btn-border-color);
+}
+
+body:not(.fluent-cart-no-colors) :where(.wp-element-button:is([data-fluent-cart-add-to-cart-button], [data-type="fluent-cart/add-to-cart-button"]):not(.has-background, .fct-has-background):hover) {
+  background-color: var(--fct-add-to-cart-btn-hover-bg-color);
+}
+
+// The Add To Cart block inside a Buy Section fills its slot like the section's own button.
+.wp-block-fluent-cart-add-to-cart-button.fluent-cart-add-to-cart-button {
+  width: 100%;
+}

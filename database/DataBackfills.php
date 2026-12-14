@@ -92,7 +92,7 @@ class DataBackfills
             // tax on top, and shipping refunds were never recorded. Remove after one or
             // two releases.
             'refund_totals_repair' => [
-                'title' => 'Refund Totals Repair',
+                'title' => __('Refund Totals Repair', 'fluent-cart'),
             ],
             // 2026-11-11 — the WooCommerce and EDD migrators imported simple products
             // with an empty variation title, so the product editor could not save them.
@@ -390,8 +390,9 @@ class DataBackfills
         // registered slug without a runner — mark done so it can't wedge the
         // queue, but leave a trace since this is a programming error
         fluent_cart_add_log(
-            'Data backfill has no runner',
-            'Backfill "' . $slug . '" is registered but has no runner. Marked completed to unblock the queue.',
+            __('Data backfill has no runner', 'fluent-cart'),
+            /* translators: 1: data backfill slug */
+            sprintf(__('Backfill "%1$s" is registered but has no runner. Marked completed to unblock the queue.', 'fluent-cart'), $slug),
             'warning',
             [
                 'module_name' => 'activity',
@@ -482,15 +483,15 @@ class DataBackfills
         }
 
         fluent_cart_add_log(
-            'Order address index backfill gave up',
-            'Could not create ' . Migrations\OrderAddressesMigrator::ORDER_ID_TYPE_INDEX
-            . ' on ' . $table . ' after ' . $attempts . ' attempts. Check that the database'
-            . ' user has ALTER permission. Order address lookups will still work, only'
-            . ' slower; the index is re-applied on the next plugin activation. NOTE: the'
-            . ' "' . Arr::get(self::getRegistry(), 'order_address_index.title', 'Order Address Index')
-            . ' completed" entry logged straight after this one means this backfill'
-            . ' STOPPED RETRYING, not that the index was created — the shared queue logs'
-            . ' that line for every slug it retires. This warning is the real outcome.',
+            __('Order address index backfill gave up', 'fluent-cart'),
+            /* translators: 1: index name, 2: table name, 3: attempt count, 4: the "<backfill title> completed" log line */
+            sprintf(
+                __('Could not create %1$s on %2$s after %3$d attempts. Check that the database user has ALTER permission. Order address lookups will still work, only slower; the index is re-applied on the next plugin activation. NOTE: the "%4$s" entry logged straight after this one means this backfill STOPPED RETRYING, not that the index was created — the shared queue logs that line for every slug it retires. This warning is the real outcome.', 'fluent-cart'),
+                Migrations\OrderAddressesMigrator::ORDER_ID_TYPE_INDEX,
+                $table,
+                (int)$attempts,
+                sprintf(__('%1$s completed', 'fluent-cart'), Arr::get(self::getRegistry(), 'order_address_index.title', 'Order Address Index'))
+            ),
             'warning',
             [
                 'module_name' => 'activity',
@@ -625,11 +626,14 @@ class DataBackfills
                     $anomalousIds[] = $subscription->id;
 
                     fluent_cart_add_log(
-                        'Installment subscription needs manual review',
-                        'Subscription #' . $subscription->id . ' has bill_times ' . (int)$subscription->bill_times
-                        . ' but its order item was sold with ' . $originalTimes . ' installments. This does not match '
-                        . 'the known miscount signature (exactly one less), so it was not auto-repaired. '
-                        . 'Verify the intended installment count and adjust manually if needed.',
+                        __('Installment subscription needs manual review', 'fluent-cart'),
+                        /* translators: 1: subscription id, 2: bill_times on the subscription, 3: installments sold */
+                        sprintf(
+                            __('Subscription #%1$s has bill_times %2$s but its order item was sold with %3$s installments. This does not match the known miscount signature (exactly one less), so it was not auto-repaired. Verify the intended installment count and adjust manually if needed.', 'fluent-cart'),
+                            $subscription->id,
+                            (int)$subscription->bill_times,
+                            $originalTimes
+                        ),
                         'warning',
                         [
                             'module_name' => 'subscription',
@@ -700,12 +704,14 @@ class DataBackfills
                     $underCollectedIds[] = $subscription->id;
 
                     fluent_cart_add_log(
-                        'Installment subscription under-collected',
-                        'Subscription #' . $subscription->id . ' was completed early due to a bill_times miscount ('
-                        . $billsCount . ' of ' . $originalTimes . ' installments collected) when a discount was applied '
-                        . 'at checkout, and its remote subscription was canceled. Status set back to active; the hourly '
-                        . 'expiry check will mark it expired, after which the customer can renew/reactivate to pay the '
-                        . 'remaining installment(s).',
+                        __('Installment subscription under-collected', 'fluent-cart'),
+                        /* translators: 1: subscription id, 2: installments collected, 3: installments sold */
+                        sprintf(
+                            __('Subscription #%1$s was completed early due to a bill_times miscount (%2$s of %3$s installments collected) when a discount was applied at checkout, and its remote subscription was canceled. Status set back to active; the hourly expiry check will mark it expired, after which the customer can renew/reactivate to pay the remaining installment(s).', 'fluent-cart'),
+                            $subscription->id,
+                            $billsCount,
+                            $originalTimes
+                        ),
                         'warning',
                         [
                             'module_name' => 'subscription',
@@ -735,12 +741,18 @@ class DataBackfills
         $report = self::mergeRepairReport($repairedRows, $offsetIds, $underCollectedIds, $anomalousIds);
 
         if ($report) {
+            /* translators: 1: subscriptions restored, 2: free-first-cycle offsets, 3: under-collected count, 4: manual review count */
+            $summary = sprintf(
+                __('Restored bill_times on %1$d subscription(s), backfilled free-first-cycle offset on %2$d, flagged %3$d under-collected and %4$d for manual review (see individual warning logs).', 'fluent-cart'),
+                (int)Arr::get($report, 'restored_count', 0),
+                (int)Arr::get($report, 'offset_count', 0),
+                count((array)Arr::get($report, 'under_collected_ids', [])),
+                count((array)Arr::get($report, 'anomalous_ids', []))
+            );
+
             fluent_cart_add_log(
-                'Installment bill_times repair completed',
-                'Restored bill_times on ' . (int)Arr::get($report, 'restored_count', 0)
-                . ' subscription(s), backfilled free-first-cycle offset on ' . (int)Arr::get($report, 'offset_count', 0)
-                . ', flagged ' . count((array)Arr::get($report, 'under_collected_ids', [])) . ' under-collected and '
-                . count((array)Arr::get($report, 'anomalous_ids', [])) . ' for manual review (see individual warning logs).',
+                __('Installment bill_times repair completed', 'fluent-cart'),
+                $summary,
                 'info',
                 [
                     'module_name' => 'subscription',
@@ -848,10 +860,15 @@ class DataBackfills
         $report = self::mergeClearedBillingDateReport($clearedIds);
 
         if ($report) {
+            /* translators: 1: number of completed subscriptions */
+            $summary = sprintf(
+                __('Cleared the stale next_billing_date on %1$d completed subscription(s).', 'fluent-cart'),
+                (int)Arr::get($report, 'cleared_count', 0)
+            );
+
             fluent_cart_add_log(
-                'Completed subscription billing date cleanup completed',
-                'Cleared the stale next_billing_date on ' . (int)Arr::get($report, 'cleared_count', 0)
-                . ' completed subscription(s).',
+                __('Completed subscription billing date cleanup completed', 'fluent-cart'),
+                $summary,
                 'info',
                 [
                     'module_name' => 'subscription',
@@ -1237,7 +1254,7 @@ class DataBackfills
 
     /**
      * A simple product's variation title is its product title. variation_title is
-     * VARCHAR(192), so a longer product title is cut to fit.
+     * VARCHAR(255), so a longer product title is cut to fit.
      *
      * @return bool true when done; false = budget spent or a write failed, more remains
      */
@@ -1264,7 +1281,7 @@ class DataBackfills
                 "UPDATE {$variations} v
                 INNER JOIN {$details} d ON d.post_id = v.post_id
                 INNER JOIN {$wpdb->posts} p ON p.ID = v.post_id
-                SET v.variation_title = LEFT(p.post_title, 192)
+                SET v.variation_title = LEFT(p.post_title, 255)
                 WHERE v.id IN ({$idList})
                 AND d.variation_type = %s
                 AND TRIM(v.variation_title) = %s
@@ -1361,8 +1378,9 @@ class DataBackfills
 
             if ($movedIds) {
                 fluent_cart_add_log(
-                    'Gateway subscription billing repair completed',
-                    'Collection method changed from system to automatic, so only the gateway bills these subscriptions: #' . implode(', #', $movedIds) . '.',
+                    __('Gateway subscription billing repair completed', 'fluent-cart'),
+                    /* translators: 1: subscription ids, for example #12, #15 */
+                    sprintf(__('Collection method changed from system to automatic, so only the gateway bills these subscriptions: %1$s.', 'fluent-cart'), '#' . implode(', #', $movedIds)),
                     'info',
                     [
                         'module_name' => 'subscription',

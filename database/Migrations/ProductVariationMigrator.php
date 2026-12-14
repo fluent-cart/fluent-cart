@@ -17,7 +17,7 @@ class ProductVariationMigrator extends Migrator
                 `media_id` BIGINT(20) UNSIGNED NULL,
                 `serial_index` INT(5) NULL,
                 `sold_individually` TINYINT(1) UNSIGNED NULL DEFAULT 0,
-                `variation_title` VARCHAR(192) NOT NULL,
+                `variation_title` VARCHAR(255) NOT NULL,
                 `variation_identifier` VARCHAR(100) NULL,
                 `sku` VARCHAR(30) NULL DEFAULT NULL,
                 `manage_stock` TINYINT(1) NULL DEFAULT 0,
@@ -47,7 +47,49 @@ class ProductVariationMigrator extends Migrator
     public static function migrated()
     {
         static::addSkuColumn();
+        static::widenVariationTitleColumn();
         static::backfillProductLevelTaxToVariations();
+    }
+
+    const TITLE_WIDENED_OPTION = '_fluent_cart_variation_title_widened';
+
+    /**
+     * A simple product copies its title into its variation, and the product
+     * title limit is 255. Lossless: existing values already fit. Records the
+     * result only once the column is verified wide, so a failed ALTER retries.
+     */
+    public static function widenVariationTitleColumn()
+    {
+        if (!static::hasWideTitleColumn()) {
+            static::modifyColumnIfExists('variation_title', 'VARCHAR(255) NOT NULL');
+        }
+
+        if (static::hasWideTitleColumn()) {
+            update_option(static::TITLE_WIDENED_OPTION, 'yes', true);
+        }
+    }
+
+    /**
+     * The longest product or variation title the column is known to hold: 255
+     * once widened, the old 192 until then, so a title can never be accepted
+     * that the insert would fail on or cut. The option is autoloaded, so this
+     * is no query on the validation path.
+     */
+    public static function titleLengthRule(): string
+    {
+        $maxLength = get_option(static::TITLE_WIDENED_OPTION) === 'yes' ? 255 : 192;
+
+        return 'maxLength:' . $maxLength . ',characters';
+    }
+
+    public static function hasWideTitleColumn(): bool
+    {
+        // Only a varchar under 255 needs widening; TEXT or a wider varchar is kept
+        if (!preg_match('/^varchar\((\d+)\)$/', static::getColumnType('variation_title'), $matches)) {
+            return true;
+        }
+
+        return (int) $matches[1] >= 255;
     }
 
     public static function addSkuColumn()

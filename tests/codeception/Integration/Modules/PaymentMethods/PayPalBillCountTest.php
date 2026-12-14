@@ -79,6 +79,7 @@ class PayPalBillCountTest extends DatabaseTestCase
             [
                 'status'                 => Status::SUBSCRIPTION_PENDING,
                 'vendor_subscription_id' => 'I-BILLCOUNT',
+                'vendor_plan_id'         => 'P-BILLCOUNT',
                 'current_payment_method' => 'paypal',
                 'billing_interval'       => 'month',
                 'bill_count'             => 0,
@@ -110,6 +111,7 @@ class PayPalBillCountTest extends DatabaseTestCase
 
         return [
             'id'           => $subscription->vendor_subscription_id,
+            'plan_id'      => 'P-BILLCOUNT',
             'status'       => 'ACTIVE',
             'subscriber'   => ['payer_id' => 'PAYER-1'],
             'billing_info' => $billingInfo,

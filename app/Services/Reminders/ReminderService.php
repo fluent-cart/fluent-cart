@@ -72,7 +72,7 @@ class ReminderService
         $canSendRenewal = false;
         $canSendTrialEnd = false;
 
-        if (!$this->isRemindersEnabled()) {
+        if (!$this->isRemindersEnabled() || (int) $subscription->recurring_total <= 0) {
             return compact('canSendRenewal', 'canSendTrialEnd');
         }
 
@@ -254,6 +254,10 @@ class ReminderService
             return ['success' => false, 'message' => __('No next billing date set', 'fluent-cart')];
         }
 
+        if ((int) $subscription->recurring_total <= 0) {
+            return ['success' => false, 'message' => __('Nothing is due on this subscription.', 'fluent-cart')];
+        }
+
         $billingAt = strtotime($subscription->next_billing_date . ' UTC');
         if (!$billingAt || $billingAt <= 0) {
             return ['success' => false, 'message' => __('Invalid billing date', 'fluent-cart')];
@@ -310,6 +314,10 @@ class ReminderService
 
         if (!$subscription->next_billing_date) {
             return ['success' => false, 'message' => __('No trial end date set', 'fluent-cart')];
+        }
+
+        if ((int) $subscription->recurring_total <= 0) {
+            return ['success' => false, 'message' => __('Nothing is due on this subscription.', 'fluent-cart')];
         }
 
         $trialEndAt = strtotime($subscription->next_billing_date . ' UTC');

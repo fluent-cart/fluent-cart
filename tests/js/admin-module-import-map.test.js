@@ -162,6 +162,8 @@ describe('shared module entries', () => {
             'WpEditor',
             // R2 storage settings (Pro resources/storage, FLUENTCART_MODULE_API 3).
             'Animation', 'StepIndicator',
+            // Checkout fields card condition (Pro resources/checkout-fields).
+            'ConditionBuilder',
         ];
         exported.add('Card'); // export const Card = {Container, Header, Body, Footer}
 
@@ -216,6 +218,25 @@ describe('shared module entries', () => {
         // Its table's compiled v-loading directive.
         const vue = read('resources/admin/shared/module-vue.js');
         ['resolveDirective', 'withDirectives'].forEach((name) => expect(vue).toMatch(new RegExp(`\\b${name},`)));
+    });
+
+    it('keeps every name an add-on settings screen imports from @fluent-cart/ui', () => {
+        const source = read('resources/admin/shared/module-ui.js');
+        const exported = new Set();
+        for (const [, list] of source.matchAll(/export\s*\{([^}]+)\}/g)) {
+            list.split(',').map((part) => part.trim().split(/\s+as\s+/).pop()).filter(Boolean).forEach((name) => exported.add(name));
+        }
+
+        // The names an add-on settings page (Settings -> its own screen) imports.
+        const usedByAddonSettings = [
+            '$confirm', 'Clipboard', 'Notify', 'Rest', 'Section', 'SettingRow', 'SettingsPage', 'translate', 'useSaveShortcut',
+        ];
+
+        expect(usedByAddonSettings.filter((name) => !exported.has(name))).toEqual([]);
+
+        // SettingsPage and useSaveShortcut arrived with API 4; the add-on gates on it.
+        const api = Number(read('fluent-cart.php').match(/define\('FLUENTCART_MODULE_API',\s*(\d+)\)/)[1]);
+        expect(api).toBeGreaterThanOrEqual(4);
     });
 });
 

@@ -4,6 +4,7 @@ import blocktranslate, {_x} from "@/BlockEditor/BlockEditorTranslator";
 const { useBlockProps } = wp.blockEditor;
 const { useSelect } = wp.data;
 import useProductSwatchPreview, {parseSwatchPreview} from '@/BlockEditor/ProductSwatches/useProductSwatchPreview';
+import {isSoldOut} from './cardButtonState';
 
 const CARD_TEMPLATES = ['fluent-cart/product-card', 'fluent-cart/shopapp-product-loop', 'fluent-cart/product-carousel-loop', 'fluent-cart/product-template'];
 
@@ -50,7 +51,7 @@ const ProductButtonBlock = {
             </button>;
         }
 
-        if (singleProductData?.product?.detail?.stock_availability === 'out-of-stock') {
+        if (isSoldOut(singleProductData.product)) {
             return <button {...blockProps} disabled className={`${blockProps.className || ''} out-of-stock`} style={{
                 background: '#fff',
                 boxShadow: 'none',

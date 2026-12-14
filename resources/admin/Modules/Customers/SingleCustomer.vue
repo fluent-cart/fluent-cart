@@ -27,6 +27,7 @@
       </div><!-- .single-page-header -->
 
       <div class="single-page-body" v-if="customer.id">
+        <CustomerMergeNotice :merge="customer.merge"/>
         <div class="flex flex-wrap -mx-[15px]">
           <div class="box-border w-full px-[15px] min-[1200px]:w-[70.83333%]">
             <CardContainer class="overflow-hidden fct-customer-orders-items">
@@ -148,6 +149,7 @@ import NotFound from "@/Pages/NotFound.vue";
 import {translateNumber} from "@/utils/translator/Translator";
 import Pagination from "@/Bits/Components/Pagination.vue";
 import CustomerOrdersLoader from "@/Modules/Customers/CustomerOrdersLoader.vue";
+import CustomerMergeNotice from './parts/CustomerMergeNotice.vue';
 import translate from "@/utils/translator/Translator";
 </script>
 
@@ -228,6 +230,7 @@ export default {
         to: 10,
       },
       fetchingOrders: false,
+      ordersRequestId: 0,
       search: '',
       showSearch: false
     }
@@ -235,7 +238,11 @@ export default {
   watch: {
     customer_id: {
       handler(newVal, oldVal) {
+        this.search = '';
+        this.paginate.current_page = 1;
+        this.customerOrders = [];
         this.fetch();
+        this.getCustomerOrders();
       },
     },
   },
@@ -326,6 +333,7 @@ export default {
           });
     },
     getCustomerOrders() {
+      const requestId = ++this.ordersRequestId;
       this.fetchingOrders = true;
       Rest.get('customers/' + this.customer_id+'/orders', {
         per_page: this.paginate.per_page,
@@ -340,6 +348,9 @@ export default {
         order_type: 'DESC',
       })
           .then(response => {
+            if (requestId !== this.ordersRequestId) {
+              return;
+            }
             this.customerOrders = response.orders;
             this.paginate.total = response.orders.total;
             this.paginate.per_page = response.orders.per_page;
@@ -350,6 +361,9 @@ export default {
 
           })
           .catch((errors) => {
+            if (requestId !== this.ordersRequestId) {
+              return;
+            }
             if (errors.status_code == '422') {
               Notify.validationErrors(errors);
             } else {
@@ -357,7 +371,9 @@ export default {
             }
           })
           .finally(() => {
-            this.fetchingOrders = false;
+            if (requestId === this.ordersRequestId) {
+              this.fetchingOrders = false;
+            }
           });
     },
     onSelection(orders) {

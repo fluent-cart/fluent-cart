@@ -42,6 +42,8 @@ use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Modules\MultiCurrency\Services\MultiCurrencyAdmin;
 use FluentCart\App\Modules\PaymentMethods\Core\GatewayManager;
 use FluentCart\App\Services\AdminOrderPricing;
+use FluentCart\App\Services\Email\EmailNotificationMailer;
+use FluentCart\App\Services\OrderService;
 use FluentCart\App\Services\CustomerIdentity\EmailVerificationService;
 use FluentCart\App\Services\Filter\OrderFilter;
 use FluentCart\App\Services\Payments\PaymentHelper;
@@ -346,6 +348,21 @@ class OrderController extends Controller
         ]);
     }
 
+    public function resendReceipt(Request $request, Order $order)
+    {
+        $result = (new EmailNotificationMailer())->resendOrderReceipt($order);
+
+        if (is_wp_error($result)) {
+            return $this->sendError([
+                'message' => $result->get_error_message()
+            ], 422);
+        }
+
+        return $this->sendSuccess([
+            'message' => __('Receipt sent to the customer.', 'fluent-cart')
+        ]);
+    }
+
     public function generateMissingLicenses(Request $request, Order $order)
     {
         if (!$order) {
@@ -354,19 +371,62 @@ class OrderController extends Controller
             ], 404);
         }
 
-        $generatedLicenseCount = $order->licenses->count();
+        if (!static::issuesLicenses($order->type, $order->payment_status)) {
+            return $this->sendError([
+                'message' => __('Licenses are issued only on a paid first order, not on a renewal or an unpaid or refunded order.', 'fluent-cart')
+            ], 422);
+        }
+
+        // Licenses come from order lines, so a bundle that lost its child lines gets them back first.
+        $restoredCount = OrderService::restoreMissingBundleChildItems($order);
+
+        // The handler checks each variation; comparing totals here would hide a gap behind a duplicate.
+        $generatedLicenseCount = $order->licenses()->count();
+        do_action('fluent_cart/order/generateMissingLicenses', ['order' => $order]);
+        $createdCount = $order->licenses()->count() - $generatedLicenseCount;
+
+        if ($createdCount > 0) {
+            return $this->sendSuccess([
+                'message' => sprintf(
+                    /* translators: %d: number of licenses */
+                    _n('%d license generated.', '%d licenses generated.', $createdCount, 'fluent-cart'),
+                    $createdCount
+                )
+            ]);
+        }
+
         $expectedLicenseCount = apply_filters('fluent_cart/order/expected_license_count', 0, [
             'order_items' => $order->order_items
         ]);
 
-        if ($generatedLicenseCount >= $expectedLicenseCount) {
+        if ($generatedLicenseCount < $expectedLicenseCount) {
             return $this->sendError([
-                'message' => __('No missing licenses found!', 'fluent-cart')
-            ], 400);
+                'message' => __('No license was generated. Check the license settings of the products in this order.', 'fluent-cart')
+            ], 422);
         }
 
-        do_action('fluent_cart/order/generateMissingLicenses', ['order' => $order]);
+        if ($restoredCount) {
+            return $this->sendSuccess([
+                'message' => sprintf(
+                    /* translators: %d: number of order lines */
+                    _n('%d missing bundle item was restored. No license was missing.', '%d missing bundle items were restored. No license was missing.', $restoredCount, 'fluent-cart'),
+                    $restoredCount
+                )
+            ]);
+        }
 
+        return $this->sendSuccess([
+            'message' => __('All licenses are in place. No action is needed.', 'fluent-cart')
+        ]);
+    }
+
+    /**
+     * Only paid first payments and subscription sign-ups carry licenses; renewals extend the original ones.
+     */
+    private static function issuesLicenses($orderType, $paymentStatus): bool
+    {
+        return in_array($orderType, [Status::ORDER_TYPE_PAYMENT, Status::ORDER_TYPE_SUBSCRIPTION], true)
+            && in_array($paymentStatus, Status::getOrderPaymentSuccessStatuses(), true);
     }
 
     /**
@@ -716,7 +776,8 @@ class OrderController extends Controller
 
             // Dispatch inside transaction so stock restore is atomic with deletion.
             // Must run before deleteOrderRelatedData() which removes stock_movement meta and order items.
-            (new OrderDeleting($order, $connectedOrderIds, $isTestMode, $order->type))->dispatch();
+            $deletingEvent = new OrderDeleting($order, $connectedOrderIds, $isTestMode, $order->type);
+            $deletingEvent->dispatch();
 
             // Pre-load relations before cleanup so the delete events have address data
             $order->load(['customer', 'shipping_address', 'billing_address']);
@@ -728,6 +789,11 @@ class OrderController extends Controller
             return $this->sendError([
                 'message' => __('Failed to delete order', 'fluent-cart'),
             ], 400);
+        }
+
+        // OrderDeleting restocks with a batch write, which fires no stock event of its own
+        if ($deletingEvent->restockedProductIds) {
+            (new \FluentCart\App\Events\StockChanged($deletingEvent->restockedProductIds))->dispatch();
         }
 
         if ($order->type === 'renewal') {
@@ -791,16 +857,18 @@ class OrderController extends Controller
 
         $data['order'] = apply_filters('fluent_cart/order/view', $data['order'], []);
 
-        // check if the order has generated license
-        $data['order']['has_missing_licenses'] = false;
+        // Offers "Generate missing licenses" when any line earns a license; the action itself
+        // finds what is missing. A bundle's lost child lines count, so it can restore them.
+        $orderItems = Arr::get($data, 'order.order_items', []);
+        $data['order']['has_licensed_items'] = false;
+        if (static::issuesLicenses(Arr::get($data, 'order.type'), Arr::get($data, 'order.payment_status')) && has_filter('fluent_cart/order/expected_license_count')) {
+            foreach (OrderService::missingBundleChildItems((int) $orderId, $orderItems) as $rows) {
+                $orderItems = array_merge($orderItems, $rows);
+            }
 
-        $expectedLicenseCount = apply_filters('fluent_cart/order/expected_license_count', 0, [
-            'order_items' => Arr::get($data, 'order.order_items', [])
-        ]);
-
-        $generatedLicenseCount = count(Arr::get($data, 'order.licenses', []));
-        if ($expectedLicenseCount && ($expectedLicenseCount > $generatedLicenseCount)) {
-            $data['order']['has_missing_licenses'] = true;
+            $data['order']['has_licensed_items'] = apply_filters('fluent_cart/order/expected_license_count', 0, [
+                'order_items' => $orderItems
+            ]) > 0;
         }
 
         $data['order']['order_operation'] = OrderOperation::query()->where('order_id', $orderId)
@@ -1667,5 +1735,25 @@ class OrderController extends Controller
         return $this->sendSuccess([
             'currencies' => MultiCurrencyAdmin::orderCurrencies(),
         ]);
+    }
+
+    /**
+     * GET /orders/{order_id}/custom-field-file?field=<name>&index=<n>
+     * Downloads a file the shopper uploaded to a checkout custom field.
+     */
+    public function customFieldFile(Request $request, $order_id)
+    {
+        $order = Order::query()->find((int) $order_id);
+        if (!$order) {
+            return $this->sendError(['message' => __('Order not found.', 'fluent-cart')], 404);
+        }
+
+        $file = \FluentCart\App\Services\CheckoutCustomFieldService::getOrderFile($order, sanitize_key((string) $request->get('field', '')), absint($request->get('index', 0)));
+        if (is_wp_error($file)) {
+            return $this->sendError(['message' => $file->get_error_message()], 404);
+        }
+
+        // Always a download: a shopper's file never renders in the admin's browser.
+        return $this->fileStreamResponse($file['path'], $file['name'], 'application/octet-stream');
     }
 }

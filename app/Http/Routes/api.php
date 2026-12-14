@@ -256,7 +256,7 @@ $router->prefix('products')->withPolicy('ProductPolicy')->group(function (Router
         'permissions' => 'products/edit'
     ]);
 
-    $router->post('/variants/{variantId}', [ProductVariationController::class, 'update'])->meta([
+    $router->post('/variants/{variantId}', [ProductVariationController::class, 'update'])->int('variantId')->meta([
         'permissions' => 'products/edit'
     ]);
     $router->post('/variants/{variantId}/tax-exempt', [ProductVariationController::class, 'updateTaxSettings'])->meta([
@@ -574,6 +574,10 @@ $router->prefix('orders')->withPolicy('OrderPolicy')->group(function (Router $ro
     ]);
 
     $router->post('/{order}/generate-missing-licenses', [OrderController::class, 'generateMissingLicenses'])->meta([
+        'permissions' => 'orders/manage'
+    ]);
+
+    $router->post('/{order}/resend-receipt', [OrderController::class, 'resendReceipt'])->meta([
         'permissions' => 'orders/manage'
     ]);
 
@@ -1112,4 +1116,13 @@ $router->prefix('reviews')->withPolicy('ReviewPolicy')->group(function (Router $
     $router->post('/', [ProductReviewController::class, 'create'])->meta([
         'permissions' => 'reviews/manage'
     ]);
+});
+
+// A shopper's checkout custom field upload; read-only, so it shares the order view gate.
+$router->prefix('orders')->withPolicy('OrderPolicy')->group(function (Router $router) {
+    $router->get('/{order_id}/custom-field-file', [OrderController::class, 'customFieldFile'])
+        ->int('order_id')
+        ->meta([
+            'permissions' => 'orders/view'
+        ]);
 });

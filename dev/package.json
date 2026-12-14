@@ -1,0 +1,11 @@
+{
+  "name": "fluent-cart-dev",
+  "private": true,
+  "description": "Private-repo-only npm scripts. dev/ is excluded from the public mirror (see dev/mirror/mirrorignore), so nothing here ships. Run from the repo root: npm -C dev run <script> [-- args]",
+  "scripts": {
+    "public:status": "./mirror/run status ..",
+    "public:import": "./mirror/run import ..",
+    "public:up": "./mirror/run up ..",
+    "public:release": "./mirror/run release .."
+  }
+}

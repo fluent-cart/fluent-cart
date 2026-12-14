@@ -1,6 +1,6 @@
 <script setup>
 import {computed, markRaw, onMounted, ref} from "vue";
-import translate from "@/utils/translator/Translator";
+import translate, {_x} from "@/utils/translator/Translator";
 import Rest from "@/utils/http/Rest";
 import Notify from "@/utils/Notify";
 import {$confirm} from "@/Bits/common";
@@ -213,7 +213,7 @@ const sample = {
                                     size="small"
                                     :to="{ name: 'order_bump_template_edit', params: { template: template.key } }"
                                 >
-                                    {{ translate('Customize') }}
+                                    {{ _x('Customize', 'Order bump template') }}
                                 </fct-button>
                                 <fct-button
                                     v-if="active && template.key !== active"

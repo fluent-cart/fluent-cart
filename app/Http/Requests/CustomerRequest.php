@@ -25,7 +25,8 @@ class CustomerRequest extends RequestGuard
     {
         $validationRules = [];
 
-        $customerId = intval(Arr::get($this->all(), 'id', 0));
+        // Route parameter only: a body value could name another customer
+        $customerId = intval(Arr::get((array) $this->get_url_params(), 'customerId', 0));
 
         if (CheckoutFieldsSchema::isFullNameRequired()) {
             $validationRules['full_name'] = 'required|sanitizeText|maxLength:255';

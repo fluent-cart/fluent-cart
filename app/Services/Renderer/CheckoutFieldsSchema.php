@@ -6,6 +6,7 @@ use FluentCart\Api\Resource\CustomerResource;
 use FluentCart\Api\Resource\FrontendResource\CustomerAddressResource;
 use FluentCart\App\App;
 use FluentCart\App\Helpers\Helper;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\Localization\LocalizationManager;
 use FluentCart\Framework\Support\Arr;
 
@@ -396,6 +397,178 @@ class CheckoutFieldsSchema
         }
 
         return $clean;
+    }
+
+    // Card order on the Checkout Fields page = section order on the checkout.
+    public static function defaultSectionOrder()
+    {
+        return ['basic_info', 'business_details', 'address', 'agree_terms'];
+    }
+
+    public static function getSectionOrder()
+    {
+        return self::sanitizeSectionOrder(self::getAddressFieldOrder('section'));
+    }
+
+    /**
+     * Custom cards (FluentCart Pro adds its stored list), cleaned: unique ids that are not built-in keys.
+     *
+     * @return array [['id' => key, 'title' => text, 'show_when' => groups (only when set), 'hide_title' => true (only when hidden), 'subtitle' => text (only when set)]]
+     */
+    public static function getCustomSections()
+    {
+        $cards = [];
+        foreach ((array)apply_filters('fluent_cart/checkout/custom_sections', []) as $card) {
+            $id = is_array($card) && is_scalar(Arr::get($card, 'id')) ? sanitize_key((string)$card['id']) : '';
+            // The settings page tells cards and address lists apart by key, so those keys are taken too.
+            if ($id === '' || isset($cards[$id]) || in_array($id, array_merge(self::defaultSectionOrder(), ['billing_address', 'shipping_address']), true)) {
+                continue;
+            }
+            $title = Arr::get($card, 'title', '');
+            $cards[$id] = ['id' => $id, 'title' => is_scalar($title) ? CheckoutCustomFieldService::sanitizeText((string)$title) : ''];
+            // Only a card with a condition carries the key, so plain cards keep their shape.
+            $showWhen = Arr::get($card, 'show_when');
+            if (is_array($showWhen) && $showWhen) {
+                $cards[$id]['show_when'] = $showWhen;
+            }
+            if (Arr::isTrue($card, 'hide_title')) {
+                $cards[$id]['hide_title'] = true;
+            }
+            $subtitle = Arr::get($card, 'subtitle', '');
+            $subtitle = is_scalar($subtitle) ? CheckoutCustomFieldService::sanitizeText((string)$subtitle) : '';
+            if ($subtitle !== '') {
+                $cards[$id]['subtitle'] = $subtitle;
+            }
+        }
+
+        return array_values($cards);
+    }
+
+    // Known keys once each in the saved order; missing ones follow: built-ins, then custom cards.
+    public static function sanitizeSectionOrder($order)
+    {
+        $known = array_merge(self::defaultSectionOrder(), array_column(self::getCustomSections(), 'id'));
+        $saved = array_intersect(array_unique(array_filter((array)$order, 'is_string')), $known);
+
+        return array_values(array_unique(array_merge($saved, $known)));
+    }
+
+    // A save that leaves out custom cards (the page lists built-ins only) keeps them in their stored slots.
+    public static function mergeSectionOrder($submitted)
+    {
+        $stored = self::getSectionOrder();
+        $omitted = array_diff(array_column(self::getCustomSections(), 'id'), array_filter((array)$submitted, 'is_string'));
+        $rest = array_values(array_diff(self::sanitizeSectionOrder($submitted), $omitted));
+
+        $order = [];
+        foreach ($stored as $key) {
+            $order[] = in_array($key, $omitted, true) ? $key : array_shift($rest);
+        }
+
+        return $order;
+    }
+
+    // Movable built-in items per field card, in their default order; `name` is full, first and last name together.
+    const CARD_FIELDS = [
+        'basic_info'       => ['name', 'email'],
+        'business_details' => ['company_name', 'legal_registration_id', 'vat_number'],
+    ];
+
+    const FIELD_ORDER_KEY = 'fluent_cart_checkout_field_order';
+
+    // Saved order of one card: built-in keys and `custom:<name>`; render code adds what it leaves out.
+    public static function getFieldOrder($card)
+    {
+        $orders = get_option(self::FIELD_ORDER_KEY, []);
+        $order = is_array($orders) ? Arr::get($orders, $card, []) : [];
+
+        return is_array($order) ? array_values(array_filter($order, 'is_string')) : [];
+    }
+
+    /**
+     * The order each field card shows in, as the checkout renders it: saved keys first, then the card's
+     * built-in keys, then its custom fields (`custom:<name>`).
+     *
+     * @return array card => [keys]
+     */
+    public static function getFieldOrders()
+    {
+        $known = self::knownFieldKeys();
+        $orders = [];
+        foreach ($known as $card => $keys) {
+            $orders[$card] = array_values(array_unique(array_merge(array_intersect(self::getFieldOrder($card), $keys), $keys)));
+        }
+
+        return $orders;
+    }
+
+    // card => keys it may hold: built-in keys, then `custom:<name>` of its custom fields.
+    private static function knownFieldKeys()
+    {
+        $known = [];
+        foreach (array_merge(array_keys(self::CARD_FIELDS), array_column(self::getCustomSections(), 'id')) as $card) {
+            $known[$card] = Arr::get(self::CARD_FIELDS, $card, []);
+        }
+        foreach (CheckoutCustomFieldService::getFields() as $field) {
+            if (isset($known[$field['section']])) {
+                $known[$field['section']][] = 'custom:' . $field['name'];
+            }
+        }
+
+        return $known;
+    }
+
+    /**
+     * Keeps known cards, and in each the card's built-in keys and its custom fields (`custom:<name>`), once each.
+     *
+     * @param mixed $orders card => [keys]
+     * @return array
+     */
+    public static function sanitizeFieldOrder($orders)
+    {
+        $known = self::knownFieldKeys();
+        $clean = [];
+        foreach ((array)$orders as $card => $keys) {
+            if (isset($known[$card]) && is_array($keys)) {
+                $clean[$card] = array_values(array_intersect(array_unique(array_filter($keys, 'is_string')), $known[$card]));
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * The stored order with the submitted cards replaced. Keys the page did not know (an add-on that is off) keep
+     * their place after the stored key before them, and a card the page did not know keeps its stored order.
+     *
+     * @param array $submitted Sanitized card => [keys].
+     * @return array
+     */
+    public static function mergeFieldOrder(array $submitted)
+    {
+        $stored = get_option(self::FIELD_ORDER_KEY, []);
+        $stored = is_array($stored) ? $stored : [];
+        $known = self::knownFieldKeys();
+        $merged = $stored;
+
+        foreach ($submitted as $card => $keys) {
+            $previous = null;
+            foreach ((array)Arr::get($stored, $card, []) as $key) {
+                if (!is_string($key)) {
+                    continue;
+                }
+                if (in_array($key, Arr::get($known, $card, []), true)) {
+                    $previous = in_array($key, $keys, true) ? $key : $previous;
+                    continue;
+                }
+                $at = $previous === null ? 0 : array_search($previous, $keys, true) + 1;
+                array_splice($keys, $at, 0, [$key]);
+                $previous = $key;
+            }
+            $merged[$card] = array_values($keys);
+        }
+
+        return $merged;
     }
 
     private static function getRequirementType($config, $key)

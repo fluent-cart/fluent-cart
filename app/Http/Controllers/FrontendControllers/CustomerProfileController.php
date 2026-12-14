@@ -414,8 +414,8 @@ class CustomerProfileController extends BaseFrontendController
         // Get the current logged-in customer
         $customer = CustomerResource::getCurrentCustomer();
 
-        // Sanitize and retrieve the request data
-        $data = CustomerAddressResource::normalizeBusinessFields($request->getSafe($request->sanitize()));
+        // Sanitize and retrieve the request data; the update cleans business fields with the saved type
+        $data = $request->getSafe($request->sanitize());
 
         // Retrieve the address ID from the request
         $id = $request->getSafe('id', 'intval');
@@ -565,6 +565,16 @@ class CustomerProfileController extends BaseFrontendController
             $ids = $download->product_variation_id;
             return empty($ids) || array_intersect($variationIds->toArray(), $ids);
         });
+
+        // Matches the file name before the count so the pager fits the results. PCRE /iu ignores
+        // accented case too, with or without mbstring; stripos would not.
+        $search = trim((string) $request->getSafe('search', 'sanitize_text_field'));
+        if ($search !== '') {
+            $pattern = '/' . preg_quote($search, '/') . '/iu';
+            $downloads = $downloads->filter(function ($download) use ($pattern) {
+                return preg_match($pattern, (string) $download->title) === 1;
+            });
+        }
 
         $orderIdMapByPostID = [];
         foreach ($orderItems as $orderItem) {

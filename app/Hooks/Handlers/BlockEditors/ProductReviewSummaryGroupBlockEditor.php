@@ -6,6 +6,7 @@ use FluentCart\App\Modules\Templating\AssetLoader;
 use FluentCart\App\Services\ProductReviewService;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Support\Arr;
+use FluentCart\App\Services\Renderer\RenderHelper;
 
 class ProductReviewSummaryGroupBlockEditor extends BlockEditor
 {
@@ -154,7 +155,7 @@ class ProductReviewSummaryGroupBlockEditor extends BlockEditor
         if ($block instanceof \WP_Block && !empty($block->inner_blocks)) {
             foreach ($block->inner_blocks as $innerBlock) {
                 if (isset($innerBlock->parsed_block)) {
-                    $innerContent .= $innerBlock->render();
+                    $innerContent .= RenderHelper::filterInnerBlock($innerBlock, $block)->render();
                 }
             }
         }
@@ -195,8 +196,8 @@ class ProductReviewSummaryGroupBlockEditor extends BlockEditor
             }
 
             $innerContent .= $useContainerContext
-                ? (new \WP_Block($innerBlock->parsed_block, $block->context))->render()
-                : $innerBlock->render();
+                ? RenderHelper::buildInnerBlock($innerBlock->parsed_block, $block, $block->context)->render()
+                : RenderHelper::filterInnerBlock($innerBlock, $block)->render();
         }
 
         $wrapper_attributes = get_block_wrapper_attributes([

@@ -1,0 +1,22 @@
+[
+  {"query": "we need to move the dynamic pricing admin screens (resources/admin/Modules/DynamicPricing) out of free into fluent-cart-pro, can you plan it like the licensing move", "should_trigger": true},
+  {"query": "our new add-on fluent-cart-subscriptions-insights needs its own vue page under FluentCart > Reports, how do I hook a route into fluentcart's admin app without shipping a second vue", "should_trigger": true},
+  {"query": "product feed plugin mounts its own vue app inside /products/feed in the fluentcart admin, element plus styles look off — should we switch it to the @fluent-cart/ui import map?", "should_trigger": true},
+  {"query": "add a 'Shipments' card to the single order screen from fluent-cart-pro, rendered by name like license_table does", "should_trigger": true},
+  {"query": "pro build fails: bundle test says '@fluent-cart/vue: resolveDynamicComponent' is missing from core, what now", "should_trigger": true},
+  {"query": "the review bot says 'core-first upgrades break existing pro screens' on my PR that removes resources/withdrawal from core vite inputs", "should_trigger": true},
+  {"query": "which fluentcart features still have their vue in the free plugin but are pro only? give me the list with routes", "should_trigger": true},
+  {"query": "customer-rights still calls FluentCart\\App\\Vite::enqueueScript for withdrawal.js, make the add-on build it itself", "should_trigger": true},
+  {"query": "bump FLUENTCART_MODULE_API because I renamed Badge in resources/admin/shared/module-ui.js?", "should_trigger": true},
+  {"query": "third party dev asked how their plugin can add a settings tab inside fluentcart admin with vue, write them the steps", "should_trigger": true},
+  {"query": "fix the padding on the licenses table header in the admin, it's 4px off compared to orders", "should_trigger": false},
+  {"query": "add a new REST endpoint GET /licensing/licenses/{id}/history to fluent-cart-pro with permission licenses/view", "should_trigger": false},
+  {"query": "the gutenberg product card block in the editor doesn't show the sale badge, fix the jsx", "should_trigger": false},
+  {"query": "move the shipping zone settings from settings/shipping to a new tab — same plugin, just a different route in core", "should_trigger": false},
+  {"query": "customer portal licenses page (resources/public/customer-profile/Vue/Licenses.vue) shows the wrong expiry date format", "should_trigger": false},
+  {"query": "write a phpunit integration test for OrderBumpController::update with store/sensitive", "should_trigger": false},
+  {"query": "update the fluent-cart-pro plugin's updater so license-gated updates work for the new add-on", "should_trigger": false},
+  {"query": "port the order bump gutenberg block to the elementor add-on with the same controls", "should_trigger": false},
+  {"query": "the vite dev server on 8888 won't start for fluent-cart, port already in use", "should_trigger": false},
+  {"query": "translate the admin strings in resources/admin/Modules/Orders into german, the .po is outdated", "should_trigger": false}
+]

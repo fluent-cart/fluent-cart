@@ -244,6 +244,14 @@
                                 </div>
                             </div>
 
+                            <div v-else-if="subscription.access_valid_until"
+                                 class="fct-customer-dashboard-content-table-item border-0 pb-0">
+                                <div class="left-content">
+                                    <div class="title">{{ $t('Access valid until') }}</div>
+                                    <span class="text" :aria-label="$t('Access valid until')">{{ dateTimeI18(subscription.access_valid_until, 'date') }}</span>
+                                </div>
+                            </div>
+
                             <div class="fct-customer-dashboard-content-table-item border-0 pb-0">
                                 <div class="left-content">
                                     <div class="title">{{ $t('Payment Method') }}</div>

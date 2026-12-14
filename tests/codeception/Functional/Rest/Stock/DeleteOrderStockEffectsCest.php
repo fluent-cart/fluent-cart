@@ -233,4 +233,123 @@ class DeleteOrderStockEffectsCest
             'committed must stay at 0 — no commitment existed; nothing should appear'
         );
     }
+
+    /**
+     * The admin delete route restocks through OrderDeleting, so stock listeners
+     * (cache rebuilds, default-variation updates) must hear about it.
+     */
+    public function deletingOrderWithManagedStockFiresStockChangedForItsProduct(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $customer = (new CustomerFactory())->create(['email' => 'stock-delete-event@example.test']);
+        $product  = (new ProductFactory())
+            ->withDetailAttributes(['manage_stock' => 1])
+            ->withVariantAttributes([
+                'item_price'   => Helper::toCent(50),
+                'manage_stock' => 1,
+                'stock_status' => 'in-stock',
+                'available'    => 10,
+                'total_stock'  => 10,
+                'on_hold'      => 0,
+                'committed'    => 0,
+            ])
+            ->create();
+        $variant = $product->variants->first();
+
+        [$orderId] = $this->buildPendingOrderWithReservedStock(
+            (int) $customer->id,
+            (int) $product->ID,
+            (int) $variant->id,
+            2,
+            Helper::toCent(50),
+            'digital',
+            Status::ORDER_MODE_TEST
+        );
+
+        $fired = [];
+        $listener = function ($payload) use (&$fired) {
+            $fired[] = array_map('intval', (array) $payload['post_ids']);
+        };
+        add_action('fluent_cart/product_stock_changed', $listener);
+        try {
+            [$status, $body] = $I->delete('/fluent-cart/v2/orders/' . $orderId);
+        } finally {
+            remove_action('fluent_cart/product_stock_changed', $listener);
+        }
+
+        Assert::assertSame(200, $status, 'deleting a test-mode order must succeed. Body: ' . wp_json_encode($body));
+        Assert::assertSame(10, (int) ProductVariation::query()->find($variant->id)->available, 'the 2 reserved units must return to available');
+        Assert::assertSame([[(int) $product->ID]], $fired, 'the delete must fire fluent_cart/product_stock_changed once, naming its product');
+    }
+
+    /**
+     * OrderDeleting also restocks each bundle child, so the event must name the
+     * children, not only the products on the order items.
+     */
+    public function deletingBundleOrderFiresStockChangedForEachRestockedChild(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $customer = (new CustomerFactory())->create(['email' => 'stock-delete-bundle-event@example.test']);
+
+        $children = [];
+        foreach ([30, 20] as $price) {
+            $children[] = (new ProductFactory())
+                ->withDetailAttributes(['manage_stock' => 1])
+                ->withVariantAttributes([
+                    'item_price'   => Helper::toCent($price),
+                    'manage_stock' => 1,
+                    'stock_status' => 'in-stock',
+                    'available'    => 8,
+                    'total_stock'  => 10,
+                    'on_hold'      => 2,
+                    'committed'    => 0,
+                ])
+                ->create();
+        }
+
+        $bundle = (new ProductFactory())->createBundle([
+            (int) $children[0]->variants->first()->id,
+            (int) $children[1]->variants->first()->id,
+        ]);
+        $bundleVariant = $bundle->variants->first();
+        ProductVariation::query()->where('id', $bundleVariant->id)->update([
+            'manage_stock' => 1,
+            'available'    => 10,
+            'total_stock'  => 10,
+            'stock_status' => 'in-stock',
+        ]);
+
+        [$orderId] = $this->buildPendingOrderWithReservedStock(
+            (int) $customer->id,
+            (int) $bundle->ID,
+            (int) $bundleVariant->id,
+            2,
+            Helper::toCent(50),
+            'digital',
+            Status::ORDER_MODE_TEST
+        );
+
+        $fired = [];
+        $listener = function ($payload) use (&$fired) {
+            $fired[] = array_map('intval', (array) $payload['post_ids']);
+        };
+        add_action('fluent_cart/product_stock_changed', $listener);
+        try {
+            [$status, $body] = $I->delete('/fluent-cart/v2/orders/' . $orderId);
+        } finally {
+            remove_action('fluent_cart/product_stock_changed', $listener);
+        }
+
+        Assert::assertSame(200, $status, 'deleting a test-mode bundle order must succeed. Body: ' . wp_json_encode($body));
+        foreach ($children as $child) {
+            Assert::assertSame(10, (int) ProductVariation::query()->find($child->variants->first()->id)->available, 'each bundle child must get its 2 reserved units back');
+        }
+
+        $expected = [(int) $bundle->ID, (int) $children[0]->ID, (int) $children[1]->ID];
+        sort($expected);
+        Assert::assertCount(1, $fired, 'the delete must fire fluent_cart/product_stock_changed once');
+        $named = $fired[0];
+        sort($named);
+        Assert::assertSame($expected, $named, 'the event must name the bundle and every restocked child');
+    }
 }

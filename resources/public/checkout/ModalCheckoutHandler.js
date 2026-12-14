@@ -92,6 +92,13 @@ export default class ModalCheckoutHandler {
 
         const url = new URL(href, window.location.origin);
         url.searchParams.set('fluent-cart', 'modal_checkout');
+        // Forward the page's query so {{get.x}} custom fields read the page the shopper is on; the link's own keys win.
+        const ownKeys = new Set(url.searchParams.keys());
+        new URLSearchParams(window.location.search).forEach((value, key) => {
+            if (!ownKeys.has(key)) {
+                url.searchParams.append(key, value);
+            }
+        });
 
         this.openModal(url.toString());
     }

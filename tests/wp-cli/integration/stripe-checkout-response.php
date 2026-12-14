@@ -80,6 +80,8 @@ return [
         'run'           => function () use ($phase30ResponseStripeSettings, $phase30ResponsePaymentInstance) {
             $transport = new FcProviderHarness();
             $settingsInstalled = false;
+            $connectHook = 'fluent_cart_action_stripe_connect';
+            $originalConnectHook = isset($GLOBALS['wp_filter'][$connectHook]) ? clone $GLOBALS['wp_filter'][$connectHook] : null;
 
             try {
                 $payment = $phase30ResponsePaymentInstance();
@@ -108,6 +110,12 @@ return [
                     'the one-time onsite response publishes the transaction hash the failure report requires'
                 );
             } finally {
+                // The extra gateway registers an anonymous Connect callback shared with later cases.
+                if ($originalConnectHook === null) {
+                    unset($GLOBALS['wp_filter'][$connectHook]);
+                } else {
+                    $GLOBALS['wp_filter'][$connectHook] = $originalConnectHook;
+                }
                 $transport->uninstall();
                 if ($settingsInstalled) {
                     remove_filter('fluent_cart/stripe_settings', $phase30ResponseStripeSettings, PHP_INT_MAX);

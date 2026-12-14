@@ -77,13 +77,7 @@ class MiniCartRenderer
                                 data-cart-count-mode="<?php echo esc_attr($this->countMode); ?>"
                                 <?php echo $countStyle; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- style attribute built with esc_attr() on the colour ?>
                             >
-                                <?php
-                                if ($this->itemCount > 0) {
-                                    echo esc_html($this->itemCount);
-                                } else {
-                                    echo '$0.00';
-                                }
-                                ?>
+                                <?php echo esc_html($this->itemCount); ?>
                             </span>
                         <?php endif; ?>
                     </span>

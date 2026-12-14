@@ -2255,4 +2255,22 @@ class Helper
 
         return $url;
     }
+
+    /**
+     * A CSV cell starting with = + - @ (after any leading whitespace), tab or CR
+     * runs as a formula in a spreadsheet; it gets a leading apostrophe. A plain
+     * number such as a refund's "-10.00" never does and stays as it is. Every
+     * CSV writer runs each cell through this, so no caller can forget it.
+     *
+     * @param mixed $value
+     * @return mixed
+     */
+    public static function csvSafe($value)
+    {
+        if (!is_string($value) || $value === '' || preg_match('/^-?\d+(\.\d+)?$/', $value)) {
+            return $value;
+        }
+
+        return preg_match('/^[\t\r]|^[\x00-\x20]*[=+\-@]/', $value) ? "'" . $value : $value;
+    }
 }

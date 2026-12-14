@@ -25,7 +25,7 @@ import Notify from "@/utils/Notify";
 import {exportCSVWithColumns} from "@/utils/Export";
 import {
   makeXAxisLabels,
-  tooltipSuffix,
+  tooltipSentence,
   prepareLabel,
   getEmphasisColor,
   getXAxisConfig,
@@ -176,9 +176,13 @@ const initChart = () => {
 };
 
 const tooltip = computed(() => {
-  const tooltipAppendix = tooltipSuffix(props.reportFilter.data.dateRange);
-
-  return translate('This report looks at orders created ') + tooltipAppendix;
+  return tooltipSentence(
+    props.reportFilter.data.dateRange,
+    /* translators: %1$s - a date */
+    (date) => translate('This report looks at orders created on %1$s.', date),
+    /* translators: %1$s - the first date, %2$s - the last date of the range */
+    (startDate, endDate) => translate('This report looks at orders created between %1$s and %2$s.', startDate, endDate)
+  );
 });
 
 const xAxisConfig = computed(() => {

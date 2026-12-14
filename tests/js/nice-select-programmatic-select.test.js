@@ -149,3 +149,34 @@ describe('NiceSelect setSelected', () => {
         expect(dropdown.focus).toHaveBeenCalled();
     });
 });
+
+describe('NiceSelect default labels', () => {
+    const mountWithDefaults = (options = {}) => new NiceSelect(new FakeSelect(), {
+        data: [{value: 'BD', text: 'Bangladesh'}],
+        ...options,
+    });
+
+    it('translates the placeholder and search text through the page translator', () => {
+        globalThis.window.fluentcart = {
+            $t: (text) => ({'Select an option': 'Selecteer een optie', Search: 'Zoeken'})[text] ?? text,
+        };
+
+        const niceSelect = mountWithDefaults();
+
+        expect(niceSelect.placeholder).toBe('Selecteer een optie');
+        expect(niceSelect.searchtext).toBe('Zoeken');
+    });
+
+    it('keeps English when no translator is loaded', () => {
+        const niceSelect = mountWithDefaults();
+
+        expect(niceSelect.placeholder).toBe('Select an option');
+        expect(niceSelect.searchtext).toBe('Search');
+    });
+
+    it('keeps a placeholder the caller turned off', () => {
+        globalThis.window.fluentcart = {$t: (text) => text};
+
+        expect(mountWithDefaults({placeholder: false}).placeholder).toBe(false);
+    });
+});

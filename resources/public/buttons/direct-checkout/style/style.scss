@@ -62,3 +62,26 @@ body:not(.fluent-cart-no-colors) {
     }
   }
 }
+
+// Standalone buttons and builder modules keep WordPress's button markup. Flat colours (no gloss image) at
+// (0,1,1): above WordPress's `:root :where()` default, below any builder rule, so a builder colour shows.
+// A block or add-on background (fct-has-background) keeps its own text colour: the store's could be unreadable on it.
+body:not(.fluent-cart-no-colors) :where(.wp-element-button:is([data-fluent-cart-direct-checkout-button], [data-type="fluent-cart/buy-now-button"]):not(.has-background, .fct-has-background)) {
+  background-color: var(--fct-direct-btn-bg-color);
+  color: var(--fct-direct-btn-text-color);
+}
+
+body:not(.fluent-cart-no-colors) :where(.wp-element-button:is([data-fluent-cart-direct-checkout-button], [data-type="fluent-cart/buy-now-button"]):not(.has-background, .fct-has-background):hover) {
+  background-color: var(--fct-direct-btn-hover-bg-color);
+  color: var(--fct-direct-btn-hover-text-color);
+}
+
+// The Buy Now block inside a Buy Section fills its slot like the section's own button.
+.wp-block-fluent-cart-buy-now-button.fluent-cart-direct-checkout-button {
+  width: 100%;
+}
+
+// A background set on the block replaces the gloss too, resting and hovered.
+body:not(.fluent-cart-no-colors) .wp-block-fluent-cart-buy-now-button.fluent-cart-direct-checkout-button.has-background {
+  background-image: none;
+}

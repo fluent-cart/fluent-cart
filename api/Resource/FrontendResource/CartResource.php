@@ -41,6 +41,15 @@ class CartResource extends BaseResourceApi
         static::$cartCache = false;
     }
 
+    /**
+     * Make $cart the request's cart, so every CartHelper::getCart() call with
+     * no hash resolves it. For callers that resolve the cart themselves.
+     */
+    public static function primeCache(Cart $cart): void
+    {
+        static::$cartCache = $cart;
+    }
+
     public static function getQuery(): Builder
     {
         return Cart::query();
@@ -100,57 +109,66 @@ class CartResource extends BaseResourceApi
             }
         }
 
-        $cartQuery = Cart::query()
-            ->whereJsonLength('cart_data', 1)
-            ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(cart_data, '$[0].id')) = ?", [(string)$variationId])
-            ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(cart_data, '$[0].quantity')) = ?", [(string)$quantity])
-            ->where('cart_group', 'instant')
-            ->where('stage', '==', 'draft');
-        
-        if (is_user_logged_in()) {
-            $cartQuery->where('user_id', get_current_user_id());
-        } else {
-            $cartQuery->whereNull('user_id');
+        // Reuse only the visitor's own draft: a user's by user_id, a guest's by the cookie this browser holds.
+        $guestHash = is_user_logged_in() ? '' : Cookie::getInstantCartHash();
+        $cart = null;
+        if (is_user_logged_in() || $guestHash) {
+            $cartQuery = Cart::query()
+                ->whereJsonLength('cart_data', 1)
+                ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(cart_data, '$[0].id')) = ?", [(string)$variationId])
+                ->whereRaw("JSON_UNQUOTE(JSON_EXTRACT(cart_data, '$[0].quantity')) = ?", [(string)$quantity])
+                ->where('cart_group', 'instant')
+                ->where('stage', 'draft');
+
+            if ($guestHash) {
+                $cartQuery->where('cart_hash', $guestHash)->whereNull('user_id');
+            } else {
+                $cartQuery->where('user_id', get_current_user_id())->orderBy('updated_at', 'DESC');
+            }
+
+            $cart = $cartQuery->first();
         }
 
-        $cart = $cartQuery->first();
-
         if (!$cart) {
-            if(!$isCustom) {
+            if (!$isCustom) {
                 $cart = CartHelper::generateCartFromVariation($variation, $quantity);
-            }
-            else {
+            } else {
                 // Legacy object-to-array conversion. Kept for backward compatibility.
                 $cart = CartHelper::generateCartFromCustomVariation(json_decode(json_encode($variation), true), $quantity);
             }
+            $cart->cart_hash = md5(time() . wp_generate_uuid4());
         } else {
-            // Refresh cart_data from the current variation on every instant hit.
-            // The inputs (variationId + quantity) are deterministic URL params,
-            // so regenerating is idempotent — and it picks up any fields that
-            // were missing on a previously-created draft (variation_type for
-            // advanced-variation rows, refreshed pricing, updated featured
-            // media). Without this, a stale draft from before a code change
-            // keeps rendering with its old shape.
-            if (!$isCustom) {
-                $cart->cart_data = [
-                    CartHelper::generateCartItemFromVariation($variation, $quantity)
-                ];
-            } else {
-                $cart->cart_data = [
-                    CartHelper::generateCartItemCustomItem(json_decode(json_encode($variation), true), $quantity)
-                ];
-            }
+            // Refresh on every hit so a reused draft picks up current pricing and item shape.
+            $cart->cart_data = [
+                $isCustom
+                    ? CartHelper::generateCartItemCustomItem(json_decode(json_encode($variation), true), $quantity)
+                    : CartHelper::generateCartItemFromVariation($variation, $quantity)
+            ];
         }
 
         if (is_user_logged_in()) {
             $cart->user_id = get_current_user_id();
+        } else {
+            Cookie::setInstantCartHash($cart->cart_hash);
         }
 
         $cart->cart_group = 'instant';
 
-        $cart->cart_hash = md5(time() . wp_generate_uuid4());
-
         $cart->save();
+
+        // The refresh above drops the coupon discounts, so apply the cart's coupons again.
+        // That pass skips shipping and restores the tax the pop-up uses to skip its own
+        // recalculation, so price shipping and tax again, as the checkout page does on load.
+        if ($cart->coupons) {
+            $cart->reValidateCoupons();
+
+            do_action('fluent_cart/cart/cart_data_items_updated', [
+                'cart'       => $cart,
+                'scope'      => 'loading',
+                'scope_data' => ''
+            ]);
+        }
+
         return $cart;
 
     }

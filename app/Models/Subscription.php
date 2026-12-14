@@ -530,6 +530,40 @@ class Subscription extends Model
     }
 
     /**
+     * A canceled, paused or ended subscription can keep its next_billing_date,
+     * but nothing renews on it.
+     *
+     * @return bool
+     */
+    public function willRenew(): bool
+    {
+        return !in_array($this->status, [Status::SUBSCRIPTION_CANCELED, Status::SUBSCRIPTION_PAUSED, Status::SUBSCRIPTION_EXPIRED, Status::SUBSCRIPTION_COMPLETED], true)
+            && !$this->isCancelScheduled();
+    }
+
+    /**
+     * The date a canceled, paused or cancel-scheduled subscription with paid time left loses access, or null.
+     * A scheduled cancel (Stripe Managed Payments period-end cancel) stays active until canceled_at.
+     *
+     * @return string|null
+     */
+    public function accessValidUntil(): ?string
+    {
+        if ($this->isCancelScheduled()) {
+            return $this->canceled_at;
+        }
+
+        if (!in_array($this->status, [Status::SUBSCRIPTION_CANCELED, Status::SUBSCRIPTION_PAUSED], true)
+            || !$this->hasAccessValidity()
+        ) {
+            return null;
+        }
+
+        // Same date hasAccessValidity() checked: the stored one, else the one guessed from the last paid order.
+        return $this->guessNextBillingDate();
+    }
+
+    /**
      * Check if this is a manual subscription
      *
      * @return bool
@@ -820,14 +854,15 @@ class Subscription extends Model
      *
      * @return PaymentGatewayInterface|null
      */
-    private function resolveGateway(): ?PaymentGatewayInterface
+    private function resolveGateway($paymentMethod = ''): ?PaymentGatewayInterface
     {
-        if (empty($this->current_payment_method)) {
+        $paymentMethod = $paymentMethod ?: $this->current_payment_method;
+        if (empty($paymentMethod)) {
             return null;
         }
 
         // The one direct App::gateway() call in this class.
-        $gateway = App::gateway($this->current_payment_method);
+        $gateway = App::gateway($paymentMethod);
 
         return $gateway instanceof PaymentGatewayInterface ? $gateway : null;
     }
@@ -1134,6 +1169,51 @@ class Subscription extends Model
     }
 
     /**
+     * Subscriptions whose badge (overridden_status) reads $status, so a customer status tab
+     * never lists a row its badge disagrees with. Mirrors getOverriddenStatusAttribute().
+     */
+    public function scopeShownAs($query, $status)
+    {
+        // JSON_EXTRACT, not LIKE: MySQL stores the JSON column as `"key": "value"`, MariaDB as written.
+        $simulated = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(config, '$.is_trial_days_simulated')), '') = 'yes'";
+        $now = DateTime::gmtNow()->format('Y-m-d H:i:s');
+
+        if ($status === Status::SUBSCRIPTION_ACTIVE) {
+            return $query->where(function ($query) use ($simulated, $now) {
+                $query->where(function ($query) use ($simulated, $now) {
+                    $query->where('status', Status::SUBSCRIPTION_ACTIVE)
+                        ->where(function ($query) use ($simulated, $now) {
+                            $query->whereNull('trial_days')
+                                ->orWhere('trial_days', '<=', 0)
+                                ->orWhereNull('created_at')
+                                ->orWhereRaw('DATE_ADD(created_at, INTERVAL trial_days DAY) <= ?', [$now])
+                                ->orWhereRaw($simulated);
+                        });
+                })->orWhere(function ($query) use ($simulated) {
+                    $query->where('status', Status::SUBSCRIPTION_TRIALING)
+                        ->whereRaw($simulated);
+                });
+            });
+        }
+
+        if ($status === Status::SUBSCRIPTION_TRIALING) {
+            return $query->where(function ($query) use ($simulated, $now) {
+                $query->where(function ($query) use ($simulated) {
+                    $query->where('status', Status::SUBSCRIPTION_TRIALING)
+                        ->whereRaw('NOT (' . $simulated . ')');
+                })->orWhere(function ($query) use ($simulated, $now) {
+                    $query->where('status', Status::SUBSCRIPTION_ACTIVE)
+                        ->where('trial_days', '>', 0)
+                        ->whereRaw('DATE_ADD(created_at, INTERVAL trial_days DAY) > ?', [$now])
+                        ->whereRaw('NOT (' . $simulated . ')');
+                });
+            });
+        }
+
+        return $query->where('status', $status);
+    }
+
+    /**
      * Subscriptions whose parent order matches the store's order mode. With the mode guard
      * on, a test-mode store never touches live subscriptions (and the reverse).
      */
@@ -1264,6 +1344,56 @@ class Subscription extends Model
         return new \WP_Error('invalid_payment_method', __('This payment method does not support remote resync', 'fluent-cart'));
     }
 
+    // The gateway of the newest unfinished switch to gateway billing: it made the vendor id.
+    // current_payment_method still names the old gateway until the switch completes.
+    private function unfinishedConversionGateway(): ?PaymentGatewayInterface
+    {
+        // No status filter: the flag is cleared only when the switch completes, so a paid
+        // transaction that still carries it is a switch that stopped half way.
+        $transactions = $this->transactions()
+            ->orderBy('id', 'DESC')
+            ->get();
+
+        foreach ($transactions as $transaction) {
+            if (SubscriptionManagementMode::transactionConvertsToAutomatic($transaction)) {
+                return $this->resolveGateway($transaction->payment_method);
+            }
+        }
+
+        return null;
+    }
+
+    // An unfinished switch to gateway billing can leave a live gateway subscription.
+    // Best effort: the local cancel never waits on the gateway's answer.
+    public function cancelUnfinishedConversionAtGateway(): void
+    {
+        if (!$this->vendor_subscription_id || !$this->usesRenewalEngine()) {
+            return;
+        }
+
+        $gateway = $this->unfinishedConversionGateway();
+        if ($gateway && $gateway->has('subscriptions')) {
+            $vendorCanceled = $gateway->subscriptions->cancel($this->vendor_subscription_id, [
+                'subscription_id' => $this->id,
+                'parent_order_id' => $this->parent_order_id,
+                'mode'            => $this->order->mode,
+            ]);
+
+            if (is_wp_error($vendorCanceled)) {
+                $this->addLog(
+                    __('Gateway subscription cancel failed', 'fluent-cart'),
+                    sprintf(
+                        /* translators: 1: gateway subscription id, 2: error message returned by the payment gateway */
+                        __('The gateway subscription %1$s of an unfinished switch to gateway billing may still be live. Gateway response: %2$s', 'fluent-cart'),
+                        $this->vendor_subscription_id,
+                        $vendorCanceled->get_error_message()
+                    ),
+                    'warning'
+                );
+            }
+        }
+    }
+
     public function cancelRemoteSubscription($args = [])
     {
         $args = wp_parse_args($args, [
@@ -1279,9 +1409,10 @@ class Subscription extends Model
 
         $gateway = $this->resolveGateway();
 
-        // No vendor subscription (store-billed, or a vendor id that never landed) —
-        // nothing to cancel at the gateway.
-        if (!$this->vendor_subscription_id) {
+        // Store-billed, or a vendor id that never landed: nothing to cancel at the gateway.
+        // A store-billed row can still hold an id (migrated stores), so collection_method decides.
+        if ($this->usesRenewalEngine() || !$this->vendor_subscription_id) {
+            $this->cancelUnfinishedConversionAtGateway();
             $vendorCanceled = null;
             $updateData = [
                 'canceled_at' => gmdate('Y-m-d H:i:s', time())
@@ -1460,6 +1591,19 @@ class Subscription extends Model
             ->where('transaction_type', Status::TRANSACTION_TYPE_CHARGE)
             ->where('status', Status::TRANSACTION_SUCCEEDED)
             ->where('total', '>', 0)
+            ->count();
+
+        // A renewal completed at zero total (RenewalService::completeNoChargeRenewal()) is a billed cycle.
+        $transacactionsCount += OrderTransaction::query()
+            ->where('subscription_id', $this->id)
+            ->where('transaction_type', Status::TRANSACTION_TYPE_CHARGE)
+            ->where('status', Status::TRANSACTION_SUCCEEDED)
+            ->where('order_type', Status::ORDER_TYPE_RENEWAL)
+            ->where('total', 0)
+            ->get(['id', 'meta'])
+            ->filter(function ($transaction) {
+                return (bool) Arr::get($transaction->meta, 'no_charge_renewal');
+            })
             ->count();
 
         $earlyPaymentHistory = $this->getMeta('early_payment_history', []);

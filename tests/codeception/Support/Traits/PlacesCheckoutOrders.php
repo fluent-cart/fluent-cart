@@ -60,7 +60,7 @@ trait PlacesCheckoutOrders
 
     /**
      * Make every following stub payment fail the way a gateway create call
-     * fails server-side: `finalizeOrder()` then marks the transaction failed and
+     * fails server-side: `CheckoutService::finalizeOrder()` then marks the transaction failed and
      * answers HTTP 422 with the error message. Cleared by
      * removeStubCheckoutGateway() or acceptStubPayments().
      */
@@ -341,7 +341,7 @@ trait PlacesCheckoutOrders
      * Hold the checkout lock for `$cartHash` from a SECOND database session,
      * the way a still-running submission of the same cart would. Returns the
      * connection; keep it alive until releaseCheckoutLock(). The lock name
-     * mirrors `CheckoutApi::acquireCartLock()`; if production renames it the
+     * mirrors `CheckoutService::acquireCartLock()`; if production renames it the
      * dispatched request simply succeeds and the contention test goes red.
      */
     protected function holdCheckoutLock(string $cartHash): \wpdb

@@ -13,3 +13,9 @@ export const syncInsideProductInfo = (attributes, setAttributes, inside) => {
     wp.data.dispatch('core/block-editor').__unstableMarkNextChangeAsNotPersistent?.();
     setAttributes(change);
 };
+
+// Whether a Buy Section holds the block, at any depth.
+export const useInsideBuySection = (clientId) => wp.data.useSelect((select) => {
+    const {getBlockParents, getBlockName} = select('core/block-editor');
+    return getBlockParents(clientId).some((parentId) => getBlockName(parentId) === 'fluent-cart/buy-section');
+}, [clientId]);

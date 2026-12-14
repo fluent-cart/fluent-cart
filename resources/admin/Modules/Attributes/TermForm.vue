@@ -15,6 +15,7 @@ import {
     COLOR_NAME_MAP,
     getSuggestedColor,
     getColorName,
+    getColorLabel,
 } from "@/utils/colorPresets";
 
 const props = defineProps({
@@ -65,10 +66,7 @@ const colorSwatches = COLOR_SWATCHES;
 
 const toTitleCase = (s) => s.replace(/\b\w/g, ch => ch.toUpperCase());
 
-const swatchAriaLabel = (hex) => {
-    const name = getColorName(hex);
-    return name ? toTitleCase(name) : hex;
-};
+const swatchAriaLabel = (hex) => getColorLabel(hex);
 
 // Roving tabindex: keep the anchor on the swatch matching the current
 // color so Shift+Tab back into the grid lands on the right one.

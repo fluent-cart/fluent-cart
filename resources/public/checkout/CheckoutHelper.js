@@ -1,3 +1,6 @@
+import {applyFieldConditions, clearCustomFieldError} from './customFieldConditions';
+import {saveResponseSequence} from './shippingDestination';
+
 const LINE_ITEM_TOOLTIP_HINT_SELECTOR = '.fct_line_items .fct_item_tax_hint';
 const TOOLTIP_GAP_FROM_HINT_PX = 8; // the in-flow tooltip's mt-2
 const TOOLTIP_VIEWPORT_MARGIN_PX = 8;
@@ -239,24 +242,103 @@ export default class CheckoutHelper {
         targetWindow.addEventListener('resize', scheduleFollowOpenTooltip, {passive: true});
     }
 
+    // IME composition in progress (Chinese, Japanese, a dead-key accent): swapping its card would drop the unconfirmed text.
+    static #composing = null;
+    static #heldCards = new Map();
+    // Answers whose field a card refresh removed, by input name; put back when the field shows again.
+    static #leftAnswers = {};
+    // Half-typed number or date controls whose field left, by input name: only the node holds their text.
+    static #leftInputs = {};
+
+    static watchComposition() {
+        if (CheckoutHelper.watchingComposition) return;
+        CheckoutHelper.watchingComposition = true;
+        document.addEventListener('compositionstart', (event) => {
+            CheckoutHelper.#composing = event.target;
+        });
+        document.addEventListener('compositionend', () => {
+            CheckoutHelper.#composing = null;
+            const held = Array.from(CheckoutHelper.#heldCards.values());
+            CheckoutHelper.#heldCards.clear();
+            if (held.length) {
+                CheckoutHelper.handleFragments(held);
+            }
+        });
+    }
+
+    // A redrawn summary starts expanded, so the toggle and panel follow the wrapper's closed state.
+    static syncCartItemsState(wrapper) {
+        const closed = wrapper.classList.contains('box_closed');
+        wrapper.querySelectorAll('[data-fluent-cart-checkout-cart-items-toggle]').forEach((toggle) => toggle.setAttribute('aria-expanded', closed ? 'false' : 'true'));
+        // inert takes the links in a closed panel out of the Tab order.
+        wrapper.querySelector('#order_summary_panel')?.toggleAttribute('inert', closed);
+    }
+
     static handleFragments(fragments) {
+        // A card the shopper is composing in waits for compositionend; only its latest version is kept.
+        fragments = fragments.filter((fragment) => {
+            if (typeof fragment.visible !== 'string' || !CheckoutHelper.#composing) return true;
+            const element = document.querySelector(fragment.selector);
+            if (!element?.contains?.(CheckoutHelper.#composing)) return true;
+            CheckoutHelper.#heldCards.set(fragment.selector, fragment);
+            return false;
+        });
         let fargmentsReplaced = false;
+        let cardForm = null;
+        let focus = null;
         
         fragments.forEach((fragment) => {
             const element = document.querySelector(fragment.selector);
             if (!element) return;
-            
-            if (fragment.selector && fragment.type === 'replace') {
-                fargmentsReplaced = true;
+            // `outer`: a custom field slot outside custom cards; the field wrapper itself is swapped, so its input group stays whole.
+            const isSlot = fragment.type === 'outer';
+
+            // A conditional custom card (or field slot) whose server-side part did not change is kept, so typing and focus survive.
+            let typed = null;
+            let unfinished = [];
+            if (typeof fragment.visible === 'string') {
+                if ((isSlot ? element.dataset.fctCfKey : element.dataset.fctVisible) === fragment.visible) return;
+                if (!isSlot) element.dataset.fctVisible = fragment.visible;
+                // The card comes from the cart, which may not have the last keystrokes yet (autosave is debounced).
+                typed = CheckoutHelper.readCustomAnswers(element);
+                // "1e" or a half-typed date reads as "": only the control itself still holds the text.
+                unfinished = Array.from(element.querySelectorAll('[name^="custom_fields["]')).filter((control) => control.validity?.badInput);
+                cardForm = element.closest('form');
+                const active = document.activeElement;
+                if (active?.name && element.contains(active)) {
+                    focus = {card: element, name: active.name, value: active.value, start: active.selectionStart, end: active.selectionEnd};
+                }
             }
             
-            if (fragment.type === 'replace') {
+            if (fragment.selector && (fragment.type === 'replace' || isSlot)) {
+                fargmentsReplaced = true;
+            }
+
+            if (isSlot) {
+                const name = element.dataset.fctCfSlot;
+                element.outerHTML = fragment.content;
+                const fresh = document.querySelector(fragment.selector);
+                // Its error pointed at the old inputs; the card swap drops errors the same way.
+                if (cardForm) clearCustomFieldError(cardForm, `custom_fields[${name}]`);
+                if (focus?.card === element) focus.card = fresh || element;
+                if (fresh && typed) {
+                    CheckoutHelper.restoreCustomAnswers(fresh, typed);
+                    CheckoutHelper.keepUnfinishedInputs(fresh, unfinished, typed);
+                    CheckoutHelper.carryLeftAnswers(fresh, typed);
+                }
+            } else if (fragment.type === 'replace') {
                 // Keep the scrolled line-item list where the shopper left it.
                 const oldLineItems = element.querySelector('.fct_line_items');
                 const savedScrollTop = oldLineItems ? oldLineItems.scrollTop : 0;
                 const lineItemsHadFocus = !!oldLineItems && oldLineItems === document.activeElement;
 
                 element.innerHTML = fragment.content;
+                if (fragment.selector === '[data-fluent-cart-checkout-page-cart-items-wrapper]') CheckoutHelper.syncCartItemsState(element);
+                if (typed) {
+                    CheckoutHelper.restoreCustomAnswers(element, typed);
+                    CheckoutHelper.keepUnfinishedInputs(element, unfinished, typed);
+                    CheckoutHelper.carryLeftAnswers(element, typed);
+                }
 
                 CheckoutHelper.prepareLineItemTooltips(element);
 
@@ -272,6 +354,13 @@ export default class CheckoutHelper {
                 element.insertAdjacentHTML('beforeend', fragment.content);
             }
         });
+
+        if (cardForm) {
+            applyFieldConditions(cardForm);
+        }
+        if (focus) {
+            CheckoutHelper.restoreFocus(focus);
+        }
 
         if (fargmentsReplaced) {
             setTimeout(() => {
@@ -289,8 +378,108 @@ export default class CheckoutHelper {
     }
 
 
+    // Custom answers by input name, as the page shows them.
+    static readCustomAnswers(element) {
+        const answers = {};
+        element.querySelectorAll('[name^="custom_fields["]').forEach((control) => {
+            // A half-typed number ("1e") reads as "": keepUnfinishedInputs() moves the control itself.
+            if (control.validity?.badInput) return;
+            let values = [control.value];
+            if (control.tagName === 'SELECT') {
+                values = Array.from(control.selectedOptions, (option) => option.value);
+            } else if (control.type === 'checkbox' || control.type === 'radio') {
+                values = control.checked ? [control.value] : [];
+            }
+            answers[control.name] = (answers[control.name] || []).concat(values);
+        });
+        return answers;
+    }
+
+    static restoreCustomAnswers(element, answers) {
+        element.querySelectorAll('[name^="custom_fields["]').forEach((control) => {
+            const values = answers[control.name];
+            if (!values || control.type === 'hidden' || control.type === 'file') return;
+            if (control.tagName === 'SELECT') {
+                // defaultSelected too: the searchable select is built from it.
+                Array.from(control.options).forEach((option) => {
+                    option.selected = option.defaultSelected = values.includes(option.value);
+                });
+            } else if (control.type === 'checkbox' || control.type === 'radio') {
+                control.checked = values.includes(control.value);
+            } else {
+                control.value = values[0] ?? '';
+            }
+        });
+    }
+
+    // A field the refresh hid keeps its unsaved text in the page; when it shows again the text returns and is saved.
+    static carryLeftAnswers(element, typed) {
+        const controls = Array.from(element.querySelectorAll('[name^="custom_fields["]'));
+        const names = new Set(controls.map((control) => control.name));
+        Object.keys(typed).forEach((name) => {
+            if (!names.has(name)) CheckoutHelper.#leftAnswers[name] = typed[name];
+        });
+        const back = {};
+        Object.keys(CheckoutHelper.#leftAnswers).forEach((name) => {
+            if (names.has(name) && !(name in typed)) {
+                back[name] = CheckoutHelper.#leftAnswers[name];
+                delete CheckoutHelper.#leftAnswers[name];
+            }
+        });
+        if (!Object.keys(back).length) return;
+        CheckoutHelper.restoreCustomAnswers(element, back);
+        controls.filter((control) => control.name in back).forEach((control) => {
+            control.dispatchEvent?.(new Event('change', {bubbles: true}));
+        });
+    }
+
+    // The old control replaces its new counterpart, taking the new attributes (required, disabled, min, ...).
+    // One whose field left is kept until a later swap brings the field back.
+    static keepUnfinishedInputs(element, inputs, typed) {
+        const controls = Array.from(element.querySelectorAll('[name^="custom_fields["]'));
+        const counterpart = (name) => controls.find((control) => control.name === name);
+        const shown = new Set(inputs.map((input) => input.name).concat(Object.keys(typed)));
+        Object.keys(CheckoutHelper.#leftInputs).forEach((name) => {
+            const kept = CheckoutHelper.#leftInputs[name];
+            if (!shown.has(name) && !counterpart(name)) return;
+            delete CheckoutHelper.#leftInputs[name];
+            // Still unfinished: the node wins over a kept text answer.
+            if (shown.has(name) || !kept.validity?.badInput) return;
+            delete CheckoutHelper.#leftAnswers[name];
+            inputs = inputs.concat(kept);
+        });
+        inputs.forEach((input) => {
+            const fresh = counterpart(input.name);
+            if (!fresh) {
+                CheckoutHelper.#leftInputs[input.name] = input;
+                delete CheckoutHelper.#leftAnswers[input.name];
+                return;
+            }
+            if (fresh.type !== input.type) return;
+            Array.from(input.attributes).forEach(({name}) => fresh.hasAttribute(name) || input.removeAttribute(name));
+            Array.from(fresh.attributes).forEach(({name, value}) => input.setAttribute(name, value));
+            fresh.replaceWith(input);
+        });
+    }
+
+    // Back to the same control, caret included; a radio or checkbox is found by its value too.
+    static restoreFocus(focus) {
+        const control = Array.from(focus.card.querySelectorAll('[name^="custom_fields["]')).find((item) => item.name === focus.name
+            && (!['radio', 'checkbox'].includes(item.type) || item.value === focus.value));
+        if (!control || control.disabled) return;
+        control.focus({preventScroll: true});
+        if (typeof focus.start === 'number' && control.setSelectionRange) {
+            try {
+                control.setSelectionRange(focus.start, focus.end);
+            } catch (error) {
+                // Types such as email have no caret API.
+            }
+        }
+    }
+
     static handleSummaryViewUpdated() {
         // call the ajax route fluent_cart_checkout_routes with the action render_checkout_summary
+        const sequence = saveResponseSequence.next();
         fetch(CheckoutHelper.buildUrl(`${window.fluentcart_checkout_vars.ajaxurl}?action=fluent_cart_checkout_routes&fc_checkout_action=get_checkout_summary_view`).toString(), {
             headers: {
                 'X-WP-Nonce': window.fluentCartRestVars.rest.nonce
@@ -301,7 +490,11 @@ export default class CheckoutHelper {
             return response.json();
         })
         .then(response => {
-            this.handleFragments(response.fragments);
+            // A newer save's fragments are already on the page.
+            if (saveResponseSequence.isStale(sequence)) {
+                return;
+            }
+            this.handleFragments(saveResponseSequence.freshFragments(sequence, response.fragments));
             window.dispatchEvent(new CustomEvent('fluentCartCheckoutDataChanged', {
                 detail: {
                     response: response

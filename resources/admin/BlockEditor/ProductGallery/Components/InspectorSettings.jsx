@@ -6,7 +6,8 @@ import blocktranslate from "@/BlockEditor/BlockEditorTranslator";
 import CustomSelect from "@/BlockEditor/Components/CustomSelect";
 import SelectProductModal from "@/BlockEditor/Components/ProductPicker/SelectProductModal.jsx";
 
-const InspectorSettings = ({ attributes, setAttributes, selectedProduct, setSelectedProduct, isInsideProductInfo }) => {
+// With inner blocks only the product stays: the children carry the other settings.
+const InspectorSettings = ({ attributes, setAttributes, selectedProduct, setSelectedProduct, isInsideProductInfo, hasInnerBlocks }) => {
 
 
     return (
@@ -14,6 +15,7 @@ const InspectorSettings = ({ attributes, setAttributes, selectedProduct, setSele
             <div className="fct-inspector-control-wrap fct-inspector-control-wrap--product-card">
                 <div className="fct-inspector-control-group">
                     <div className="fct-inspector-control-body">
+                        {(!isInsideProductInfo || !hasInnerBlocks) && (
                         <EditorPanel title={blocktranslate('Product')}>
 
                             {/* query type */}
@@ -72,6 +74,7 @@ const InspectorSettings = ({ attributes, setAttributes, selectedProduct, setSele
                             )}
 
 
+                            {!hasInnerBlocks && (
                             <EditorPanelRow>
                                 <span className="fct-inspector-control-label">
                                     {blocktranslate('Enable image zoom')}
@@ -85,9 +88,12 @@ const InspectorSettings = ({ attributes, setAttributes, selectedProduct, setSele
                                     />
                                 </div>
                             </EditorPanelRow>
+                            )}
 
                         </EditorPanel>
+                        )}
 
+                        {!hasInnerBlocks && (
                         <EditorPanel title={blocktranslate('Thumbnail Settings')}>
 
                             <EditorPanelRow>
@@ -145,7 +151,30 @@ const InspectorSettings = ({ attributes, setAttributes, selectedProduct, setSele
                                 </div>
                             </EditorPanelRow>
 
+                            <EditorPanelRow>
+                                <span className="fct-inspector-control-label">
+                                    {blocktranslate('Thumbnails')}
+                                </span>
+                                <div className="actions">
+                                    <CustomSelect
+                                        customKeys={{
+                                            key: 'value',
+                                            label: 'label'
+                                        }}
+                                        defaultValue={attributes.thumbnailMode}
+                                        options={[
+                                            {label: blocktranslate('All images'), value: 'all'},
+                                            {label: blocktranslate('Selected variation only'), value: 'by-variants'},
+                                        ]}
+                                        onChange={function (value) {
+                                            setAttributes({thumbnailMode: value});
+                                        }}
+                                    />
+                                </div>
+                            </EditorPanelRow>
+
                         </EditorPanel>
+                        )}
                     </div>
                 </div>
 

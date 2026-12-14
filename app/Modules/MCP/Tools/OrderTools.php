@@ -2,15 +2,19 @@
 
 namespace FluentCart\App\Modules\MCP\Tools;
 
+use FluentCart\App\App;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Helpers\Status;
+use FluentCart\App\Hooks\Handlers\ShortCodes\ReceiptHandler;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Modules\MCP\Support\AdvancedSearch;
 use FluentCart\App\Modules\MCP\Support\MCPHelper;
 use FluentCart\App\Modules\MCP\Support\PermissionGate;
 use FluentCart\App\Modules\MCP\Support\WriteGuard;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\DateTime\DateTime;
+use FluentCart\App\Services\OrderService;
 use FluentCart\App\Services\Payments\Refund;
 use FluentCart\Api\Resource\OrderResource;
 use FluentCart\Framework\Support\Arr;
@@ -19,7 +23,8 @@ use FluentCart\Framework\Support\Arr;
  * Order tools — find orders, then load one fully.
  *
  * Read surface (this file): list-orders (compact, filterable), get-order
- * (one order, include[]-driven), get-order-activity (the audit timeline).
+ * (one order, include[]-driven), get-order-activity (the audit timeline),
+ * get-order-receipt (receipt PDF and page links).
  *
  * Parameter design notes for the agent's sake:
  *  - list-orders takes FLAT, enum-constrained filters (status, payment_status,
@@ -104,7 +109,7 @@ class OrderTools
                         'invoice_no' => ['type' => 'string'],
                         'include'    => [
                             'type'        => 'array',
-                            'description' => 'Optional heavier sections. items + customer are always included.',
+                            'description' => 'Optional heavier sections. items + customer are always included. custom_fields file answers carry a signed download_url that needs no login, opens in a browser, and expires at expires_at.',
                             'items'       => ['type' => 'string', 'enum' => self::includeSections()],
                         ],
                         'fields'     => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Optional: return only these top-level keys to shrink the payload (order_id is always kept). e.g. status, payment_status, totals, items, customer. Applies after include[]. Omit for the full record.'],
@@ -129,6 +134,24 @@ class OrderTools
                     'required' => ['order_id'],
                 ],
                 'execute_callback'    => [self::class, 'getOrderActivity'],
+                'permission_callback' => function () {
+                    return PermissionGate::can('orders/view');
+                },
+                'annotations' => ['readonly' => true],
+            ],
+
+            'fluent-cart/get-order-receipt' => [
+                'label'       => 'Get Order Receipt',
+                'description' => 'PDF receipt for one order: a download link to the receipt PDF and a link to the receipt web page. Use it to collect receipts for bookkeeping. The links work without login for a paid order. Needs FluentCart Pro and the Fluent PDF plugin. Identify the order by order_id (numeric, from list-orders) OR uuid OR invoice_no.',
+                'input_schema' => [
+                    'type'       => 'object',
+                    'properties' => [
+                        'order_id'   => ['type' => 'integer', 'description' => 'Numeric order id as returned by list-orders.'],
+                        'uuid'       => ['type' => 'string'],
+                        'invoice_no' => ['type' => 'string'],
+                    ],
+                ],
+                'execute_callback'    => [self::class, 'getOrderReceipt'],
                 'permission_callback' => function () {
                     return PermissionGate::can('orders/view');
                 },
@@ -523,6 +546,13 @@ class OrderTools
         if (in_array('subscriptions', $include, true)) {
             $data['subscriptions'] = self::subscriptionsBlock($order);
         }
+        $meta = [];
+        if (in_array('custom_fields', $include, true)) {
+            $data['custom_fields'] = self::customFieldsBlock($order);
+            if (in_array('file', array_column($data['custom_fields'], 'type'), true)) {
+                $meta['notes'][] = 'File answers: download_url is a signed link. It needs no login and opens in a browser, so you can fetch it or give it to the user. Anyone with the link can download the file until expires_at (UTC). Call get-order again for a fresh link.';
+            }
+        }
 
         /**
          * The assembled get-order payload, for add-on sections registered through
@@ -543,7 +573,34 @@ class OrderTools
         // include[] sections; order_id is always kept.
         $fields = isset($params['fields']) ? $params['fields'] : null;
 
-        return MCPHelper::envelope(self::label($order, $order->customer), MCPHelper::pickFields($data, $fields, ['order_id']));
+        return MCPHelper::envelope(self::label($order, $order->customer), MCPHelper::pickFields($data, $fields, ['order_id']), $meta);
+    }
+
+    // Admin view: hidden answers kept. A file is name, size and a signed download link, never a stored path.
+    private static function customFieldsBlock($order)
+    {
+        $answers = CheckoutCustomFieldService::getDisplayAnswers($order->getMeta('custom_fields_data'));
+
+        return array_map(function ($answer, $name) use ($order) {
+            $value = Arr::get($answer, 'value');
+            if (Arr::get($answer, 'type') === 'file') {
+                $files = (array) $value; // Keep the stored keys: the download link looks the file up by them.
+                $value = array_map(function ($file, $index) use ($order, $name) {
+                    $link = CheckoutCustomFieldService::getSignedFileUrl($order, (string) $name, $index);
+                    return Arr::only((array) $file, ['name', 'size']) + [
+                        'download_url' => $link['url'],
+                        'expires_at'   => MCPHelper::toIso8601(gmdate('Y-m-d H:i:s', $link['valid_till'])),
+                    ];
+                }, $files, array_keys($files));
+            }
+
+            return [
+                'name'  => (string) $name,
+                'label' => Arr::get($answer, 'label'),
+                'type'  => Arr::get($answer, 'type'),
+                'value' => $value,
+            ];
+        }, array_values($answers), array_keys($answers));
     }
 
     /**
@@ -560,7 +617,7 @@ class OrderTools
      */
     private static function includeSections()
     {
-        $sections = ['transactions', 'refunds', 'addresses', 'coupons', 'subscriptions'];
+        $sections = ['transactions', 'refunds', 'addresses', 'coupons', 'subscriptions', 'custom_fields'];
 
         /**
          * Extra include[] section names for get-order.
@@ -572,6 +629,45 @@ class OrderTools
         $sections = apply_filters('fluent_cart/mcp_order_include_sections', $sections);
 
         return array_values(array_unique(array_map('strval', (array) $sections)));
+    }
+
+    // -----------------------------------------------------------------
+    // get-order-receipt
+    // -----------------------------------------------------------------
+
+    public static function getOrderReceipt($params = [])
+    {
+        $order = self::resolveOrder($params);
+        if (is_wp_error($order)) {
+            return $order;
+        }
+
+        if (!OrderService::canGenerateReceiptPdf()) {
+            return App::isProActive()
+                ? MCPHelper::error('not_available', 'Receipt PDFs need the Fluent PDF plugin, which is not active on this store.')
+                : MCPHelper::error('pro_required', 'Receipt PDFs need FluentCart Pro and the Fluent PDF plugin.');
+        }
+
+        $data = [
+            'order_id'       => (int) $order->id,
+            'number'         => $order->invoice_no ? $order->invoice_no : null,
+            'payment_status' => $order->payment_status,
+            'pdf_url'        => $order->getReceiptDownloadUrl(),
+            'receipt_url'    => $order->getReceiptViewUrl(),
+            'file_name'      => ReceiptHandler::getDownloadFileName($order),
+        ];
+
+        $meta = [];
+        // Mirrors ReceiptHandler: an unpaid order's receipt opens without login only for 2 hours.
+        if ($order->payment_status !== Status::PAYMENT_PAID) {
+            $meta['warnings'] = [
+                'This order is not paid, so the links open without login only within 2 hours of the order being placed. After that, open them as a logged-in store admin.',
+            ];
+        }
+
+        $order->load('customer');
+
+        return MCPHelper::envelope(self::label($order, $order->customer), $data, $meta);
     }
 
     private static function resolveOrder($params)

@@ -16,7 +16,7 @@ const {
 } = wp.components;
 const {useState} = wp.element;
 
-const InspectorSettings = ({ attributes, setAttributes, selectedVariant }) => {
+const InspectorSettings = ({ attributes, setAttributes, selectedVariant, insideBuySection = false }) => {
 
     const [ isSelectingProduct, setIsSelectingProduct ] = useState( false );
 
@@ -70,6 +70,7 @@ const InspectorSettings = ({ attributes, setAttributes, selectedVariant }) => {
                     help={blocktranslate("Open checkout in a modal instead of navigating to the product page.")}
                 />
 
+                {!insideBuySection && (
                 <>
 
                     <p>{blocktranslate("Select a specific product variation for this button.", 'fluent-cart')}</p>
@@ -96,6 +97,7 @@ const InspectorSettings = ({ attributes, setAttributes, selectedVariant }) => {
 
 
                 </>
+                )}
 
             </PanelBody>
         </InspectorControls>

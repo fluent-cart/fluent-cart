@@ -4,6 +4,14 @@ import Lightbox from "./lightbox/lightbox";
 // custom properties and lets the GC collect entries when elements are removed.
 const galleryControllers = new WeakMap();
 
+// The same thumb in another Gallery Controls strip of the gallery.
+const thumbKey = (btn) => (btn.dataset.fctVideoMediaId !== undefined
+    ? 'video:' + btn.dataset.fctVideoMediaId
+    : [btn.dataset.variationId, btn.dataset.mediaId, btn.dataset.url].join('|'));
+
+// Every variation a thumb's image belongs to; an advanced image prints once for all of them.
+const thumbVariantIds = (btn) => (btn.dataset.variationIds || btn.dataset.variationId || '').split(',');
+
 window.addEventListener("fluent_cart_app_loaded", function (event) {
     document.querySelectorAll('[data-fluent-cart-product-gallery-wrapper]').forEach((container, index) => {
         new window.FluentCartImageGallery().init(container);
@@ -16,15 +24,21 @@ window.addEventListener('fluentCartSingleProductModalOpened', function (event) {
         enableZoom = true;
     }
 
-    document.querySelectorAll('[data-fluent-cart-product-gallery-wrapper]').forEach((container, index) => {
-        new window.FluentCartImageGallery().init(container, enableZoom);
-    });
+    // A reinit root may hold replaced children: rebind every gallery in it. Otherwise only the new ones,
+    // since re-binding the page's would reset their state and zoom.
+    const selector = '[data-fluent-cart-product-gallery-wrapper]';
+    const root = event.detail?.root;
+    const galleries = root ? [...(root.matches?.(selector) ? [root] : []), ...root.querySelectorAll(selector)]
+        : [...document.querySelectorAll(selector)].filter((container) => !galleryControllers.has(container));
+    galleries.forEach((container) => new window.FluentCartImageGallery().init(container, enableZoom));
 });
 
 export default class ImageGallery {
-    #imgContainer;
+    // A gallery may hold several Gallery Content images and Gallery Controls strips; each strip drives every image.
+    #images = [];
+    #strips = [];
     #lightBox;
-    #zoomer;
+    #zoomers = [];
     #lightBoxImages;
     #currentlySelectedVariationId = 0;
     #enableZoom;
@@ -32,6 +46,8 @@ export default class ImageGallery {
     #thumbnailControlsWrapper;
     #productId;
     #thumbnailMode = 'all'; // all or by-variants
+    // The variant a "Selected variation only" strip shows.
+    #selectedVariantId = 0;
     #resizeController = null;
     // Advanced variation gallery grouping
     #primaryTermVariantMap = null; // { termId: [variantId, ...] } for the primary attribute group
@@ -48,13 +64,20 @@ export default class ImageGallery {
         this.container = container;
         this.#productId = this.container.getAttribute('data-product-id');
 
-        // Get thumbnail mode from container attribute
-        this.#thumbnailMode = this.container.getAttribute('data-thumbnail-mode') || 'all';
-
         this.#enableZoom = enableZoom;
         this.#thumbnailControls = this.findInContainer('[data-fluent-cart-thumb-control-button]');
-        this.#thumbnailControlsWrapper = this.findOneInContainer('[data-fluent-cart-single-product-page-product-thumbnail-controls]');
-        this.#imgContainer = this.findOneInContainer('[data-fluent-cart-single-product-page-product-thumbnail]');
+        this.#strips = [...this.findInContainer('[data-fluent-cart-single-product-page-product-thumbnail-controls]')];
+        this.#thumbnailControlsWrapper = this.#strips[0] || null;
+        // Each strip filters by its own mode; the lightbox follows the first strip's. A strip without one shows all.
+        this.#thumbnailMode = this.#thumbnailControlsWrapper?.getAttribute('data-thumbnail-mode') || 'all';
+        this.#selectedVariantId = this.#byVariantStrips()[0]?.getAttribute('data-selected-variation-id') || 0;
+        this.#images = [...this.findInContainer('[data-fluent-cart-single-product-page-product-thumbnail]')];
+
+        try {
+            this.#variantFirstMediaMap = JSON.parse(this.#galleryData('data-variant-first-media-map') || 'null');
+        } catch (e) {
+            this.#variantFirstMediaMap = null;
+        }
 
         this.#listenForVariationChange();
 
@@ -67,6 +90,20 @@ export default class ImageGallery {
         this.#setupThumbnailControls();
         this.#initScrollableThumbs();
         this.#initSeeMoreButton();
+        this.#startOnPickedVariant();
+    }
+
+    // ?selected= picks a variant before this gallery listens: start the filtered strips on the picked one.
+    #startOnPickedVariant() {
+        if (this.#primaryTermVariantMap || !this.#byVariantStrips().length) return;
+        const scope = this.container.closest('[data-fluent-cart-single-product-page]') || document;
+        const picked = [...scope.querySelectorAll('.selected[data-fluent-cart-product-variant]')]
+            .find(btn => btn.closest('[data-product-id]')?.getAttribute('data-product-id') === this.#productId);
+        const highlighted = this.#byVariantStrips().some(strip => this.#getVisibleThumbnails(strip).some(btn => btn.classList.contains('active')));
+        if (picked && (String(picked.dataset.cartId) !== String(this.#selectedVariantId) || !highlighted)) {
+            this.#currentlySelectedVariationId = picked.dataset.cartId;
+            this.#showVariant(picked.dataset.cartId);
+        }
     }
 
     #initAdvVariationGallery() {
@@ -77,16 +114,9 @@ export default class ImageGallery {
         //   data-variation-map     — { "termA_termB": variantId, ... }
         // From these we derive primaryTermVariantMap = { termId: [variantId, ...] }
         // so thumbnails can be activated by primary-group term instead of by variant ID.
-        // Scope the lookup to THIS product's root. The gallery wrapper and the
-        // pricing section are siblings under [data-fluent-cart-single-product-page],
-        // so closest() from the gallery can't reach the pricing section. A bare
-        // document.querySelector would grab the FIRST pricing section in the page —
-        // wrong product when the modal is appended after a background product, which
-        // leaves #primaryTermVariantMap null and breaks thumbnail activation.
-        const productRoot = this.container.closest('[data-fluent-cart-single-product-page]');
-        const scope = productRoot || document;
-
-        const variationWrap = scope.querySelector('[data-primary-group-id]');
+        // The gallery and the selector are siblings; a standalone gallery searches the page, so match the product.
+        const scope = this.container.closest('[data-fluent-cart-single-product-page]') || document;
+        const variationWrap = scope.querySelector(`[data-primary-group-id][data-product-id="${this.#productId}"]`);
 
         if (!variationWrap) return;
         const primaryGroupId = parseInt(variationWrap.getAttribute('data-primary-group-id') || '0', 10);
@@ -119,18 +149,6 @@ export default class ImageGallery {
 
         this.#primaryTermVariantMap = primaryTermVariantMap;
 
-        // Read the variant → first-media map emitted by PHP on the controls wrapper.
-        try {
-            const rawJson = this.#thumbnailControlsWrapper
-                ? this.#thumbnailControlsWrapper.getAttribute('data-variant-first-media-map')
-                : null;
-            if (rawJson) {
-                this.#variantFirstMediaMap = JSON.parse(rawJson);
-            }
-        } catch (e) {
-            this.#variantFirstMediaMap = null;
-        }
-
         // Activate the thumbnail for the initially selected primary-group term.
         // AdvancedVariationSelector may fire its default-selection event before this
         // listener is registered, so we read the current DOM state directly.
@@ -151,7 +169,10 @@ export default class ImageGallery {
             }
         }
         if (initialSelectedTermId) {
+            // The picked colour may not be the one the server filtered for (?selected=).
+            this.updateGalleryByVariation(primaryTermVariantMap[initialSelectedTermId]?.[0] ?? 0);
             this.#filterGalleryByPrimaryTerm(initialSelectedTermId);
+            this.#selectFirstShared(this.#variantGroup(this.#selectedVariantId));
         }
     }
 
@@ -173,7 +194,7 @@ export default class ImageGallery {
 
         const termVariantIds = new Set((this.#primaryTermVariantMap[this.#currentPrimaryTermId] || []).map(String));
         const matchingThumb = termVariantIds.size
-            ? visibleThumbnails.find(btn => termVariantIds.has(btn.getAttribute('data-variation-id') || ''))
+            ? visibleThumbnails.find(btn => thumbVariantIds(btn).some(id => termVariantIds.has(id)))
             : null;
 
         if (matchingThumb) {
@@ -190,21 +211,18 @@ export default class ImageGallery {
     // the product placeholder the renderer emits when the product has no image) and
     // clear any active thumbnail, since no term/variant thumbnail represents it.
     #resetMainImageToDefault() {
-        const productThumbnail = this.findOneInContainer('[data-fluent-cart-single-product-page-product-thumbnail]');
-        if (!productThumbnail) return;
-
-        const defaultUrl = productThumbnail.dataset.defaultImageUrl;
+        const defaultUrl = this.#images[0]?.dataset.defaultImageUrl;
         if (!defaultUrl) return;
 
         // The gallery's default view can be a video (a video-only product, or a
         // video the store put in front of every image): restore it, not the image.
-        const defaultVideo = this.#getVideoRegion()?.dataset.fctVideoDefault;
+        const defaultVideo = this.#getVideoRegions()[0]?.dataset.fctVideoDefault;
         if (defaultVideo) {
             this.#showInlineVideo(defaultVideo, { play: false });
         } else {
             this.#hideInlineVideo();
         }
-        productThumbnail.setAttribute('src', defaultUrl);
+        this.#images.forEach(image => image.setAttribute('src', defaultUrl));
 
         this.#thumbnailControls.forEach(ctrl => {
             const isDefaultVideo = defaultVideo && ctrl.dataset.fctVideoMediaId === String(defaultVideo);
@@ -223,7 +241,6 @@ export default class ImageGallery {
     // For simple variation products (no map), falls back to lightbox URL lookup.
     #activateFirstThumbForVariant(variantId) {
         const visibleThumbnails = this.#getVisibleThumbnails();
-        if (!visibleThumbnails.length) return;
 
         if (this.#variantFirstMediaMap) {
             const firstMedia = this.#variantFirstMediaMap[String(variantId)];
@@ -243,11 +260,13 @@ export default class ImageGallery {
             }
             if (matchingThumb) {
                 this.#handleThumbnailChange(matchingThumb);
-            } else {
+            } else if (!this.#showVariantImage(variantId)) {
                 this.#resetMainImageToDefault();
             }
             return;
         }
+
+        if (!visibleThumbnails.length) return;
 
         // Simple variation fallback — URL match via lightbox images
         const variantLightboxImages = this.#lightBoxImages?.[String(variantId)];
@@ -271,11 +290,15 @@ export default class ImageGallery {
 
         const flushGalleryUpdate = () => {
             rafScheduled = false;
+            // A colour picked without a full combination filters by the colour's variants.
+            const variantId = pendingVariantId ?? this.#primaryTermVariantMap[pendingTermId]?.[0] ?? 0;
+            this.updateGalleryByVariation(variantId);
             if (pendingVariantId !== null) {
                 this.#activateFirstThumbForVariant(pendingVariantId);
             } else if (pendingTermId !== null) {
                 this.#filterGalleryByPrimaryTerm(pendingTermId);
             }
+            this.#selectFirstShared(this.#variantGroup(variantId));
             pendingTermId    = null;
             pendingVariantId = null;
         };
@@ -294,10 +317,7 @@ export default class ImageGallery {
                 return;
             }
 
-            this.updateGalleryByVariation(this.#currentlySelectedVariationId);
-
-            const variationControlButtons = this.#thumbnailControlsWrapper?.querySelectorAll(`[data-fluent-cart-thumb-control-button][data-variation-id="${this.#currentlySelectedVariationId}"]`);
-            this.#setupControlWrapper(variationControlButtons);
+            this.#showVariant(this.#currentlySelectedVariationId);
         }, { signal });
 
         window.addEventListener("fluentCartAdvVariationImageChanged", (event) => {
@@ -314,12 +334,17 @@ export default class ImageGallery {
             }
 
             // Fallback for non-adv products: direct src swap
-            const productThumbnail = this.findOneInContainer('[data-fluent-cart-single-product-page-product-thumbnail]');
-            if (productThumbnail) {
+            if (this.#images.length) {
                 this.#hideInlineVideo();
-                productThumbnail.setAttribute('src', event.detail.url);
+                this.#images.forEach(image => image.setAttribute('src', event.detail.url));
             }
         }, { signal });
+    }
+
+    #showVariant(variantId) {
+        this.updateGalleryByVariation(variantId);
+        this.#setupControlWrapper(this.findInContainer(`[data-fluent-cart-thumb-control-button][data-variation-id="${variantId}"]`));
+        this.#selectFirstShared(this.#variantGroup(variantId));
     }
 
     #setup() {
@@ -331,23 +356,17 @@ export default class ImageGallery {
         } else {
             this.#currentlySelectedVariationId = controlButtons?.[0]?.dataset?.variationId || 0;
         }
-        this.updateGalleryByVariation(this.#currentlySelectedVariationId);
     }
 
 
     #initImageGallery() {
-        if(this.#imgContainer){
-            this.#imgContainer.removeEventListener('click', this.#openLightBox.bind(this));
-        }
         this.#lightBox = new Lightbox({}, []);
-        if (this.#imgContainer){
-            this.#imgContainer.addEventListener('click', this.#openLightBox.bind(this));
-        }
+        this.#images.forEach(image => image.addEventListener('click', this.#openLightBox.bind(this), { signal: this.#resizeController.signal }));
     }
 
 
     #openLightBox(event) {
-        const imageParentContainer = this.#imgContainer.parentElement;
+        const imageParentContainer = event.currentTarget.parentElement;
 
         // Check if position is already relative
         const originalPosition = imageParentContainer.style.position;
@@ -371,9 +390,7 @@ export default class ImageGallery {
         overlayDiv.style.zIndex = '99999';
         document.body.appendChild(overlayDiv);
 
-        if (this.#zoomer && this.#zoomer.closezoom) {
-            this.#zoomer.closezoom();
-        }
+        this.#zoomers.forEach(zoomer => zoomer?.closezoom?.());
 
         setTimeout(() => {
             if (overlayDiv.parentNode) {
@@ -389,8 +406,12 @@ export default class ImageGallery {
         const target = event.target;
 
         let lightboxAlbum = this.#getLightboxAlbumByMode();
-
-        const imageIndex = this.#getImageIndexFromAlbum(lightboxAlbum, target.getAttribute('src'));
+        let imageIndex = this.#getImageIndexFromAlbum(lightboxAlbum, target.getAttribute('src'));
+        // An unfiltered strip can show another variant's image.
+        if (imageIndex < 0) {
+            lightboxAlbum = this.#getAllImagesForLightbox();
+            imageIndex = this.#getImageIndexFromAlbum(lightboxAlbum, target.getAttribute('src'));
+        }
         if (imageIndex > -1) {
             this.#lightBox.setAlbum(lightboxAlbum);
             this.#lightBox.start(imageIndex, () => {
@@ -398,47 +419,31 @@ export default class ImageGallery {
         }
     }
 
-    #getLightboxAlbumByMode() {
-        if (this.#thumbnailMode === 'all') {
+    #getLightboxAlbumByMode(mode = this.#thumbnailMode) {
+        let allowedVariantIds = null;
+        if (mode === 'by-variants') {
+            allowedVariantIds = this.#variantGroup(this.#selectedVariantId);
+        } else if (this.#currentPrimaryTermId && this.#primaryTermVariantMap) {
             // Advanced variation with active color filter: show only that group's images
-            if (this.#currentPrimaryTermId && this.#primaryTermVariantMap) {
-                const allowedVariantIds = new Set((this.#primaryTermVariantMap[this.#currentPrimaryTermId] || []).map(String));
-                if (allowedVariantIds.size) {
-                    const seen = new Set();
-                    const termAlbum = [];
-                    Object.entries(this.#lightBoxImages).forEach(([varId, images]) => {
-                        // Include this term's variants AND the shared default /
-                        // featured images (variation 0), so the featured image is
-                        // viewable in the lightbox too — matching the by-variants
-                        // branch below, which already merges variation 0.
-                        if (allowedVariantIds.has(varId) || varId === '0') {
-                            images.forEach(img => {
-                                if (!seen.has(img.link)) {
-                                    seen.add(img.link);
-                                    termAlbum.push(img);
-                                }
-                            });
+            allowedVariantIds = new Set((this.#primaryTermVariantMap[this.#currentPrimaryTermId] || []).map(String));
+        }
+        if (allowedVariantIds?.size) {
+            const seen = new Set();
+            const termAlbum = [];
+            Object.entries(this.#lightBoxImages).forEach(([varId, images]) => {
+                // The shared images (variation 0) too, so the featured image is viewable.
+                if (allowedVariantIds.has(varId) || varId === '0') {
+                    images.forEach(img => {
+                        if (!seen.has(img.link)) {
+                            seen.add(img.link);
+                            termAlbum.push(img);
                         }
                     });
-                    if (termAlbum.length > 0) return termAlbum;
                 }
-            }
-            return this.#getAllImagesForLightbox();
-        } else {
-            // Show only current variation + default images (by-variants mode)
-            let lightboxAlbum = this.#lightBoxImages[this.#currentlySelectedVariationId];
-            let defaultLightboxAlbum = this.#lightBoxImages[0];
-
-            if (lightboxAlbum && defaultLightboxAlbum) {
-                lightboxAlbum = [...lightboxAlbum, ...defaultLightboxAlbum];
-            }
-
-            if (!lightboxAlbum || lightboxAlbum.length === 0) {
-                lightboxAlbum = this.#lightBoxImages[0];
-            }
-
-            return lightboxAlbum;
+            });
+            if (termAlbum.length > 0) return termAlbum;
         }
+        return this.#getAllImagesForLightbox();
     }
 
     #getAllImagesForLightbox() {
@@ -450,7 +455,10 @@ export default class ImageGallery {
             if (addedVariationIds.has(key)) return;
             addedVariationIds.add(key);
             if (Array.isArray(images)) {
-                images.forEach(img => allImages.push(img));
+                // An image of several variations is listed under each.
+                images.forEach(img => {
+                    if (!allImages.some(one => one.link === img.link)) allImages.push(img);
+                });
             }
         };
 
@@ -472,48 +480,80 @@ export default class ImageGallery {
         return allImages.length > 0 ? allImages : this.#lightBoxImages[0] || [];
     }
 
+    // Filters each "Selected variation only" strip to the variant and the shared images (variation 0), as the server renders it.
     updateGalleryByVariation(variationId = 0) {
-        // If thumbnail mode is 'all', show all thumbnails — BUT if an advanced
-        // variation gallery filter is active, respect the existing filter instead
-        // of un-hiding everything.
-        if (this.#thumbnailMode === 'all') {
-            if (this.#primaryTermVariantMap) {
-                return; // thumbnail activation is managed by #filterGalleryByPrimaryTerm / #activateFirstThumbForVariant
+        this.#selectedVariantId = variationId;
+        const ids = this.#variantGroup(variationId);
+
+        this.#byVariantStrips().forEach(strip => {
+            const thumbs = [...strip.querySelectorAll('[data-fluent-cart-thumb-control-button]:not([data-fct-video-media-id])')];
+            let shown = thumbs.filter(btn => thumbVariantIds(btn).some(id => id === '0' || ids.has(id)));
+            if (!shown.length) shown = thumbs;
+            const max = parseInt(strip.getAttribute('data-max-thumbnails'), 10) || shown.length;
+            thumbs.forEach(btn => {
+                const index = shown.indexOf(btn);
+                btn.classList.toggle('is-hidden', index < 0 || index >= max);
+            });
+
+            const seeMore = strip.querySelector('[data-fluent-cart-gallery-see-more]');
+            if (seeMore) {
+                const more = Math.max(shown.length - max, 0);
+                seeMore.classList.toggle('is-hidden', !more);
+                const count = seeMore.querySelector('.fct-see-more-count');
+                if (count) count.textContent = String(more);
+                seeMore.setAttribute('aria-label', (seeMore.getAttribute('aria-label') || '').replace(/\d+/, more));
             }
-            const allThumbnails = this.findInContainer('[data-fluent-cart-thumb-control-button]');
-            allThumbnails.forEach(img => img.classList.remove('is-hidden'));
-            return; // Don't hide any thumbnails
-        }
+        });
+        this.#keepStripsReachable();
+    }
 
-        // Original behavior for 'by-variants' mode
-        const variationImages = this.findInContainer(`[data-fluent-cart-thumb-control-button][data-variation-id="${variationId}"]`);
-        if (variationImages.length > 0) {
-            const otherImages = this.findInContainer(`[data-fluent-cart-thumb-control-button][data-variation-id]:not([data-variation-id="${variationId}"])`);
-            otherImages.forEach(img => img.classList.add('is-hidden'));
-            variationImages.forEach(img => img.classList.remove('is-hidden'));
-        }
+    #byVariantStrips() {
+        return this.#strips.filter(strip => strip.getAttribute('data-thumbnail-mode') === 'by-variants');
+    }
 
-        const defaultImages = this.findInContainer(`[data-fluent-cart-thumb-control-button][data-variation-id="0"]`);
-        defaultImages.forEach(img => img.classList.remove('is-hidden'));
+    // An advanced variant's colour shares its images, printed once under one of the colour's variants.
+    #variantGroup(variantId) {
+        const id = String(variantId);
+        const ids = new Set([id]);
+        Object.values(this.#primaryTermVariantMap || {}).forEach(list => {
+            if (list.map(String).includes(id)) list.forEach(one => ids.add(String(one)));
+        });
+        return ids;
+    }
+
+    // A variant without images of its own leaves a strip of shared images: select its first.
+    #selectFirstShared(ids) {
+        this.#byVariantStrips().forEach(strip => {
+            const thumbs = [...strip.querySelectorAll('[data-fluent-cart-thumb-control-button]')];
+            if (thumbs.some(btn => thumbVariantIds(btn).some(id => id !== '0' && ids.has(id)))) return;
+            const visible = this.#getVisibleThumbnails(strip);
+            if (visible.length && !visible.some(btn => btn.classList.contains('active'))) {
+                this.#handleThumbnailChange(visible[0]);
+            }
+        });
     }
 
     #initImageZoom() {
-        const zoomEnabledOnPage = window.fluentcart_single_product_vars.enable_image_zoom === 'yes';
+        const zoomEnabledOnPage = window.fluentcart_single_product_vars?.enable_image_zoom === 'yes';
+        const zoomEnabledOnGallery = this.container.getAttribute('data-enable-zoom') !== 'no';
 
-        if (zoomEnabledOnPage && this.#enableZoom) {
-            if (this.#zoomer == null && this.#imgContainer) {
+        if (zoomEnabledOnPage && zoomEnabledOnGallery && this.#enableZoom) {
+            if (!this.#zoomers.length && this.#images.length) {
                 window.onload = function () {
                     // Select your main image and any gallery thumbnails
                 };
 
-                this.#zoomer = xZoom(this.#imgContainer, {
-                    tint: false,
-                    Yoffset: 120,
-                    zoomWidth: 500,
-                    zoomHeight: 400,
-                    position: 'inside',
-                    lensSize: 300,
-                });
+                // Each Gallery Content block can turn zoom off; missing = on, so builder markup keeps zooming.
+                this.#zoomers = this.#images
+                    .filter(image => image.closest('.fct-product-gallery-thumb')?.getAttribute('data-enable-zoom') !== 'no')
+                    .map(image => xZoom(image, {
+                        tint: false,
+                        Yoffset: 120,
+                        zoomWidth: 500,
+                        zoomHeight: 400,
+                        position: 'inside',
+                        lensSize: 300,
+                    }));
             }
         }
     }
@@ -525,12 +565,14 @@ export default class ImageGallery {
         return album.findIndex(item => item.link === imageSrc);
     }
 
+    // A gallery nested inside this one (e.g. another product's, through Product Info) binds its own parts.
     findInContainer(selector) {
-        return this.container.querySelectorAll(selector);
+        return [...this.container.querySelectorAll(selector)]
+            .filter(el => el.closest('[data-fluent-cart-product-gallery-wrapper]') === this.container);
     }
 
     findOneInContainer(selector) {
-        return this.container.querySelector(selector);
+        return this.findInContainer(selector)[0] || null;
     }
 
 
@@ -543,11 +585,11 @@ export default class ImageGallery {
 
         // Use JSON attribute when max thumbnails is limiting visible buttons
         // (more images in JSON than buttons in DOM means some are hidden)
-        const allImagesJson = this.#thumbnailControlsWrapper?.getAttribute('data-all-gallery-images');
+        const allImagesJson = this.#galleryData('data-all-gallery-images');
         if (allImagesJson) {
             try {
                 const allImages = JSON.parse(allImagesJson);
-                const imageControlCount = this.findInContainer('[data-fluent-cart-thumb-control-button]:not([data-fct-video-media-id])').length;
+                const imageControlCount = this.#thumbnailControlsWrapper?.querySelectorAll('[data-fluent-cart-thumb-control-button]:not([data-fct-video-media-id])').length || 0;
                 if (allImages.length > imageControlCount) {
                     allImages.forEach((img) => {
                         const variationId = (img.variation_id != null && img.variation_id !== '') ? String(img.variation_id) : '0';
@@ -567,24 +609,25 @@ export default class ImageGallery {
         // Default: gather images from thumbnail buttons in the DOM
         if (this.#thumbnailControls.length > 0) {
             this.#thumbnailControls.forEach((control, index) => {
-                const variationId = control.dataset.variationId.toString();
                 const image = control.querySelector('[data-fluent-cart-single-product-page-product-thumbnail-controls-thumb]');
 
                 if (!image) {
                     return;
                 }
 
-                if (!lightBoxImages.hasOwnProperty(variationId)) {
-                    lightBoxImages[variationId] = [];
-                }
+                thumbVariantIds(control).forEach(variationId => {
+                    if (!lightBoxImages.hasOwnProperty(variationId)) {
+                        lightBoxImages[variationId] = [];
+                    }
 
-                if (this.#getImageIndexFromAlbum(lightBoxImages[variationId], image.src) === -1) {
-                    lightBoxImages[variationId].push({
-                        alt: image.alt,
-                        link: image.src,
-                        title: image.alt
-                    });
-                }
+                    if (this.#getImageIndexFromAlbum(lightBoxImages[variationId], image.src) === -1) {
+                        lightBoxImages[variationId].push({
+                            alt: image.alt,
+                            link: image.src,
+                            title: image.alt
+                        });
+                    }
+                });
             });
         }
 
@@ -601,7 +644,28 @@ export default class ImageGallery {
             control.click();
             control.classList.add('active');
             this.#setThumbImage(control);
+        } else {
+            this.#showVariantImage(this.#currentlySelectedVariationId);
         }
+    }
+
+    // No strip thumb shows the variant's image (no strip, or cut by its limit), so show it from the map.
+    #showVariantImage(variantId) {
+        const url = this.#variantFirstMediaMap?.[String(variantId)]?.url;
+        if (!url || !this.#images.length) return false;
+
+        this.#hideInlineVideo();
+        this.#images.forEach(image => image.setAttribute('src', url));
+        this.#thumbnailControls.forEach(ctrl => {
+            ctrl.classList.remove('active');
+            ctrl.setAttribute('aria-pressed', 'false');
+        });
+        return true;
+    }
+
+    // The strip carries the image data; a gallery of inner blocks also has it on the wrapper, for when there is no strip.
+    #galleryData(name) {
+        return this.#thumbnailControlsWrapper?.getAttribute(name) ?? this.container.getAttribute(name);
     }
 
     #setupThumbnailControls() {
@@ -611,24 +675,21 @@ export default class ImageGallery {
         this.findInContainer('[data-fluent-cart-thumb-control-button]').forEach(control => {
             control.addEventListener('click', () => {
                 this.#handleThumbnailChange(control);
-            });
+            }, { signal: this.#resizeController.signal });
         });
 
-        if (this.#thumbnailControlsWrapper) {
-            this.#thumbnailControlsWrapper.addEventListener('keydown', (event) => {
-                this.#handleThumbnailKeydown(event);
-            });
-        }
+        this.#strips.forEach(strip => strip.addEventListener('keydown', (event) => {
+            this.#handleThumbnailKeydown(event, strip);
+        }, { signal: this.#resizeController.signal }));
     }
 
-    #getVisibleThumbnails() {
-        return Array.from(
-            this.#thumbnailControlsWrapper?.querySelectorAll('[data-fluent-cart-thumb-control-button]:not(.is-hidden)') || []
-        );
+    #getVisibleThumbnails(strip = null) {
+        const selector = '[data-fluent-cart-thumb-control-button]:not(.is-hidden)';
+        return strip ? Array.from(strip.querySelectorAll(selector)) : this.findInContainer(selector);
     }
 
-    #handleThumbnailKeydown(event) {
-        const isVertical = this.container.classList.contains('thumb-pos-left') || this.container.classList.contains('thumb-pos-right');
+    #handleThumbnailKeydown(event, strip) {
+        const isVertical = this.#isVerticalStrip(strip);
         const isRtl = getComputedStyle(this.container).direction === 'rtl';
         const nextKeys = isVertical ? ['ArrowDown'] : [isRtl ? 'ArrowLeft' : 'ArrowRight'];
         const prevKeys = isVertical ? ['ArrowUp'] : [isRtl ? 'ArrowRight' : 'ArrowLeft'];
@@ -640,7 +701,7 @@ export default class ImageGallery {
         if (!isNext && !isPrev) return;
 
         event.preventDefault();
-        const visible = this.#getVisibleThumbnails();
+        const visible = this.#getVisibleThumbnails(strip);
         if (visible.length === 0) return;
 
         const currentIndex = visible.indexOf(document.activeElement);
@@ -658,14 +719,14 @@ export default class ImageGallery {
     }
 
     #handleThumbnailChange(control) {
+        const key = thumbKey(control);
         this.#thumbnailControls.forEach(ctrl => {
-            ctrl.classList.remove('active');
-            ctrl.setAttribute('aria-pressed', 'false');
-            ctrl.setAttribute('tabindex', '-1');
+            const isActive = thumbKey(ctrl) === key;
+            ctrl.classList.toggle('active', isActive);
+            ctrl.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            ctrl.setAttribute('tabindex', isActive ? '0' : '-1');
         });
-        control.classList.add('active');
-        control.setAttribute('aria-pressed', 'true');
-        control.setAttribute('tabindex', '0');
+        this.#keepStripsReachable();
 
         // Update current variation ID based on clicked thumbnail. Video thumbs
         // belong to no variation (data-variation-id="0"), so they leave the
@@ -678,9 +739,18 @@ export default class ImageGallery {
         this.#setThumbImage(control);
     }
 
+    // A strip that lacks the active thumb (cut by its limit, or filtered) keeps one thumb reachable by keyboard.
+    #keepStripsReachable() {
+        this.#strips.forEach(strip => {
+            const visible = this.#getVisibleThumbnails(strip);
+            if (visible.length && !visible.some(btn => btn.getAttribute('tabindex') === '0')) {
+                visible[0].setAttribute('tabindex', '0');
+            }
+        });
+    }
+
     #setThumbImage(control) {
-        const productThumbnail = this.findOneInContainer('[data-fluent-cart-single-product-page-product-thumbnail]');
-        if (!productThumbnail) return;
+        if (!this.#images.length) return;
 
         if (control.dataset.fctVideoMediaId !== undefined) {
             this.#showInlineVideo(control.dataset.fctVideoMediaId);
@@ -689,16 +759,14 @@ export default class ImageGallery {
 
         this.#hideInlineVideo();
 
-        let thumbnailUrl = control.dataset.url;
-        if (thumbnailUrl === undefined) {
-            thumbnailUrl = productThumbnail.dataset.defaultImageUrl;
-        }
-
-        productThumbnail.setAttribute('src', thumbnailUrl);
+        this.#images.forEach(image => image.setAttribute('src', control.dataset.url ?? image.dataset.defaultImageUrl));
     }
 
-    #getVideoRegion() {
-        return this.findOneInContainer('[data-fct-product-gallery-video]')?.closest('.fct-product-gallery-thumb') || null;
+    // The image roots that hold inline video players, one per Gallery Content.
+    #getVideoRegions() {
+        const regions = [...this.findInContainer('[data-fct-product-gallery-video]')]
+            .map(video => video.closest('.fct-product-gallery-thumb'));
+        return [...new Set(regions)].filter(Boolean);
     }
 
     #pausePlayer(container) {
@@ -711,25 +779,29 @@ export default class ImageGallery {
     }
 
     #showInlineVideo(mediaId, { play = true } = {}) {
-        const region = this.#getVideoRegion();
-        const containers = region ? [...region.querySelectorAll('[data-fct-product-gallery-video]')] : [];
-        const target = containers.find(container => container.dataset.fctVideoMediaId === String(mediaId));
-        if (!target) {
-            this.#hideInlineVideo();
-            return;
-        }
+        // Only the first Gallery Content plays, so two copies never play sound at once.
+        let shouldPlay = play;
+        this.#getVideoRegions().forEach((region) => {
+            const containers = [...region.querySelectorAll('[data-fct-product-gallery-video]')];
+            const target = containers.find(container => container.dataset.fctVideoMediaId === String(mediaId));
+            if (!target) {
+                this.#hideVideoIn(region);
+                return;
+            }
 
-        containers.forEach((container) => {
-            const matches = container === target;
-            container.classList.toggle('is-active', matches);
-            if (!matches) {
-                this.#pausePlayer(container);
+            containers.forEach((container) => {
+                const matches = container === target;
+                container.classList.toggle('is-active', matches);
+                if (!matches) {
+                    this.#pausePlayer(container);
+                }
+            });
+            region.classList.add('is-video-active');
+            if (shouldPlay) {
+                this.#startPlayer(target);
+                shouldPlay = false;
             }
         });
-        region.classList.add('is-video-active');
-        if (play) {
-            this.#startPlayer(target);
-        }
     }
 
     // The thumb promises "Play video": a click is a user gesture, so playback
@@ -751,8 +823,11 @@ export default class ImageGallery {
     }
 
     #hideInlineVideo() {
-        const region = this.#getVideoRegion();
-        if (!region || !region.classList.contains('is-video-active')) return;
+        this.#getVideoRegions().forEach(region => this.#hideVideoIn(region));
+    }
+
+    #hideVideoIn(region) {
+        if (!region.classList.contains('is-video-active')) return;
         region.classList.remove('is-video-active');
 
         region.querySelectorAll('[data-fct-product-gallery-video]').forEach((container) => {
@@ -761,51 +836,57 @@ export default class ImageGallery {
         });
     }
 
+    // A vertical Gallery Controls block, or the default layout's left/right strip.
+    #isVerticalStrip(strip) {
+        return strip.classList.contains('is-vertical')
+            || this.container.classList.contains('thumb-pos-left') || this.container.classList.contains('thumb-pos-right');
+    }
+
     #initScrollableThumbs() {
-        const isScrollable = this.container.getAttribute('data-scrollable-thumbs') === 'yes';
-        if (!isScrollable || !this.#thumbnailControlsWrapper) return;
+        this.#strips.forEach((strip) => {
+            // A Gallery Controls block carries the setting; the default layout has it on the container.
+            const scrollable = strip.getAttribute('data-scrollable-thumbs') ?? this.container.getAttribute('data-scrollable-thumbs');
+            if (scrollable !== 'yes' || !this.#isVerticalStrip(strip)) return;
 
-        const position = this.container.classList.contains('thumb-pos-left') || this.container.classList.contains('thumb-pos-right');
-        if (!position) return;
+            // A vertical strip matches the height of the gallery's first main image.
+            const syncHeight = () => {
+                const galleryThumb = this.findOneInContainer('.fct-product-gallery-thumb');
+                if (galleryThumb) {
+                    strip.style.maxHeight = galleryThumb.offsetHeight + 'px';
+                }
+            };
 
-        // For left/right positions, match thumbnail container height to main image height
-        const syncHeight = () => {
-            const galleryThumb = this.findOneInContainer('.fct-product-gallery-thumb');
-            if (galleryThumb && this.#thumbnailControlsWrapper) {
-                this.#thumbnailControlsWrapper.style.maxHeight = galleryThumb.offsetHeight + 'px';
+            // Sync on load and resize
+            const mainImg = this.#images[0];
+            if (mainImg && mainImg.tagName === 'IMG') {
+                if (mainImg.complete) {
+                    syncHeight();
+                } else {
+                    mainImg.addEventListener('load', syncHeight, { once: true, signal: this.#resizeController.signal });
+                }
             }
-        };
 
-        // Sync on load and resize
-        const mainImg = this.#imgContainer;
-        if (mainImg && mainImg.tagName === 'IMG') {
-            if (mainImg.complete) {
-                syncHeight();
-            } else {
-                mainImg.addEventListener('load', syncHeight, { once: true, signal: this.#resizeController.signal });
-            }
-        }
-
-        window.addEventListener('resize', syncHeight, { signal: this.#resizeController.signal });
+            window.addEventListener('resize', syncHeight, { signal: this.#resizeController.signal });
+        });
     }
 
     #initSeeMoreButton() {
-        const seeMoreBtn = this.findOneInContainer('[data-fluent-cart-gallery-see-more]');
-        if (!seeMoreBtn) return;
-
-        seeMoreBtn.addEventListener('click', () => {
-            // Open lightbox with ALL images, starting from the first hidden one
-            const allImages = this.#getAllImagesForLightbox();
+        this.findInContainer('[data-fluent-cart-gallery-see-more]').forEach(seeMoreBtn => seeMoreBtn.addEventListener('click', () => {
+            // Open the lightbox on the strip's images, starting from the first hidden one
+            const strip = seeMoreBtn.closest('[data-fluent-cart-single-product-page-product-thumbnail-controls]') || this.container;
+            const allImages = strip.getAttribute('data-thumbnail-mode') === 'by-variants'
+                ? this.#getLightboxAlbumByMode('by-variants')
+                : this.#getAllImagesForLightbox();
             if (!allImages || allImages.length === 0) return;
 
             // Start from the image after the last visible thumbnail (hidden by-variants
             // thumbs and video thumbs are not part of the lightbox album)
-            const visibleCount = this.findInContainer('[data-fluent-cart-thumb-control-button]:not(.is-hidden):not([data-fct-video-media-id])').length;
+            const visibleCount = strip.querySelectorAll('[data-fluent-cart-thumb-control-button]:not(.is-hidden):not([data-fct-video-media-id])').length;
             const startIndex = Math.min(visibleCount, allImages.length - 1);
 
             this.#lightBox.setAlbum(allImages);
             this.#lightBox.start(startIndex, () => {});
-        }, { signal: this.#resizeController.signal });
+        }, { signal: this.#resizeController.signal }));
     }
 
 }

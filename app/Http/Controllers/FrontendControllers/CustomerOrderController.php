@@ -23,6 +23,7 @@ use FluentCart\App\Models\ProductDownload;
 use FluentCart\App\Models\ProductVariation;
 use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\Subscriptions\Services\SystemChargeService;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\FileSystem\FileManager;
 use FluentCart\App\Services\Localization\LocalizationManager;
 use FluentCart\App\Services\OrderService;
@@ -62,7 +63,21 @@ class CustomerOrderController extends BaseFrontendController
 
         $perPage = ShopResource::clampPerPage($request->get('per_page', 10));
         $page = (int)$request->get('page', 1);
-        $search = $request->getSafe('search', 'sanitize_text_field');
+        $search = ltrim(trim((string)$request->getSafe('search', 'sanitize_text_field')), '#');
+
+        // Allow-lists only: an unknown status lists every order. The sort field and direction
+        // fall back on their own: an unknown field is date, an unknown direction is DESC.
+        $status = (string)$request->getSafe('status', 'sanitize_text_field');
+        $sortColumns = ['date' => 'created_at', 'amount' => 'total_amount'];
+        $sortBy = (string)$request->getSafe('sort_by', 'sanitize_text_field');
+        $sortType = strtoupper((string)$request->getSafe('sort_type', 'sanitize_text_field'));
+        if (!isset($sortColumns[$sortBy])) {
+            $sortBy = 'date';
+        }
+        if (!in_array($sortType, ['ASC', 'DESC'], true)) {
+            $sortType = 'DESC';
+        }
+        $sortColumn = $sortColumns[$sortBy];
 
         $orders = Order::query()
             ->select(['invoice_no', 'id', 'parent_id', 'total_amount', 'fee_total', 'currency', 'uuid', 'type', 'status', 'shipping_status', 'fulfillment_type', 'created_at'])
@@ -79,9 +94,18 @@ class CustomerOrderController extends BaseFrontendController
                     })
                     ->orWhere('type', '!=', 'renewal');
             })
-            ->searchBy($search)
+            ->when(array_key_exists($status, Status::getOrderStatuses()), function ($query) use ($status) {
+                $query->where('status', $status);
+            })
+            ->when(!empty($search), function ($query) use ($search) {
+                // The table shows the uuid as the order number ("#A7K2P9X4M1Q8"), so search it too.
+                $query->where(function ($group) use ($search) {
+                    $group->searchBy($search)->orWhere('uuid', 'LIKE', '%' . $search . '%');
+                });
+            })
             ->withCount('renewals')
-            ->orderBy('created_at', 'DESC')
+            ->orderBy($sortColumn, $sortType)
+            ->orderBy('id', $sortType)
             ->paginate($perPage, ['*'], 'page', $page);
 
         $orders->transform(function ($order) {
@@ -307,6 +331,7 @@ class CustomerOrderController extends BaseFrontendController
             'custom_payment_link'   => $this->getCustomPaymentLink($order),
             'shipments'             => ShipmentService::customerShipments($order),
             'unshipped_items'       => ShipmentService::customerUnshippedItems($order),
+            'custom_fields'         => CheckoutCustomFieldService::getCustomerAnswers($order->getMeta('custom_fields_data')),
         ];
 
         $formattedOrderData['subscriptions'] = $order->subscriptions

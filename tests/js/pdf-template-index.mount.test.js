@@ -20,7 +20,10 @@ vi.mock('@/utils/http/Rest', () => ({default: rest}));
 vi.mock('@/utils/Notify', () => ({default: notify}));
 vi.mock('@/Bits/common', () => common);
 vi.mock('vue-router', () => ({useRouter: () => ({push: vi.fn()})}));
-vi.mock('@/utils/translator/Translator', () => ({default: (text, ...args) => args.reduce((out, arg) => out.replace('%s', arg), text)}));
+vi.mock('@/utils/translator/Translator', () => ({
+    default: (text, ...args) => args.reduce((out, arg) => out.replace('%s', arg), text),
+    _x: text => text,
+}));
 vi.mock('@/utils/Config/AppConfig', () => ({default: {get: () => false}}));
 vi.mock('@/Bits/Components/AdminNotice.vue', () => ({default: {render: () => null}}));
 vi.mock('../Parts/SettingsPage.vue', () => ({default: {render() { return h('div', this.$slots.default && this.$slots.default()); }}}));

@@ -10,6 +10,7 @@ use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\ProductMeta;
 use FluentCart\App\Models\ProductReview;
 use FluentCart\App\Models\ProductVariation;
+use FluentCart\App\Modules\Templating\TemplateActions;
 use FluentCart\App\Services\ProductReviewService;
 use FluentCart\App\Services\Renderer\ProductReviewRenderer;
 use FluentCart\Framework\Support\Arr;
@@ -191,17 +192,15 @@ class ProductSchema
     }
 
     /**
-     * Whether the page shows this product's reviews: the module on — the
-     * gate TemplateActions puts before the reviews section — and then the
-     * renderer's own policy: the store's Enable Product Reviews switch,
-     * the product's toggle, and the single-page setting with its filter.
-     * The same decision the list makes, so the schema never names a
-     * review the page does not render.
+     * Whether the page shows this product's reviews: the module on, the
+     * renderer's policy (store switch, product toggle), and the single-page
+     * setting, so the schema never names a review the page does not render.
      */
     protected static function reviewsVisible($postId): bool
     {
         return ModuleSettings::isActive('reviews')
-            && ProductReviewRenderer::isVisibleFor($postId);
+            && ProductReviewRenderer::isVisibleFor($postId)
+            && TemplateActions::shouldShowReviewsOnProductPage($postId);
     }
 
     /**
@@ -278,30 +277,13 @@ class ProductSchema
         $currency = BaseCurrency::get();
         $decimals = Money::getDecimals($currency);
 
-        // Availability the way the buy button decides it: with the stock
-        // module off everything on the page is for sale, whatever the
-        // stock columns hold; with it on, the product and the variation
-        // both have to be in stock. Same rule as ProductRenderer's
-        // direct-checkout button, so the schema never says OutOfStock for
-        // a variation the page sells, or InStock for one it refuses.
+        // Availability the way the buy button decides it (Product::stockAllowsSale()), so the
+        // schema never says OutOfStock for a variation the page sells, or InStock for one it refuses.
         $stockManaged = ModuleSettings::isActive('stock_management');
         $product = $variations[0]->product;
-        $detail = $product ? $product->detail : null;
 
-        // The product-level flag, read from the detail already loaded with
-        // the variations — the same rule as Product::isStock() short of its
-        // bundle branch. That branch is not called here: it lazy-loads the
-        // whole variants relation and queries the default variation's
-        // children, and both are covered below, once, for every variation.
-        $productInStock = !$stockManaged
-            || !$detail
-            || !$detail->manage_stock
-            || $detail->stock_availability === Helper::IN_STOCK;
-
-        // A bundle's stock is its children's. One query for every child of
-        // every variation on the page, instead of one per variation from
-        // isStock() on its own — a bundle with many variations is the case
-        // MAX_OFFERS exists for. Non-bundles read nothing.
+        // A bundle's stock is its children's: one query for every child of every variation, not one
+        // per variation (a bundle with many variations is the case MAX_OFFERS exists for).
         $bundleChildren = $stockManaged && $product && $product->isBundleProduct()
             ? ProductVariation::loadBundleChildren($variations)
             : [];
@@ -316,7 +298,7 @@ class ProductSchema
 
         foreach ($variations as $variation) {
             $cents = (float) $variation->item_price;
-            $inStock = !$stockManaged || ($productInStock && $variation->isStock($bundleChildren));
+            $inStock = !$product || $product->stockAllowsSale($variation, $bundleChildren);
 
             $offer = [
                 '@type'         => 'Offer',

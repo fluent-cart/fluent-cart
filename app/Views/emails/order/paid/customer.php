@@ -10,7 +10,7 @@
             printf(
                 /* translators: %s is the customer's full name */
                 esc_html__('Hello %s,', 'fluent-cart'),
-                esc_html($order->customer->full_name)
+                esc_html($order->getBuyerName())
             );
             ?></p>
         <p><?php esc_html_e('Thank you for your purchase! Your order has been successfully placed and confirmed. Here are your order details.', 'fluent-cart'); ?></p>

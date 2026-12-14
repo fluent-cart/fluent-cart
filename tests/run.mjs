@@ -5,7 +5,7 @@
  *
  *   npm test -- wp-cli                 whole wp-cli      npm test -- codeception unit
  *   npm test -- wp-cli smoke orders    one tier + filter  npm test -- codeception functional Rest/Orders/CreateOrderCest
- *   npm test -- js
+ *   npm test -- js                   npm test -- browser
  *   npm test -- e2e                                     npm test -- safe   (wp-cli + codeception unit + js)
  *
  * Every module keeps its own runner; this file only picks and sequences them.
@@ -38,6 +38,7 @@ const MODULES = [
     { id: 'codeception functional',       group: 'codeception',                                    cmd: php('Functional'),     blurb: 'DESTRUCTIVE: REST contracts via rest_do_request()', destructive: true },
     { id: 'codeception integration-pro',  group: 'codeception',                                    cmd: php('IntegrationPro'), blurb: 'DESTRUCTIVE: needs fluent-cart-pro installed', destructive: true },
     { id: 'js',                   group: 'js',                           cmd: (a) => [NODE, 'node_modules/vitest/vitest.mjs', 'run', ...a], blurb: 'Vitest: admin request layer, stores, formatters' },
+    { id: 'browser',              group: 'browser',                      cmd: (a) => [NODE, '--test', ...a, 'tests/browser/shop-editor-layout.test.mjs'], blurb: 'Chrome: Shop editor layout, no database or login' },
 ];
 const COMPOSITES = {
     codeception: { members: ['codeception unit', 'codeception integration', 'codeception functional', 'codeception integration-pro'], blurb: 'unit, integration, functional, then integration-pro' },
@@ -105,7 +106,7 @@ function menuText() {
     let group = '';
     MODULES.forEach((m, i) => {
         const g = m.group.startsWith('wp-cli') ? 'wp-cli (REAL store, read-mostly)'
-            : m.group.startsWith('codeception') ? 'codeception (DISPOSABLE database)' : 'js';
+            : m.group.startsWith('codeception') ? 'codeception (DISPOSABLE database)' : m.group;
         if (g !== group) { group = g; lines.push(`  ${g}`); }
         lines.push(`  ${String(i + 1).padStart(3)}  ${m.id.padEnd(22)} ${m.blurb}`);
     });
@@ -139,7 +140,7 @@ function help() {
 FluentCart test commands
 
   npm test                      menu (terminal only)
-  npm test -- <module> [args]   run one module; aliases: npm run test:wp-cli, test:codeception, test:unit, test:js, test:e2e
+  npm test -- <module> [args]   run one module; aliases: npm run test:wp-cli, test:codeception, test:unit, test:js, test:browser, test:e2e
 
   Modules`);
     for (const m of MODULES) console.log(`    ${m.id.padEnd(pad)} ${m.blurb}`);

@@ -14,6 +14,7 @@ use FluentCart\App\Vite;
 use FluentCart\Framework\Support\Arr;
 use FluentCart\App\Modules\PaymentMethods\Core\GatewayManager;
 use FluentCart\App\Services\Payments\PaymentHelper;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 
 class ThankYouRender
 {
@@ -228,6 +229,8 @@ class ThankYouRender
 
                         <?php $this->renderAddress(); ?>
 
+                        <?php $this->renderCustomFields(); ?>
+
                         <?php $this->renderThankYouPageInstructions(); ?>
 
                     </div>
@@ -249,7 +252,7 @@ class ThankYouRender
                 echo sprintf(
                 /* translators: %s is the customer's full name */
                         esc_html__('Hello %s!', 'fluent-cart'),
-                        esc_html($order->customer->full_name)
+                        esc_html($order->getBuyerName())
                 );
                 ?>
             </div>
@@ -729,13 +732,35 @@ class ThankYouRender
                                     </span>
                                 <?php endif; ?>
 
-                                <?php if (!empty($subs->next_billing_date)) : ?>
+                                <?php if (!empty($subs->next_billing_date) && $subs->willRenew()) : ?>
                                     <p class="fct-thank-you-page-order-items-subscriptions-billing-infos-next-billing"><?php
+                                        // A manual subscription renews only when the customer pays the invoice.
+                                        if ($subs->isManual()) :
+                                        echo sprintf(
+                                        /* translators: %1$s is the due date and time of the next manual payment */
+                                                esc_html__('- Next payment due on %1$s', 'fluent-cart'),
+                                                '<bdi>' . esc_html(
+                                                        \FluentCart\App\Services\DateTime\DateFormatter::format($subs->next_billing_date, true, $order)
+                                                ) . '</bdi>'
+                                        );
+                                        else :
                                         echo sprintf(
                                         /* translators: 1: Next billing date */
                                                 esc_html__('- Auto renews on %1$s', 'fluent-cart'),
                                                 '<bdi>' . esc_html(
                                                         \FluentCart\App\Services\DateTime\DateFormatter::format($subs->next_billing_date, true, $order)
+                                                ) . '</bdi>'
+                                        );
+                                        endif;
+                                        ?>
+                                    </p>
+                                <?php elseif ($subs->accessValidUntil()) : ?>
+                                    <p class="fct-thank-you-page-order-items-subscriptions-billing-infos-next-billing"><?php
+                                        echo sprintf(
+                                        /* translators: %1$s is the date the customer's access ends */
+                                                esc_html__('- Access valid until %1$s', 'fluent-cart'),
+                                                '<bdi>' . esc_html(
+                                                        \FluentCart\App\Services\DateTime\DateFormatter::format($subs->accessValidUntil(), false, $order)
                                                 ) . '</bdi>'
                                         );
                                         ?>
@@ -929,6 +954,26 @@ class ThankYouRender
         <?php
     }
 
+    public function renderCustomFields()
+    {
+        $order = Arr::get($this->config, 'order', null);
+        $answers = CheckoutCustomFieldService::getCustomerAnswers($order->getMeta('custom_fields_data'));
+        if (!$answers) {
+            return;
+        }
+        ?>
+        <div class="fct-thank-you-page-order-items-custom-fields fct-order-custom-fields">
+            <h5><?php echo esc_html__('Additional Details', 'fluent-cart'); ?></h5>
+            <?php foreach ($answers as $answer) : ?>
+                <div class="fct-meta-line<?php echo $answer['type'] === 'textarea' ? ' is-stacked' : ''; ?>">
+                    <span class="fct-meta-line-label"><?php echo esc_html($answer['label']); ?></span>
+                    <span class="fct-meta-line-value"><?php echo nl2br(esc_html($answer['value'])); ?></span>
+                </div>
+            <?php endforeach; ?>
+        </div>
+        <?php
+    }
+
     public function renderBillToAddress()
     {
         $order = Arr::get($this->config, 'order', null);
@@ -1033,7 +1078,7 @@ class ThankYouRender
                 <?php endif; ?>
             <?php else: ?>
                 <div class="fct-thank-you-page-order-items-addresses-ship-to-name">
-                    <?php echo esc_html($order->customer->full_name); ?>
+                    <?php echo esc_html($order->getBuyerName()); ?>
                 </div>
                 <div class="fct-thank-you-page-order-items-addresses-ship-to-email">
                     <?php echo esc_html($order->customer->email); ?>

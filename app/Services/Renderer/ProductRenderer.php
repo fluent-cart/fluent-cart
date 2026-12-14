@@ -36,9 +36,15 @@ class ProductRenderer
 
     protected $defaultVariationId = '';
 
+    protected $bundleChildren = null;
+
     protected $defaultGalleryImageId = 0;
 
     protected $galleryActiveSet = false;
+
+    protected $galleryPrepared = false;
+
+    protected $galleryFeaturedMedia = '';
 
     protected $productVideoRenderer = null;
 
@@ -47,6 +53,12 @@ class ProductRenderer
     protected $variantsByPaymentTypes = [];
 
     protected $activeTab = 'onetime';
+
+    // Set when this renderer prints the title; the buy section and excerpt point at it.
+    protected $titleId = '';
+
+    // Pane id per tab key, unique on the page.
+    protected $tabPaneIds = [];
 
     protected $images = [];
 
@@ -86,54 +98,17 @@ class ProductRenderer
         $hasExplicitDefault = true;
 
         if (!$defaultVariationId) {
-            $variationIds = $product->variants->pluck('id')->toArray();
-            $defaultVariationId = $product->detail->default_variation_id;
-
-            // For advanced variations the storefront selector only exposes ACTIVE
-            // variants (AdvancedVariationRenderer skips item_status != active), so
-            // resolve the default against the same set. default_variation_id is
-            // maintained stock/status-agnostically, so it can legitimately point
-            // at an inactive variant — accepting it here would render the inactive
-            // default's price/stock/button while the selector omits that id and
-            // falls back to a different active variant. Scoped to advanced so
-            // simple / simple_variations keep their existing default handling.
-            $isAdvanced = $product->detail
-                && $product->detail->variation_type === Helper::PRODUCT_TYPE_ADVANCE_VARIATION;
-            $eligibleVariants = $isAdvanced
-                ? $product->variants->where('item_status', 'active')
-                : $product->variants;
-            $eligibleIds = $eligibleVariants->pluck('id')->toArray();
-
-            if (!$defaultVariationId || !in_array($defaultVariationId, $eligibleIds)) {
-                // No valid stored default — fall back to the FIRST eligible
-                // combination by serial_index (active-only for advanced), not the
-                // first by DB/id order, so the server-rendered price/stock/button
-                // match what the storefront selector highlights. Stock is ignored
-                // — first by order wins. A NULL serial_index (legacy/malformed row
-                // the merchant never ordered) is pushed AFTER numbered variants so
-                // it can't become the default ahead of an explicitly ordered one —
-                // PHP's default null-first sort would otherwise promote it, and the
-                // frontend mirrors this by treating null serial as last too.
-                $firstBySerial = $eligibleVariants
-                    ->sortBy(function ($variant) {
-                        return is_null($variant->serial_index)
-                            ? PHP_INT_MAX
-                            : (int) $variant->serial_index;
-                    })
-                    ->first();
-                $defaultVariationId = $firstBySerial ? (int) $firstBySerial->id : Arr::get($variationIds, '0');
-                $hasExplicitDefault = false;
-            }
+            $startingVariant = static::startingVariant($product);
+            $hasExplicitDefault = $startingVariant && $startingVariant->id == $product->detail->default_variation_id;
+            $defaultVariationId = $startingVariant ? $startingVariant->id : null;
         }
 
-        // Always set resolved default variation id
         $this->defaultVariationId = $defaultVariationId;
 
         // Gallery defaults to featured image (key 0) when no explicit default variation is set
         $this->defaultGalleryImageId = $hasExplicitDefault ? $defaultVariationId : 0;
 
-
-        $this->product->variants->load('bundleChildren.product');
+        $this->product->variants->load(['bundleChildren.product', 'product_detail']);
 
 
 
@@ -154,6 +129,73 @@ class ProductRenderer
         }
 
         $this->buildProductGroups();
+    }
+
+    /**
+     * The variant a product page starts on: the stored default, else the first sellable by serial order, else the first.
+     * Advanced variations count only active variants, the ones their selector offers.
+     *
+     * @param array|null $children bundle children by id, preloaded for several products
+     * @return ProductVariation|null
+     */
+    public static function startingVariant(Product $product, $children = null)
+    {
+        $variants = $product->variants;
+        $detail = $product->detail;
+        $eligible = $detail && $detail->variation_type === Helper::PRODUCT_TYPE_ADVANCE_VARIATION
+            ? $variants->where('item_status', 'active')
+            : $variants;
+
+        $defaultId = $detail ? $detail->default_variation_id : null;
+        $default = $defaultId ? $eligible->firstWhere('id', $defaultId) : null;
+        if ($default) {
+            return $default;
+        }
+
+        $ordered = $eligible->sortBy([ProductVariation::class, 'serialSortKey']);
+
+        // Bundle children read once, not per variant.
+        if ($children === null && ModuleSettings::isActive('stock_management') && $product->isBundleProduct()) {
+            $children = ProductVariation::loadBundleChildren($ordered);
+        }
+        foreach ($ordered as $variant) {
+            if ($product->stockAllowsSale($variant, $children)) {
+                return $variant;
+            }
+        }
+
+        return $ordered->first() ?: $variants->first();
+    }
+
+    /**
+     * Tags editor preview rows with starting_variation_id, stock_allows_sale and start_allows_sale, the storefront's
+     * verdicts. Skips a product without detail and variants loaded. Pass the full variants relation: a filtered one
+     * cannot be detected here and gives a wrong answer.
+     * Call it before other_info is trimmed for output, or a bundle without its child ids reads as in stock.
+     *
+     * @param iterable $products
+     */
+    public static function tagEditorPreviews($products)
+    {
+        $tagged = [];
+        $bundleVariants = [];
+        foreach ($products as $product) {
+            if ($product->relationLoaded('detail') && $product->relationLoaded('variants')) {
+                $tagged[] = $product;
+                if ($product->isBundleProduct()) {
+                    $bundleVariants = array_merge($bundleVariants, $product->variants->all());
+                }
+            }
+        }
+        // One query covers every bundle's children.
+        $children = $bundleVariants && ModuleSettings::isActive('stock_management') ? ProductVariation::loadBundleChildren($bundleVariants) : null;
+
+        foreach ($tagged as $product) {
+            $start = static::startingVariant($product, $children);
+            $product->setAttribute('starting_variation_id', $start ? (int) $start->id : null);
+            $product->setAttribute('stock_allows_sale', $product->stockAllowsSale(null, $children));
+            $product->setAttribute('start_allows_sale', $start ? $product->stockAllowsSale($start, $children) : false);
+        }
     }
 
     public function buildProductGroups()
@@ -284,8 +326,10 @@ class ProductRenderer
 
     public function renderBuySectionWrapperStart()
     {
+        // Inside a Product Info the title may be another block, printed before or after this one.
+        $titleId = $this->titleId ?: RenderHelper::sharedTitleId($this->product->ID);
         ?>
-        <div aria-labelledby="fct-product-summary-title" data-fluent-cart-product-pricing-section data-product-id="<?php echo esc_attr($this->product->ID); ?>" class="fct_buy_section">
+        <div <?php echo $titleId ? 'aria-labelledby="' . esc_attr($titleId) . '" ' : ''; ?>data-fluent-cart-product-pricing-section data-product-id="<?php echo esc_attr($this->product->ID); ?>" class="fct_buy_section">
         <?php
     }
 
@@ -298,28 +342,7 @@ class ProductRenderer
 
     public function renderBuySection($atts = [])
     {
-        $gateContext = RenderGate::context($this->product, RenderGate::SCOPE_SINGLE, $this->defaultVariant);
-
-        // The buy section is the root the variation-selector JS binds to
-        // (data-fluent-cart-product-pricing-section). Gating it removes the
-        // variation picker along with the buttons, which is what a full catalog
-        // mode wants; to keep shoppers able to browse options while hiding only
-        // the purchase affordances, gate 'actions' instead.
-        if (!RenderGate::shouldRender('buy_section', $gateContext)) {
-            return;
-        }
-
-        // Render no buy section when there is nothing purchasable — avoids a
-        // broken quantity + "Not Available" block. Two cases:
-        //  - no variants at all (any product type), or
-        //  - an advanced-variation product with no attribute_config yet (e.g.
-        //    switched on before options were configured). Its variants are kept
-        //    until generation, so we key on the config, not the variant count,
-        //    to hide it until real combinations exist.
-        $isUnconfiguredAdvanced = $this->product->detail->variation_type === Helper::PRODUCT_TYPE_ADVANCE_VARIATION
-            && empty(Arr::get((array) $this->product->detail->other_info, 'attribute_config'));
-
-        if ($this->product->variants->isEmpty() || $isUnconfiguredAdvanced) {
+        if (!$this->canRenderBuySection()) {
             return;
         }
 
@@ -339,6 +362,32 @@ class ProductRenderer
         </div>
         <?php
         $this->renderBuySectionWrapperEnd();
+    }
+
+    public function canRenderBuySection(): bool
+    {
+        $gateContext = RenderGate::context($this->product, RenderGate::SCOPE_SINGLE, $this->defaultVariant);
+
+        // The buy section is the root the variation-selector JS binds to
+        // (data-fluent-cart-product-pricing-section). Gating it removes the
+        // variation picker along with the buttons, which is what a full catalog
+        // mode wants; to keep shoppers able to browse options while hiding only
+        // the purchase affordances, gate 'actions' instead.
+        if (!RenderGate::shouldRender('buy_section', $gateContext)) {
+            return false;
+        }
+
+        // Render no buy section when there is nothing purchasable — avoids a
+        // broken quantity + "Not Available" block. Two cases:
+        //  - no variants at all (any product type), or
+        //  - an advanced-variation product with no attribute_config yet (e.g.
+        //    switched on before options were configured). Its variants are kept
+        //    until generation, so we key on the config, not the variant count,
+        //    to hide it until real combinations exist.
+        $isUnconfiguredAdvanced = $this->product->detail->variation_type === Helper::PRODUCT_TYPE_ADVANCE_VARIATION
+            && empty(Arr::get((array) $this->product->detail->other_info, 'attribute_config'));
+
+        return !$this->product->variants->isEmpty() && !$isUnconfiguredAdvanced;
     }
 
     public function renderVariationDisplay($atts = [])
@@ -370,8 +419,14 @@ class ProductRenderer
         }
     }
 
-    public function renderGalleryThumb()
+    // Builds the gallery data the image and the strip both read. Safe to call twice.
+    public function prepareGallery()
     {
+        if ($this->galleryPrepared) {
+            return;
+        }
+        $this->galleryPrepared = true;
+
         $thumbnails = [];
 
         $featuredMedia = $this->product->thumbnail ?? Helper::getProductPlaceholderUrl();
@@ -436,12 +491,23 @@ class ProductRenderer
             $this->defaultImageUrl = $featuredMedia;
         }
 
-        $videoRenderer = $this->getProductVideoRenderer();
-        $videoRenderer->showFirstByDefault(!$this->hasGalleryImages());
-        $defaultVideoId = $videoRenderer->getDefaultMediaId();
+        $this->galleryFeaturedMedia = $featuredMedia;
+
+        $this->getProductVideoRenderer()->showFirstByDefault(!$this->hasGalleryImages());
+    }
+
+    /**
+     * @param string $wrapperAttributes get_block_wrapper_attributes() output, merged onto the root.
+     */
+    public function renderGalleryThumb($wrapperAttributes = '')
+    {
+        $this->prepareGallery();
+
+        $featuredMedia = $this->galleryFeaturedMedia;
+        $defaultVideoId = $this->getProductVideoRenderer()->getDefaultMediaId();
 
         ?>
-        <div class="fct-product-gallery-thumb<?php echo $defaultVideoId ? ' is-video-active' : ''; ?>" role="region"
+        <div <?php echo $this->mergedRootAttributes('fct-product-gallery-thumb' . ($defaultVideoId ? ' is-video-active' : ''), $wrapperAttributes); ?> role="region"
              aria-label="<?php echo esc_attr($this->product->post_title . ' gallery'); ?>"
              <?php echo $defaultVideoId ? 'data-fct-video-default="' . esc_attr((string) $defaultVideoId) . '"' : ''; ?>>
             <img
@@ -457,7 +523,7 @@ class ProductRenderer
 
     /**
      * Whether any gallery / variant image exists to show in the main area.
-     * Only meaningful after renderGalleryThumb() has built $this->images.
+     * Only meaningful after prepareGallery() has built $this->images.
      */
     protected function hasGalleryImages(): bool
     {
@@ -481,8 +547,13 @@ class ProductRenderer
         return $this->productVideoRenderer;
     }
 
-    public function renderGalleryThumbControls($maxThumbnails = null)
+    /**
+     * @param string $thumbnailMode 'all'; any other value (builders send 'horizontal' or 'vertical') shows only the selected variant's images and the shared ones.
+     */
+    public function renderGalleryThumbControls($maxThumbnails = null, $wrapperAttributes = '', $thumbnailMode = 'all')
     {
+        $this->prepareGallery();
+
         $totalThumbImages = Arr::pluck($this->images, 'media.*.url');
 
         // A lone image needs no strip, but a video thumb still has to be reachable.
@@ -496,6 +567,37 @@ class ProductRenderer
             return '';
         }
 
+        list($allGalleryImages, $variantFirstMediaMap) = $this->galleryMediaData();
+
+        // A product without variations has nothing to filter.
+        $byVariants = $thumbnailMode && $thumbnailMode !== 'all' && count($this->variants) > 1;
+        if ($byVariants) {
+            $wrapperAttributes .= ' data-thumbnail-mode="by-variants" data-selected-variation-id="' . esc_attr((string) $this->galleryStartVariantId()) . '"';
+            if ($maxThumbnails > 0) {
+                $wrapperAttributes .= ' data-max-thumbnails="' . esc_attr((string) (int) $maxThumbnails) . '"';
+            }
+        }
+
+        ?>
+
+        <div <?php echo $this->mergedRootAttributes('fct-gallery-thumb-controls', $wrapperAttributes); ?>
+             role="toolbar"
+             aria-label="<?php echo esc_attr__('Product image thumbnails', 'fluent-cart'); ?>"
+             data-fluent-cart-single-product-page-product-thumbnail-controls
+             data-all-gallery-images="<?php echo esc_attr(wp_json_encode($allGalleryImages) ?: '[]'); ?>"
+             data-variant-first-media-map="<?php echo esc_attr(wp_json_encode($variantFirstMediaMap) ?: '{}'); ?>">
+
+            <?php $this->renderGalleryThumbControl($maxThumbnails, $byVariants); ?>
+
+        </div>
+
+        <?php
+
+    }
+
+    // The lightbox album and the variant -> first image map ImageGallery.js reads. Sets $this->variantTermMap.
+    protected function galleryMediaData(): array
+    {
         // Build variantTermMap and variantFirstMediaMap.
         // For advanced variations, Pro builds both maps via the gallery_variation_data
         // filter — it has access to AttributeGroup types (color/image) that free cannot
@@ -563,33 +665,20 @@ class ProductRenderer
             }
         }
 
-        ?>
-
-        <div class="fct-gallery-thumb-controls"
-             role="toolbar"
-             aria-label="<?php echo esc_attr__('Product image thumbnails', 'fluent-cart'); ?>"
-             data-fluent-cart-single-product-page-product-thumbnail-controls
-             data-all-gallery-images="<?php echo esc_attr(wp_json_encode($allGalleryImages) ?: '[]'); ?>"
-             data-variant-first-media-map="<?php echo esc_attr(wp_json_encode($variantFirstMediaMap) ?: '{}'); ?>">
-
-            <?php $this->renderGalleryThumbControl($maxThumbnails); ?>
-
-        </div>
-
-        <?php
-
+        return [$allGalleryImages, $variantFirstMediaMap];
     }
 
-    public function renderGalleryThumbControl($maxThumbnails = null)
+    // $byVariants renders every thumb and hides those not of the starting variant, so ImageGallery.js can show them on a variant change.
+    public function renderGalleryThumbControl($maxThumbnails = null, $byVariants = false)
     {
         if ($maxThumbnails !== null && $maxThumbnails <= 0) {
             $maxThumbnails = null; // treat invalid value as "no limit"
         }
 
         $isAdvVariation    = !empty($this->variantTermMap);
-        $countedMediaKeys  = [];
         $count             = 0;
-        $totalImages       = 0;
+        // Per printed thumb: every variation its image belongs to. An advanced image prints once for all of them.
+        $thumbVariantIds   = [];
         $videoRenderer     = $this->getProductVideoRenderer();
 
         // The gallery opens on a video the admin put in front of every image,
@@ -610,16 +699,29 @@ class ProductRenderer
                 if (empty($url)) {
                     continue;
                 }
-                if ($isAdvVariation) {
-                    $mediaDedupeKey = $mediaId > 0 ? 'i:' . $mediaId : 'u:' . $url;
-                    if (isset($countedMediaKeys[$mediaDedupeKey])) {
-                        continue;
-                    }
-                    $countedMediaKeys[$mediaDedupeKey] = true;
-                }
-                $totalImages++;
+                $thumbKey = $isAdvVariation ? ($mediaId > 0 ? 'i:' . $mediaId : 'u:' . $url) : count($thumbVariantIds);
+                $thumbVariantIds[$thumbKey][] = (int) $imageId;
             }
         }
+        $totalImages = count($thumbVariantIds);
+
+        $group = $byVariants ? $this->startingVariantGalleryGroup() : [];
+        $isShown = function ($variantIds) use ($group) {
+            foreach ($variantIds as $variantId) {
+                if ($variantId === 0 || isset($group[$variantId])) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        // No image of the variant and none shared: show all rather than an empty strip, still printing every thumb.
+        if ($byVariants && !array_filter($thumbVariantIds, $isShown)) {
+            $isShown = function () {
+                return true;
+            };
+        }
+        $shownTotal = $byVariants ? count(array_filter($thumbVariantIds, $isShown)) : $totalImages;
+        $shown = 0;
 
         $renderedMediaKeys = [];
         // Render up to max; skip already-rendered media for advanced variation products.
@@ -640,28 +742,67 @@ class ProductRenderer
                     }
                     $renderedMediaKeys[$mediaDedupeKey] = true;
                 }
-                if ($maxThumbnails !== null && $count >= (int) $maxThumbnails) {
+                if (!$byVariants && $maxThumbnails !== null && $count >= (int) $maxThumbnails) {
                     $videoRenderer->renderThumbControls(!$this->galleryActiveSet);
                     $this->renderGallerySeeMoreButton($totalImages - (int) $maxThumbnails);
                     return;
                 }
+                $variantIds = $thumbVariantIds[$isAdvVariation ? $mediaDedupeKey : $count];
+                $isHidden = $byVariants && (!$isShown($variantIds) || ($maxThumbnails !== null && $shown >= (int) $maxThumbnails));
+                $shown += $isHidden ? 0 : 1;
                 // Videos the admin dragged in front of this image come first.
                 $videoRenderer->renderThumbControlsBefore($count, !$this->galleryActiveSet);
                 $termId = (int) ($this->variantTermMap[(int) $imageId] ?? 0);
-                $this->renderGalleryThumbControlButton($item, $imageId, $termId, $mediaId);
+                $this->renderGalleryThumbControlButton($item, $imageId, $termId, $mediaId, $isHidden, $byVariants ? implode(',', array_unique($variantIds)) : '');
                 $count++;
             }
         }
 
         $videoRenderer->renderThumbControls(!$this->galleryActiveSet);
+
+        // Printed when any variant could overflow; ImageGallery.js shows it and updates the count.
+        if ($byVariants && $maxThumbnails !== null && $totalImages > (int) $maxThumbnails) {
+            $this->renderGallerySeeMoreButton(max(0, $shownTotal - (int) $maxThumbnails), $shownTotal <= (int) $maxThumbnails);
+        }
     }
 
-    public function renderGallerySeeMoreButton($remainingCount)
+    // The variant a product card's ?selected= link names, when it is one this product sells; else the starting variant.
+    protected function galleryStartVariantId(): int
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only display choice, like the variation selectors read it
+        $selected = isset($_GET['selected']) && is_string($_GET['selected']) && ctype_digit($_GET['selected']) ? (int) $_GET['selected'] : 0;
+        $isAdvanced = $this->product->detail && $this->product->detail->variation_type === Helper::PRODUCT_TYPE_ADVANCE_VARIATION;
+        foreach ($this->variants as $variant) {
+            if ($selected && (int) $variant->id === $selected && (!$isAdvanced || $variant->item_status === 'active')) {
+                return $selected;
+            }
+        }
+
+        return (int) $this->defaultVariationId;
+    }
+
+    // The starting variant's ids; an advanced variant takes its colour's images.
+    protected function startingVariantGalleryGroup(): array
+    {
+        $variantId = $this->galleryStartVariantId();
+        $termId = (int) ($this->variantTermMap[$variantId] ?? 0);
+
+        $group = [$variantId => true];
+        foreach ($this->variantTermMap as $id => $variantTermId) {
+            if ($termId && (int) $variantTermId === $termId) {
+                $group[(int) $id] = true;
+            }
+        }
+
+        return $group;
+    }
+
+    public function renderGallerySeeMoreButton($remainingCount, $isHidden = false)
     {
         ?>
         <button
             type="button"
-            class="fct-gallery-see-more-button"
+            class="fct-gallery-see-more-button<?php echo $isHidden ? ' is-hidden' : ''; ?>"
             data-fluent-cart-gallery-see-more
             aria-label="<?php echo esc_attr(
                 sprintf(
@@ -686,13 +827,14 @@ class ProductRenderer
         <?php
     }
 
-    public function renderGalleryThumbControlButton($item, $imageId, $termId = 0, $mediaId = 0)
+    /**
+     * @param string $variationIds Comma list of every variation the image belongs to; printed only for a by-variants strip.
+     */
+    public function renderGalleryThumbControlButton($item, $imageId, $termId = 0, $mediaId = 0, $isHidden = false, $variationIds = '')
     {
-
-        $isHidden = ''; //$imageId != $this->defaultVariationId ? 'is-hidden' : '';
         $itemUrl = Arr::get($item, 'url', '');
         $itemTitle = Arr::get($item, 'title', '');
-        $isSelected = !$this->galleryActiveSet && $imageId == $this->defaultGalleryImageId;
+        $isSelected = !$isHidden && !$this->galleryActiveSet && $imageId == $this->defaultGalleryImageId;
         if ($isSelected) {
             $this->galleryActiveSet = true;
         }
@@ -700,10 +842,10 @@ class ProductRenderer
 
         <button
                 type="button"
-                class="fct-gallery-thumb-control-button <?php echo $isSelected ? 'active' : ''; ?> <?php echo esc_attr($isHidden); ?>"
+                class="fct-gallery-thumb-control-button <?php echo $isSelected ? 'active' : ''; ?> <?php echo $isHidden ? 'is-hidden' : ''; ?>"
                 data-fluent-cart-thumb-control-button
                 data-url="<?php echo esc_url($itemUrl); ?>"
-                data-variation-id="<?php echo esc_attr($imageId); ?>"
+                <?php echo $variationIds !== '' ? 'data-variation-ids="' . esc_attr($variationIds) . '" ' : ''; ?>data-variation-id="<?php echo esc_attr($imageId); ?>"
                 data-term-id="<?php echo esc_attr((string) $termId); ?>"
                 data-media-id="<?php echo esc_attr((string) $mediaId); ?>"
                 aria-label="<?php echo
@@ -726,27 +868,26 @@ class ProductRenderer
 
     }
 
-    public function renderGallery($args = [])
+    protected function galleryDefaults($args)
     {
-        $gateContext = RenderGate::context($this->product, RenderGate::SCOPE_SINGLE, $this->defaultVariant);
-
-        if (!RenderGate::shouldRender('image', $gateContext)) {
-            return;
-        }
-
-        $defaults = [
+        return wp_parse_args($args, [
                 'thumbnail_mode'    => 'all', // horizontal, vertical
                 'thumb_position'    => 'bottom', // bottom, left, right, top
                 'scrollable_thumbs' => 'no', // yes / no
                 'max_thumbnails'    => null, // null = no limit, integer = max visible
-        ];
+                'enable_zoom'       => 'yes', // yes / no
+                'media_data'        => false, // print the image data on the wrapper
+        ]);
+    }
 
-        $atts = wp_parse_args($args, $defaults);
-
+    public function renderGalleryWrapperStart($atts = [])
+    {
+        $atts = $this->galleryDefaults($atts);
         $thumbnailMode = $atts['thumbnail_mode'];
 
         $wrapperAtts = [
-                'class'                                    => 'fct-product-gallery-wrapper ' . 'thumb-pos-' . $atts['thumb_position'] . ' thumb-mode-' . $thumbnailMode,
+                // No position for a gallery whose inner blocks are its layout.
+                'class'                                    => 'fct-product-gallery-wrapper ' . ($atts['thumb_position'] ? 'thumb-pos-' . $atts['thumb_position'] . ' ' : '') . 'thumb-mode-' . $thumbnailMode,
                 'data-fct-product-gallery'                 => '',
                 'data-fluent-cart-product-gallery-wrapper' => '',
                 'data-thumbnail-mode'                      => $thumbnailMode,
@@ -754,17 +895,68 @@ class ProductRenderer
                 'data-scrollable-thumbs'                   => $atts['scrollable_thumbs'],
         ];
 
+        // A missing attribute means zoom is on, so builder output without it is unchanged.
+        if ($atts['enable_zoom'] === 'no') {
+            $wrapperAtts['data-enable-zoom'] = 'no';
+        }
+
+        // A gallery of inner blocks may have no strip, which otherwise carries this data.
+        if ($atts['media_data']) {
+            $this->prepareGallery();
+            list($allGalleryImages, $variantFirstMediaMap) = $this->galleryMediaData();
+            $wrapperAtts['data-all-gallery-images'] = wp_json_encode($allGalleryImages) ?: '[]';
+            $wrapperAtts['data-variant-first-media-map'] = wp_json_encode($variantFirstMediaMap) ?: '{}';
+        }
+
         ?>
 
         <div <?php RenderHelper::renderAtts($wrapperAtts); ?>>
 
-            <?php
-                $this->renderGalleryThumb();
-                $this->renderGalleryThumbControls($atts['max_thumbnails']);
-            ?>
+        <?php
+    }
+
+    public function renderGalleryWrapperEnd()
+    {
+        ?>
         </div>
 
         <?php
+    }
+
+    public function canRenderGallery(): bool
+    {
+        return RenderGate::shouldRender('image', RenderGate::context($this->product, RenderGate::SCOPE_SINGLE, $this->defaultVariant));
+    }
+
+    public function renderGallery($args = [])
+    {
+        if (!$this->canRenderGallery()) {
+            return;
+        }
+
+        $atts = $this->galleryDefaults($args);
+
+        $this->renderGalleryWrapperStart($atts);
+        ?>
+
+            <?php
+                $this->renderGalleryThumb();
+                $this->renderGalleryThumbControls($atts['max_thumbnails'], '', $atts['thumbnail_mode']);
+            ?>
+        <?php
+        $this->renderGalleryWrapperEnd();
+    }
+
+    // Adds the block wrapper's class/style/id onto a root that already has its own class.
+    protected function mergedRootAttributes($class, $wrapperAttributes)
+    {
+        if ($wrapperAttributes === '') {
+            return 'class="' . esc_attr($class) . '"';
+        }
+
+        $merged = preg_replace('/\bclass="/', 'class="' . esc_attr($class) . ' ', $wrapperAttributes, 1, $count);
+
+        return $count ? $merged : 'class="' . esc_attr($class) . '" ' . $wrapperAttributes;
     }
 
     public function renderTitle()
@@ -776,9 +968,10 @@ class ProductRenderer
         }
 
         do_action('fluent_cart/product/single/before_title_block', $gateContext);
+        $this->titleId = RenderHelper::uniqueId('fct-product-summary-title');
         ?>
         <div class="fct-product-title">
-            <h1 id="fct-product-summary-title"><?php echo esc_html($this->product->post_title); ?></h1>
+            <h1 id="<?php echo esc_attr($this->titleId); ?>"><?php echo esc_html($this->product->post_title); ?></h1>
         </div>
         <?php
         do_action('fluent_cart/product/single/after_title_block', $gateContext);
@@ -790,19 +983,14 @@ class ProductRenderer
             return '';
         }
 
-        $stockAvailability = $this->product->detail->getStockAvailability();
-        
+        // The label filter is told the variant on show, so a per-variant label (e.g. "Low Stock") fits it.
+        $stockAvailability = $this->product->detail->getStockAvailability($this->defaultVariant ? $this->defaultVariant->id : null);
 
         if (!Arr::get($stockAvailability, 'manage_stock')) {
             return '';
         }
 
-        $isStock = $this->product->isStock();
-
-        // Check default variant stock for both simple and variable products
-        if ($this->defaultVariant) {
-            $isStock = $isStock && $this->defaultVariant->isStock();
-        }
+        $isStock = $this->variantAllowsSale();
 
         $stockLabel = Arr::get($stockAvailability, 'availability');
         $statusClass = $stockAvailability['class'] ?? '';
@@ -815,12 +1003,8 @@ class ProductRenderer
         $inStockText = Arr::get($stockAvailability, 'in_stock_text');
         $outOfStockText = Arr::get($stockAvailability, 'out_of_stock_text');
 
-        // The variant-level check above can override the aggregate stock_availability
-        // used for $stockLabel/$statusClass (e.g. this specific default variant is out
-        // of stock even though the product overall has other in-stock variants) — keep
-        // the label and class in sync so the badge never shows mismatched text/color.
-        // Honor the custom out-of-stock label here too so it survives this override on
-        // first load, matching what the frontend JS shows after a variant switch.
+        // The label above is the product's; a sold-out variant on show overrides it. Honour the
+        // custom out-of-stock label, as the JS does after a variant switch.
         if (!$isStock) {
             $statusClass = 'out-of-stock';
             $stockLabel = !empty($outOfStockText) ? $outOfStockText : __('Out of Stock', 'fluent-cart');
@@ -835,7 +1019,7 @@ class ProductRenderer
         }
 
         echo sprintf(
-                '<div class="fct-product-stock %1$s" role="status" aria-live="polite">
+                '<div class="fct-product-stock %1$s" data-product-id="%6$s" role="status" aria-live="polite">
                     <div %2$s>
                         <span class="fct-stock-label">%3$s</span>
                         <span class="fct-stock-badge fct_status_badge_%1$s" data-fluent-cart-product-stock%5$s>
@@ -847,11 +1031,12 @@ class ProductRenderer
                 $wrapper_attributes, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                 esc_html__('Availability:', 'fluent-cart'),
                 esc_html($stockLabel),
-                $badgeAttributes // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- values passed through esc_attr() above
+                $badgeAttributes, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- values passed through esc_attr() above
+                esc_attr($this->product->ID)
         );
     }
 
-    public function renderSku($wrapper_attributes = '', $showLabel = true, $label = '', $variant = null)
+    public function renderSku($wrapper_attributes = '', $showLabel = true, $label = '', $variant = null, $keepEmpty = false)
     {
         if (!$label) {
             $label = __('SKU:', 'fluent-cart');
@@ -863,15 +1048,18 @@ class ProductRenderer
         }
 
         if ($variant) {
-            if (empty($variant->sku)) {
+            if (empty($variant->sku) && !$keepEmpty) {
                 return;
             }
+            // A hidden shell lets the variant switch fill it in; updateSku() shows it once a variant has a SKU.
             echo sprintf(
-                '<div class="fct-product-sku">
+                '<div class="fct-product-sku"%s data-product-id="%s">
                     <div %s>
                         %s<span class="fct-product-sku__value" data-fluent-cart-product-sku>%s</span>
                     </div>
                 </div>',
+                empty($variant->sku) ? ' style="display:none"' : '', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal
+                esc_attr($this->product->ID),
                 $wrapper_attributes, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                 $labelHtml, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- label passed through esc_html() above
                 esc_html($variant->sku)
@@ -885,12 +1073,13 @@ class ProductRenderer
             }
             $isHidden = ($this->defaultVariant && $this->defaultVariant->id != $v->id) ? ' is-hidden' : '';
             echo sprintf(
-                '<div class="fct-product-sku fluent-cart-product-variation-content%s" data-variation-id="%s">
+                '<div class="fct-product-sku fluent-cart-product-variation-content%s" data-product-id="%s" data-variation-id="%s">
                     <div %s>
                         %s<span class="fct-product-sku__value" data-fluent-cart-product-sku>%s</span>
                     </div>
                 </div>',
                 $isHidden, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- literal class name or empty
+                esc_attr($this->product->ID),
                 esc_attr($v->id),
                 $wrapper_attributes, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                 $labelHtml, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- label passed through esc_html() above
@@ -994,7 +1183,7 @@ class ProductRenderer
 
         do_action('fluent_cart/product/single/before_excerpt_block', $gateContext);
         ?>
-        <div class="fct-product-excerpt" aria-labelledby="fct-product-summary-title">
+        <div class="fct-product-excerpt"<?php echo $this->titleId ? ' aria-labelledby="' . esc_attr($this->titleId) . '"' : ''; ?>>
             <p><?php echo wp_kses_post($excerpt); ?></p>
         </div>
         <?php
@@ -1193,6 +1382,7 @@ class ProductRenderer
                     $atts = [
                             'class'                                 => 'fct-product-payment-type fluent-cart-product-variation-content' . ($this->defaultVariant->id != $variant->id ? ' is-hidden' : ''),
                             'data-fluent-cart-product-payment-type' => '',
+                            'data-product-id'                       => $this->product->ID,
                             'data-variation-id'                     => $variant->id
                     ];
 
@@ -1222,6 +1412,56 @@ class ProductRenderer
         ]));
     }
 
+    /**
+     * The Variation Price block: one root per variant, for every product type,
+     * with the same gate and hooks as renderItemPrice(). No bundle list.
+     */
+    public function renderVariationPrice(string $rootStyle = '')
+    {
+        if (!RenderGate::shouldRender('price', RenderGate::context($this->product, RenderGate::SCOPE_SINGLE, $this->defaultVariant))) {
+            return;
+        }
+
+        $hookContext = RenderContext::decorate([
+                'product'       => $this->product,
+                'current_price' => $this->defaultVariant ? StorefrontPrice::amount($this->defaultVariant->item_price) : 0,
+                'scope'         => 'product_variant_price'
+        ]);
+
+        do_action('fluent_cart/product/single/before_price_block', $hookContext);
+
+        foreach ($this->product->variants as $variant) {
+            $paymentType = $variant->payment_type === 'subscription' ? 'subscription' : 'onetime';
+            $isHidden = $this->defaultVariant && $this->defaultVariant->id != $variant->id;
+            $isOnSale = $variant->compare_price > $variant->item_price;
+            $rootAtts = [
+                    'class'             => 'fct-product-item-price fct-variation-price fluent-cart-product-variation-content' . ($isHidden ? ' is-hidden' : '') . ($isOnSale ? ' is-on-sale' : ''),
+                    'data-product-id'   => $this->product->ID,
+                    'data-variation-id' => $variant->id,
+                    'aria-live'         => 'polite',
+                    'role'              => 'status',
+            ];
+            if ($rootStyle) {
+                $rootAtts['style'] = $rootStyle;
+            }
+            ?>
+            <div <?php echo RenderHelper::getBlockWrapperAttributes($rootAtts); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by the wrapper helper ?>>
+                <?php
+                // Unlike renderItemPrice(), a compare price that is not higher is no sale.
+                if ($isOnSale) {
+                    $this->renderVariationComparePrice($variant);
+                }
+                ?>
+                <span class="fct-item-price">
+                    <?php $this->applyVariationPriceFilter($variant, $paymentType, true); ?>
+                </span>
+            </div>
+            <?php
+        }
+
+        do_action('fluent_cart/product/single/after_price_block', $hookContext);
+    }
+
     public function shouldRenderPriceInPriceSection(): bool
     {
         // simple_variations keeps the legacy inline price flow for the
@@ -1240,14 +1480,15 @@ class ProductRenderer
         return true;
     }
 
-    public function applyVariationPriceFilter($variant, $paymentType = 'onetime')
+    public function applyVariationPriceFilter($variant, $paymentType = 'onetime', $partSpans = false)
     {
         $priceText = $paymentType === 'onetime' ? StorefrontPrice::format($variant->item_price) : $variant->getSubscriptionTermsText(true);
-        echo wp_kses_post(apply_filters('fluent_cart/single_product/variation_price', esc_html($priceText), [
+        $priceHtml = wp_kses_post(apply_filters('fluent_cart/single_product/variation_price', esc_html($priceText), [
                 'product' => $this->product,
                 'variant' => $variant,
                 'scope'   => 'product_variant_price'
         ]));
+        echo $partSpans ? $this->splitPriceParts($priceHtml, $variant, $paymentType) : $priceHtml; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- kses-filtered above
         do_action('fluent_cart/product/after_price', RenderContext::decorate([
                 'product'       => $this->product,
                 'variant'       => $variant,
@@ -1255,6 +1496,88 @@ class ProductRenderer
                 'scope'         => 'product_variant_price'
         ]));
         RenderHelper::renderPriceSuffix($this->product, $variant, 'product_variant_price');
+    }
+
+    // Wraps the amount and the terms words in their own spans, so each takes its own block styles.
+    private function splitPriceParts(string $priceHtml, $variant, string $paymentType): string
+    {
+        $amount = esc_html(StorefrontPrice::format($variant->item_price));
+        // shortcut: when the amount can't be split out (no DOMDocument, or a filter splits it
+        // across tags), the terms words take the amount styles; parse across nodes if that matters.
+        $whole = '<span class="fct-price-amount">' . $priceHtml . '</span>';
+        if ($paymentType !== 'subscription') {
+            return $whole;
+        }
+
+        if (strpos($priceHtml, '<') !== false) {
+            $split = $this->splitMarkedUpPriceParts($priceHtml, $amount);
+            return $split !== '' ? $split : $whole;
+        }
+
+        $pos = strpos($priceHtml, $amount);
+        if ($pos === false) {
+            return $whole;
+        }
+
+        $before = substr($priceHtml, 0, $pos);
+        $after = substr($priceHtml, $pos + strlen($amount));
+
+        return ($before !== '' ? '<span class="fct-subscription-terms">' . $before . '</span>' : '')
+            . '<span class="fct-price-amount">' . $amount . '</span>'
+            . ($after !== '' ? '<span class="fct-subscription-terms">' . $after . '</span>' : '');
+    }
+
+    // Splits filtered markup by its text nodes, so the filter's tags stay whole and balanced. '' when it can't.
+    private function splitMarkedUpPriceParts(string $priceHtml, string $amount): string
+    {
+        if (!class_exists('DOMDocument')) {
+            return '';
+        }
+
+        $dom = new \DOMDocument();
+        $previous = libxml_use_internal_errors(true);
+        $loaded = $dom->loadHTML('<html><head><meta charset="utf-8"></head><body><div>' . $priceHtml . '</div></body></html>');
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $root = $loaded ? $dom->getElementsByTagName('body')->item(0) : null;
+        $root = $root ? $root->firstChild : null;
+        if (!$root) {
+            return '';
+        }
+
+        $needle = html_entity_decode($amount, ENT_QUOTES, 'UTF-8');
+        $found = false;
+        foreach (iterator_to_array((new \DOMXPath($dom))->query('.//text()', $root)) as $text) {
+            $value = $text->nodeValue;
+            if (trim($value) === '') {
+                continue;
+            }
+            $pos = $found ? false : strpos($value, $needle);
+            $parts = $pos === false
+                ? [[$value, 'fct-subscription-terms']]
+                : [[substr($value, 0, $pos), 'fct-subscription-terms'], [$needle, 'fct-price-amount'], [substr($value, $pos + strlen($needle)), 'fct-subscription-terms']];
+            $found = $found || $pos !== false;
+            foreach ($parts as [$part, $class]) {
+                if ($part === '') {
+                    continue;
+                }
+                $span = $dom->createElement('span');
+                $span->setAttribute('class', $class);
+                $span->appendChild($dom->createTextNode($part));
+                $text->parentNode->insertBefore($span, $text);
+            }
+            $text->parentNode->removeChild($text);
+        }
+        if (!$found) {
+            return '';
+        }
+
+        $html = '';
+        foreach ($root->childNodes as $child) {
+            $html .= $dom->saveHTML($child);
+        }
+
+        return wp_kses_post($html);
     }
 
     public function renderComparePriceWrapperStart($atts = [])
@@ -1289,6 +1612,7 @@ class ProductRenderer
         <div
         class="fct-product-item-price fluent-cart-product-variation-content <?php echo esc_attr($this->defaultVariant->id != $variant->id ? ' is-hidden' : ''); ?>"
         data-fluent-cart-product-item-price
+        data-product-id="<?php echo esc_attr($this->product->ID); ?>"
         data-variation-id="<?php echo esc_attr($variant->id); ?>"
         aria-live="polite"
         role="status"
@@ -1301,7 +1625,29 @@ class ProductRenderer
         ?> </div> <?php
     }
 
-    public function renderVariationsBundleProduct($variant)
+    /**
+     * The Bundle Items block: each variant's bundle list, tagged with its product so a switcher of
+     * another product never toggles it. Same markup as the Buy Section's list.
+     */
+    public function renderBundleItems(string $rootStyle = '')
+    {
+        foreach ($this->product->variants as $variant) {
+            $isHidden = $this->defaultVariant && $this->defaultVariant->id != $variant->id;
+            $rootAtts = [
+                    'class'                         => 'fluent-cart-product-variation-content fct-bundle-products fct-bundle-items' . ($isHidden ? ' is-hidden' : ''),
+                    'data-product-id'               => $this->product->ID,
+                    'data-variation-id'             => $variant->id,
+                    'data-fluent-cart-collapsibles' => '',
+            ];
+            if ($rootStyle) {
+                $rootAtts['style'] = $rootStyle;
+            }
+            $this->renderVariationsBundleProduct($variant, $rootAtts);
+        }
+    }
+
+    // Without $rootAtts: the Buy Section and product page list, tagged with its product like the block's.
+    public function renderVariationsBundleProduct($variant, array $rootAtts = [])
     {
         if (count($variant->bundleChildren) == 0) {
             return;
@@ -1314,11 +1660,15 @@ class ProductRenderer
         }
 
         $total = count($bundleProducts);
-        ?>
+        if ($rootAtts) : ?>
+        <div <?php echo RenderHelper::getBlockWrapperAttributes($rootAtts); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by the wrapper helper ?>>
+<?php else : ?>
         <div class="fluent-cart-product-variation-content fct-bundle-products <?php echo esc_attr($this->defaultVariant->id != $variant->id ? ' is-hidden' : ''); ?>"
+             data-product-id="<?php echo esc_attr($this->product->ID); ?>"
              data-variation-id="<?php echo esc_attr($variant->id); ?>"
              data-fluent-cart-collapsibles
         >
+<?php endif; ?>
             <h4 class="fct-bundle-products-title">
                 <?php echo esc_html__('Bundle of', 'fluent-cart') . ':'; ?>
             </h4>
@@ -1368,7 +1718,10 @@ class ProductRenderer
         </div>
     <?php }
 
-    public function renderQuantity()
+    /**
+     * @param array $atts The Quantity block passes is_block, input_id, show_label, label and style.
+     */
+    public function renderQuantity($atts = [])
     {
         $gateContext = RenderGate::context($this->product, RenderGate::SCOPE_SINGLE, $this->defaultVariant);
 
@@ -1396,15 +1749,32 @@ class ProductRenderer
             $attributes['class'] .= ' is-hidden';
         }
 
+        $inputId = Arr::get($atts, 'input_id') ?: RenderHelper::uniqueId('fct-product-qty-input');
+        if (!empty($atts['is_block'])) {
+            $attributes['class'] .= ' fct-quantity-block';
+            $attributes['data-product-id'] = $this->product->ID;
+            if (!empty($atts['style'])) {
+                $attributes['style'] = $atts['style'];
+            }
+            $wrapperAttributes = RenderHelper::getBlockWrapperAttributes($attributes);
+        } else {
+            ob_start();
+            $this->renderAttributes($attributes);
+            $wrapperAttributes = ob_get_clean();
+        }
+
         do_action('fluent_cart/product/single/before_quantity_block', RenderContext::decorate([
                 'product' => $this->product,
                 'scope'   => 'product_quantity_block'
         ]));
+        // The PHP tags at column 0 print nothing, so the Buy Section's markup stays byte for byte.
         ?>
-        <div <?php $this->renderAttributes($attributes); ?>>
-            <label for="fct-product-qty-input" class="quantity-title">
-                <?php esc_html_e('Quantity', 'fluent-cart'); ?>
+        <div <?php echo $wrapperAttributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by renderAttributes() or getBlockWrapperAttributes() ?>>
+<?php if (Arr::get($atts, 'show_label', true)) : ?>
+            <label for="<?php echo esc_attr($inputId); ?>" class="quantity-title">
+                <?php echo esc_html(Arr::get($atts, 'label', __('Quantity', 'fluent-cart'))); ?>
             </label>
+<?php endif; ?>
 
             <div class="fct-product-quantity">
                 <button class="fct-quantity-decrease-button"
@@ -1419,7 +1789,7 @@ class ProductRenderer
                 </button>
 
                 <input
-                        id="fct-product-qty-input"
+                        id="<?php echo esc_attr($inputId); ?>"
                         min="1"
                         <?php echo $soldIndividually ? 'max="1"' : ''; ?>
                         class="fct-quantity-input"
@@ -1493,12 +1863,10 @@ class ProductRenderer
 
         $atts = wp_parse_args($atts, $defaults);
 
-        $enableModalCheckout = Helper::isModalCheckoutEnabled();
+        // A Buy Now block inside a Buy Section can turn modal checkout on for itself.
+        $enableModalCheckout = Helper::isModalCheckoutEnabled() || !empty($atts['enable_modal_checkout']);
 
-        $isInStock = true;
-        if (ModuleSettings::isActive('stock_management')) {
-            $isInStock = $this->product->isStock() && ($this->defaultVariant && $this->defaultVariant->isStock());
-        }
+        $isInStock = $this->variantAllowsSale();
 
         $stockStatus = $isInStock ? 'in-stock' : 'out-of-stock';
 
@@ -1584,10 +1952,7 @@ class ProductRenderer
 
         $enableModalCheckout = Arr::get($atts, 'enable_modal_checkout', false);
 
-        $isInStock = true;
-        if (ModuleSettings::isActive('stock_management')) {
-            $isInStock = $this->product->isStock() && ($this->defaultVariant && $this->defaultVariant->isStock());
-        }
+        $isInStock = $this->variantAllowsSale();
         $stockStatus = $isInStock ? 'in-stock' : 'out-of-stock';
 
         $checkoutUrl = add_query_arg([
@@ -1682,16 +2047,17 @@ class ProductRenderer
             $cartAttributes['class'] .= ' is-hidden';
         }
 
-        // Check stock availability using both product-level and variant-level
         $isOutOfStock = false;
-        if (ModuleSettings::isActive('stock_management')) {
-            if (!$this->product->isStock() || ($this->defaultVariant && !$this->defaultVariant->isStock())) {
-                $isOutOfStock = true;
-                $cartAttributes['disabled'] = 'disabled';
-                $cartAttributes['class'] .= ' out-of-stock';
-                $cartAttributes['aria-disabled'] = 'true';
-                $atts['add_to_cart_text'] = __('Not Available', 'fluent-cart');
-            }
+        if (!$this->variantAllowsSale()) {
+            $isOutOfStock = true;
+            $cartAttributes['disabled'] = 'disabled';
+            $cartAttributes['class'] .= ' out-of-stock';
+            $cartAttributes['aria-disabled'] = 'true';
+            // The JS puts this text back when an in-stock variant is picked.
+            $cartAttributes['data-cart-text'] = apply_filters('fluent_cart/product/add_to_cart_text', $atts['add_to_cart_text'], [
+                    'product' => $this->product
+            ]);
+            $atts['add_to_cart_text'] = __('Not Available', 'fluent-cart');
         }
 
         $addToCartText = apply_filters('fluent_cart/product/add_to_cart_text', $atts['add_to_cart_text'], [
@@ -1800,14 +2166,11 @@ class ProductRenderer
             return;
         }
 
-        // Check stock availability using both product-level and variant-level
-        if (ModuleSettings::isActive('stock_management')) {
-            if (!$this->product->isStock() || ($this->defaultVariant && !$this->defaultVariant->isStock())) {
-                $cartAttributes['disabled'] = 'disabled';
-                $cartAttributes['class'] .= ' out-of-stock';
-                $cartAttributes['aria-disabled'] = 'true';
-                $atts['add_to_cart_text'] = __('Not Available', 'fluent-cart');
-            }
+        if (!$this->variantAllowsSale()) {
+            $cartAttributes['disabled'] = 'disabled';
+            $cartAttributes['class'] .= ' out-of-stock';
+            $cartAttributes['aria-disabled'] = 'true';
+            $atts['add_to_cart_text'] = __('Not Available', 'fluent-cart');
         }
 
         $addToCartText = apply_filters('fluent_cart/product/add_to_cart_text', $atts['add_to_cart_text'], [
@@ -1865,12 +2228,22 @@ class ProductRenderer
         <?php
     }
 
+    // Whether stock lets the variant (default: the one on show) sell. Bundle children load once per render.
+    protected function variantAllowsSale($variant = null): bool
+    {
+        $variant = $variant ?: $this->defaultVariant;
+        if (!$variant) {
+            return $this->product->stockAllowsSale();
+        }
+        if ($this->bundleChildren === null && ModuleSettings::isActive('stock_management') && $this->product->isBundleProduct()) {
+            $this->bundleChildren = ProductVariation::loadBundleChildren($this->product->variants);
+        }
+        return $this->product->stockAllowsSale($variant, $this->bundleChildren);
+    }
+
     protected function renderVariationItem(ProductVariation $variant, $defaultId = '', $extraClasses = [])
     {
-        $availableStocks = $variant->available;
-        if (!$variant->manage_stock) {
-            $availableStocks = 'unlimited';
-        }
+        $availableStocks = $variant->limitsStock() ? $variant->available : 'unlimited';
 
         $comparePrice = $variant->compare_price;
         if ($comparePrice <= $variant->item_price) {
@@ -1900,7 +2273,7 @@ class ProductRenderer
         $renderingAttributes = [
                 'data-fluent-cart-product-variant' => '',
                 'data-cart-id'                     => $variant->id,
-                'data-item-stock'                  => $variant->isStock() ? 'in-stock' : 'out-of-stock',
+                'data-item-stock'                  => $this->variantAllowsSale($variant) ? 'in-stock' : 'out-of-stock',
                 'data-default-variation-id'        => $defaultId,
                 'data-payment-type'                => $paymentType,
                 'data-available-stock'             => $availableStocks,
@@ -2039,6 +2412,10 @@ class ProductRenderer
 
     protected function renderTab($atts = [])
     {
+        $this->tabPaneIds = [];
+        foreach (array_keys($this->variantsByPaymentTypes) as $key) {
+            $this->tabPaneIds[$key] = RenderHelper::uniqueId($key);
+        }
         ?>
         <div class="fct-product-tab" data-fluent-cart-product-tab>
             <?php $this->renderTabNav(); ?>
@@ -2065,7 +2442,10 @@ class ProductRenderer
                         role="tab"
                         tabindex="<?php echo $this->activeTab === $typeKey ? '0' : '-1'; ?>"
                         aria-selected="<?php echo $this->activeTab === $typeKey ? 'true' : 'false'; ?>"
-                        aria-controls="<?php echo esc_attr($typeKey); ?>"
+                        <?php if (isset($this->tabPaneIds[$typeKey])) : ?>
+                        id="<?php echo esc_attr($this->tabPaneIds[$typeKey] . '-tab'); ?>"
+                        aria-controls="<?php echo esc_attr($this->tabPaneIds[$typeKey]); ?>"
+                        <?php endif; ?>
                 >
                     <?php echo esc_html($typeLabel); ?>
                 </div>
@@ -2086,11 +2466,11 @@ class ProductRenderer
 
         foreach ($this->variantsByPaymentTypes as $variantKey => $variants): ?>
             <div
-                    data-tab-content
-                    id="<?php echo esc_attr($variantKey); ?>"
+                    data-tab-content="<?php echo esc_attr($variantKey); ?>"
+                    id="<?php echo esc_attr($this->tabPaneIds[$variantKey]); ?>"
                     class="fct-product-tab-pane <?php echo esc_attr($this->activeTab === $variantKey ? 'active' : ''); ?>"
                     role="tabpanel"
-                    aria-labelledby="<?php echo esc_attr($variantKey); ?>"
+                    aria-labelledby="<?php echo esc_attr($this->tabPaneIds[$variantKey] . '-tab'); ?>"
             >
                 <div class="<?php echo esc_attr(implode(' ', $variantsClasses)); ?>" role="radiogroup"
                      aria-label="<?php esc_attr_e('Product Variants', 'fluent-cart'); ?>">

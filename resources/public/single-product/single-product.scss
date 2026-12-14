@@ -1,3 +1,4 @@
+@use "../cart-drawer/bundle-products" as *;
 @import "tailwindcss/theme.css" theme(reference inline);
 @config "./single-product.config.mjs";
 
@@ -134,10 +135,6 @@ body:not(.fluent-cart-no-colors) {
     aspect-ratio: auto;
     .fct-gallery-thumb-controls {
       @apply mt-0 mb-0;
-      display: flex;
-      flex-direction: column;
-      flex-wrap: nowrap;
-      overflow: clip;
     }
     .fct-product-gallery-thumb {
       height: 100%;
@@ -151,16 +148,22 @@ body:not(.fluent-cart-no-colors) {
     align-items: stretch;
     .fct-gallery-thumb-controls {
       @apply mt-0 mb-0;
-      display: flex;
-      flex-direction: column;
-      flex-wrap: nowrap;
-      overflow: clip;
     }
     .fct-product-gallery-thumb {
       height: 100%;
       overflow-y: auto; /* Keeps the scrolling behavior */
     }
   }
+}
+
+/* A side strip: the default layout's left/right positions, or a vertical Gallery Controls block. */
+.fct-product-gallery-wrapper.thumb-pos-left .fct-gallery-thumb-controls,
+.fct-product-gallery-wrapper.thumb-pos-right .fct-gallery-thumb-controls,
+.fct-gallery-thumb-controls.is-vertical {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  overflow: clip;
 }
 
 .fct-product-gallery-thumb {
@@ -229,9 +232,21 @@ body:not(.fluent-cart-no-colors) {
   }
 }
 
+/* The same on a Gallery Controls block, which carries the setting itself. */
+.fct-gallery-thumb-controls[data-scrollable-thumbs="yes"] {
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+
+  &.is-vertical {
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+}
+
 /* "See More" button in gallery */
 .fct-gallery-see-more-button {
-  @apply min-w-[92px] min-h-[92px] w-[92px] h-[92px] bg-gray-50 flex flex-col items-center justify-center cursor-pointer border border-solid border-[var(--fct-single-product-border-color)] flex-shrink-0 transition-all duration-200 p-0 hover:bg-gray-100;
+  @apply min-w-[var(--fct-gallery-thumb-size,92px)] w-[var(--fct-gallery-thumb-size,92px)] aspect-square bg-gray-50 flex flex-col items-center justify-center cursor-pointer border border-solid border-[var(--fct-single-product-border-color)] flex-shrink-0 transition-all duration-200 p-0 hover:bg-gray-100;
   border-radius: var(--fct-container-radius, theme('borderRadius.DEFAULT'));
 
   &:focus-visible {
@@ -241,10 +256,14 @@ body:not(.fluent-cart-no-colors) {
   .fct-see-more-text {
     @apply text-xs mt-2.5 leading-tight font-semibold opacity-[0.6] text-[var(--fct-single-product-secondary-text-color)];
   }
+
+  &.is-hidden {
+    @apply hidden;
+  }
 }
 
 .fct-gallery-thumb-control-button {
-  @apply w-[92px] h-[92px] border border-solid border-[var(--fct-single-product-border-color)] transition-all duration-100 flex-shrink-0 hover:border-[var(--fct-single-product-border-color)] first:ms-0 overflow-hidden flex-none bg-transparent outline-hidden hover:bg-transparent focus:bg-transparent hover:shadow-none p-0;
+  @apply w-[var(--fct-gallery-thumb-size,92px)] aspect-square border border-solid border-[var(--fct-single-product-border-color)] transition-all duration-100 flex-shrink-0 hover:border-[var(--fct-single-product-border-color)] first:ms-0 overflow-hidden flex-none bg-transparent outline-hidden hover:bg-transparent focus:bg-transparent hover:shadow-none p-0;
   border-radius: var(--fct-container-radius, theme('borderRadius.DEFAULT'));
   &.is-hidden{
     @apply hidden;
@@ -286,6 +305,12 @@ body:not(.fluent-cart-no-colors) {
 
 .fct-product-tab-nav-item {
   @apply text-sm text-[var(--fct-single-product-secondary-text-color)] font-medium cursor-pointer pb-2.5 px-1 relative transition-all duration-200 outline-hidden focus:outline-hidden;
+  &:focus-visible {
+    outline: 2px solid var(--fct-single-product-active-border-color, theme('colors.blue.500'));
+    outline-offset: 1px;
+    // The white halo keeps the ring visible where the accent matches the page.
+    box-shadow: 0 0 0 5px #ffffff;
+  }
   &.active {
     @apply text-[var(--fct-single-product-primary-text-color)] font-semibold;
   }
@@ -350,14 +375,30 @@ body:not(.fluent-cart-no-colors) {
 }
 
 .fct-product-sku {
+    // The SKU block sets the --fct-sku-* variables on its wrapper.
     .fct-product-sku__label {
-        @apply text-[15px] font-semibold text-[var(--fct-single-product-primary-text-color)];
+        @apply font-semibold;
+        color: var(--fct-sku-label-color, var(--fct-single-product-primary-text-color));
+        font-size: var(--fct-sku-label-size, 15px);
     }
     .fct-product-sku__value {
-        @apply text-[15px] text-[var(--fct-single-product-secondary-text-color)];
+        color: var(--fct-sku-value-color, var(--fct-single-product-secondary-text-color));
+        font-size: var(--fct-sku-value-size, 15px);
         // Codes read left to right even on RTL pages.
         direction: ltr;
         unicode-bidi: isolate;
+    }
+    // The block's own Text colour, font size and weight (on its wrapper) reach both parts.
+    .has-text-color {
+        .fct-product-sku__label { color: var(--fct-sku-label-color, inherit); }
+        .fct-product-sku__value { color: var(--fct-sku-value-color, inherit); }
+    }
+    :is([class*="-font-size"], [style*="font-size:"]) {
+        .fct-product-sku__label { font-size: var(--fct-sku-label-size, inherit); }
+        .fct-product-sku__value { font-size: var(--fct-sku-value-size, inherit); }
+    }
+    [style*="font-weight:"] :is(.fct-product-sku__label, .fct-product-sku__value) {
+        font-weight: inherit;
     }
     &.is-hidden {
         @apply hidden;
@@ -366,10 +407,15 @@ body:not(.fluent-cart-no-colors) {
 
 .fct-product-stock {
   @apply p-0 m-0 list-none inline-flex items-center gap-1.5;
-  margin: 0 !important;
+  // Not on the block wrapper (it carries this class too), or the block's margin never applies.
+  &:not(.wp-block-fluent-cart-stock) {
+    margin: 0 !important;
+  }
 
+  // The Stock block sets the --fct-stock-* variables on its wrapper.
   .fct-stock-badge {
-    @apply inline-block text-xs font-medium tracking-wide px-2 py-1 leading-[1.1];
+    @apply inline-block font-medium tracking-wide px-2 py-1 leading-[1.1];
+    font-size: var(--fct-stock-status-size, theme('fontSize.xs'));
     border-radius: var(--fct-badge-radius, theme('borderRadius.sm'));
     // Tracking breaks Arabic letter joining.
     [dir="rtl"] & {
@@ -378,15 +424,26 @@ body:not(.fluent-cart-no-colors) {
   }
 
   .fct_status_badge_in-stock {
-    @apply bg-success-50 text-success-500;
+    @apply bg-success-50;
+    color: var(--fct-stock-in-stock-color, theme('colors.success.500'));
   }
 
   .fct_status_badge_out-of-stock {
-    @apply bg-red-50 text-red-500;
+    @apply bg-red-50;
+    color: var(--fct-stock-out-of-stock-color, theme('colors.red.500'));
   }
 
   .fct-stock-label {
     @apply text-[15px] font-semibold text-[var(--fct-single-product-primary-text-color)];
+  }
+
+  // The block's own Text colour reaches the label (the badge keeps its state colours); its font size reaches both.
+  &.has-text-color .fct-stock-label {
+    color: inherit;
+  }
+  &:is([class*="-font-size"], [style*="font-size:"]) {
+    .fct-stock-label { font-size: inherit; }
+    .fct-stock-badge { font-size: var(--fct-stock-status-size, inherit); }
   }
 
 }
@@ -394,6 +451,18 @@ body:not(.fluent-cart-no-colors) {
 /*=== package description ===*/
 .fct-package-description {
   @apply mt-3 mb-4;
+
+  // The block's own Text colour, font size and weight (on each variant root) reach the rows.
+  &.has-text-color .fct-package-description__table {
+    th { color: var(--fct-package-label-color, inherit); }
+    td { color: var(--fct-package-value-color, inherit); }
+  }
+  &:is([class*="-font-size"], [style*="font-size:"]) .fct-package-description__table {
+    font-size: inherit;
+  }
+  &[style*="font-weight:"] .fct-package-description__table :is(th, td) {
+    font-weight: inherit;
+  }
 
   &.is-hidden {
     @apply hidden;
@@ -406,12 +475,17 @@ body:not(.fluent-cart-no-colors) {
       @apply py-1.5 px-0 text-start border-0 border-b border-solid border-[var(--fct-single-product-divider-color)];
     }
 
+    // The Package block sets the --fct-package-* variables on each variant root.
     th {
-      @apply font-medium text-[var(--fct-single-product-primary-text-color)] w-[140px] align-top;
+      @apply font-medium w-[140px] align-top;
+      color: var(--fct-package-label-color, var(--fct-single-product-primary-text-color));
+      font-size: var(--fct-package-label-size, inherit);
     }
 
     td {
-      @apply font-normal text-[var(--fct-single-product-secondary-text-color)];
+      @apply font-normal;
+      color: var(--fct-package-value-color, var(--fct-single-product-secondary-text-color));
+      font-size: var(--fct-package-value-size, inherit);
     }
 
     tr:last-child th,
@@ -460,9 +534,8 @@ body:not(.fluent-cart-no-colors) {
 .fct-product-variant-item {
   @apply flex flex-col justify-between cursor-pointer border border-solid border-[var(--fct-single-product-border-color)] py-2 px-2.5 transition duration-200 relative;
   border-radius: var(--fct-variant-radius, theme('borderRadius.DEFAULT'));
-  &:focus {
-    outline-width: 1px;
-  }
+  // Subscription terms; with no store colour they keep the theme's text colour.
+  color: var(--fct-secondary-text-color, inherit);
   .fct-product-variant-image{
     @apply w-8 h-8 flex-shrink-0;
     img{
@@ -493,7 +566,7 @@ body:not(.fluent-cart-no-colors) {
       unicode-bidi: isolate;
     }
     .fct-product-variant-compare-price {
-      @apply text-[13px] text-system-mid font-normal;
+      @apply text-[13px] text-[var(--fct-single-product-secondary-text-color,theme('colors.system.mid'))] font-normal;
     }
   }
 
@@ -542,13 +615,23 @@ body:not(.fluent-cart-no-colors) {
 
   &.selected {
     @apply border-[var(--fct-single-product-active-border-color)];
-    box-shadow: 0px 0px 0px 2px #fff, 0px 0px 0px 4px rgba(71, 108, 255, 0.10);
+    // An outline, not a box-shadow: its offset leaves a see-through gap on any background.
+    outline: 2px solid var(--fct-vb-selected-border-color, var(--fct-active-border-color, rgb(71, 108, 255)));
+    outline: 2px solid color-mix(in srgb, transparent 90%, var(--fct-vb-selected-border-color, var(--fct-active-border-color, rgb(71, 108, 255))));
+    outline-offset: 2px;
     &.fct_variation_view_type_text,
     &.fct_variation_view_type_both{
       .fct-product-variant-payment-type{
         @apply grid-rows-[1fr] pt-1;
       }
     }
+  }
+  // After .selected, so a focused selected item shows the focus ring.
+  &:focus-visible {
+    outline: 2px solid var(--fct-single-product-active-border-color, theme('colors.blue.500'));
+    outline-offset: 1px;
+    // The white halo keeps the ring visible where the accent matches the page.
+    box-shadow: 0 0 0 5px #ffffff;
   }
 }
 
@@ -557,6 +640,182 @@ body:not(.fluent-cart-no-colors) {
   @apply text-lg text-[var(--fct-single-product-primary-text-color)] mt-5;
   &.is-hidden{
     @apply hidden;
+  }
+}
+
+/*=== Variation Price block parts: the block sets these variables on each variant root ===*/
+.fct-variation-price {
+  .fct-compare-price {
+    color: var(--fct-vp-compare-color, inherit);
+    font-size: var(--fct-vp-compare-size, inherit);
+  }
+  .fct-subscription-terms {
+    color: var(--fct-vp-terms-color, inherit);
+    font-size: var(--fct-vp-terms-size, inherit);
+  }
+  &.is-on-sale .fct-price-amount {
+    color: var(--fct-vp-sale-color, inherit);
+  }
+  .fct_price_suffix {
+    color: var(--fct-vp-suffix-color, inherit);
+    font-size: var(--fct-vp-suffix-size, inherit);
+  }
+}
+
+/* Editor only: the block's colour and typography sit on this outer wrapper, so the preview's price root
+   inherits what its own styles and the Buy Section editor CSS would otherwise set. */
+.wp-block-fluent-cart-variation-price:not(.fct-variation-price) {
+  @apply text-lg text-[var(--fct-single-product-primary-text-color)];
+  .fct-variation-price {
+    color: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    line-height: inherit;
+  }
+}
+
+/*=== bundle products (shared with the cart drawer, so the block's editor preview collapses too) ===*/
+@include bundle-products;
+
+/*=== Bundle Items block parts: the block sets these variables on each variant root.
+   Parts inherit by default, so the block's own colour and typography reach them. ===*/
+.fct-bundle-products.fct-bundle-items {
+  margin-top: 0;
+  &.is-hidden {
+    display: none;
+  }
+  .fct-bundle-products-title {
+    color: var(--fct-bi-title-color, inherit);
+    font-size: var(--fct-bi-title-size, inherit);
+  }
+  // The list sets the Buy Section's colour and 13px; here it passes the block's own on.
+  .fct-bundle-products-list {
+    color: inherit;
+    font-size: inherit;
+  }
+  .fct-bundle-products-list p {
+    margin: 0 0 0.25em;
+    color: var(--fct-bi-item-color, inherit);
+    font-size: var(--fct-bi-item-size, inherit);
+  }
+  .fct-see-more-btn,
+  .fct-see-more-btn:hover {
+    color: var(--fct-bi-toggle-color, inherit);
+    font-size: var(--fct-bi-toggle-size, inherit);
+  }
+  &[style*="font-weight:"] :is(.fct-bundle-products-title, .fct-see-more-btn) {
+    font-weight: inherit;
+  }
+}
+
+/*=== Variations block. Its own text colour and typography reach the picker (the editor puts them on the outer
+   wrapper); a part colour set on the root (--fct-vb-*) wins. Selectors beat single-product, advanced-variations
+   and Buy Section editor rules in any load order. ===*/
+$vb-buttons: '.fct-product-variant-item, .fct-attribute-selector .fct-swatch-item';
+$vb-texts: '.fct-product-variant-item, .fct-product-variant-title, .fct-product-variant-price, .fct-product-variant-compare-price, .fct-attribute-selector .fct-swatch-item, .fct-attribute-label, .fct-product-tab-nav-item';
+// The dropdown sits on its own card background, so it takes the block's type but not its text colour.
+$vb-dropdown-texts: '.fct-custom-select__value, .fct-option-label, .fct-color-label, .fct-image-label';
+
+:is(.fct-product-variations-block, .wp-block-fluent-cart-variations) {
+  // Hover and focus too: the swatch :hover and .selected:focus rules set their own colour.
+  &.has-text-color :is(#{$vb-texts}) {
+    &, &:hover, &:focus {
+      color: inherit;
+    }
+  }
+  &:is([class*="-font-size"], [style*="font-size:"]) :is(#{$vb-texts}, #{$vb-dropdown-texts}) {
+    font-size: inherit;
+  }
+  &[style*="font-weight:"] :is(#{$vb-texts}, #{$vb-dropdown-texts}) {
+    font-weight: inherit;
+  }
+}
+
+.fct-product-variations-block {
+  &[style*="--fct-vb-button-color"] :is(#{$vb-buttons}):not(.selected) {
+    &, .fct-product-variant-title, .fct-product-variant-price, .fct-product-variant-compare-price {
+      color: var(--fct-vb-button-color);
+    }
+  }
+  &[style*="--fct-vb-button-size"] :is(#{$vb-buttons}) {
+    &, .fct-product-variant-title {
+      font-size: var(--fct-vb-button-size);
+    }
+  }
+  &[style*="--fct-vb-button-bg-color"] :is(#{$vb-buttons}):not(.selected) {
+    background-color: var(--fct-vb-button-bg-color);
+  }
+  &[style*="--fct-vb-button-border-color"] :is(#{$vb-buttons}):not(.selected),
+  &[style*="--fct-vb-button-border-color"] .fct-attribute-selector .fct-swatch-dot {
+    border-color: var(--fct-vb-button-border-color);
+  }
+  &[style*="--fct-vb-selected-color"] :is(#{$vb-buttons}).selected {
+    &, .fct-product-variant-title, .fct-product-variant-price, .fct-product-variant-compare-price {
+      color: var(--fct-vb-selected-color);
+    }
+  }
+  &[style*="--fct-vb-selected-bg-color"] :is(#{$vb-buttons}).selected {
+    background-color: var(--fct-vb-selected-bg-color);
+  }
+  &[style*="--fct-vb-selected-border-color"] :is(#{$vb-buttons}).selected {
+    border-color: var(--fct-vb-selected-border-color);
+  }
+  &[style*="--fct-vb-tab-color"] .fct-product-tab-nav .fct-product-tab-nav-item:not(.active) {
+    color: var(--fct-vb-tab-color);
+  }
+  &[style*="--fct-vb-tab-active-color"] .fct-product-tab-nav {
+    .fct-product-tab-nav-item.active {
+      color: var(--fct-vb-tab-active-color);
+      border-color: var(--fct-vb-tab-active-color);
+    }
+    .tab-active-bar {
+      background-color: var(--fct-vb-tab-active-color);
+    }
+  }
+  &[style*="--fct-vb-label-color"] .fct-attribute-selector .fct-attribute-label {
+    color: var(--fct-vb-label-color);
+  }
+  &[style*="--fct-vb-label-size"] .fct-attribute-selector .fct-attribute-label {
+    font-size: var(--fct-vb-label-size);
+  }
+  &[style*="--fct-vb-button-size"] .fct-custom-select :is(.fct-custom-select__value, .fct-custom-select__option :is(.fct-option-label, .fct-image-label, .fct-color-label)) {
+    font-size: var(--fct-vb-button-size);
+  }
+  &[style*="--fct-vb-button-border-color"] .fct-custom-select .fct-custom-select__options {
+    border-color: var(--fct-vb-button-border-color);
+  }
+  // Open or hovered, the box keeps the store's active border.
+  &[style*="--fct-vb-button-border-color"] .fct-custom-select:not(.is-open) .fct-custom-select__trigger:not(:hover) {
+    border-color: var(--fct-vb-button-border-color);
+  }
+  // The box and list take the button colours only as a pair, so the text always suits its background.
+  &[style*="--fct-vb-button-color"][style*="--fct-vb-button-bg-color"] .fct-custom-select {
+    :is(.fct-custom-select__trigger, .fct-custom-select__options) {
+      background-color: var(--fct-vb-button-bg-color);
+    }
+    :is(.fct-custom-select__value, .fct-custom-select__option) {
+      color: var(--fct-vb-button-color);
+    }
+    .fct-custom-select__option :is(.fct-option-label, .fct-image-label, .fct-color-label) {
+      color: inherit;
+    }
+    .fct-custom-select__arrow {
+      border-top-color: var(--fct-vb-button-color);
+    }
+    .fct-custom-select__option:not(.selected):hover {
+      background-color: color-mix(in srgb, var(--fct-vb-button-bg-color) 90%, var(--fct-vb-button-color));
+    }
+    .fct-custom-select__option.selected {
+      background-color: color-mix(in srgb, var(--fct-vb-button-bg-color) 90%, var(--fct-single-product-active-text-color, theme('colors.blue.500')));
+    }
+  }
+  // Selected colours are made for filled swatches; in a list row they show as a tint behind the list's text.
+  &[style*="--fct-vb-selected-bg-color"] .fct-custom-select .fct-custom-select__option.selected {
+    background-color: color-mix(in srgb, var(--fct-input-bg-color, #ffffff) 86%, var(--fct-vb-selected-bg-color));
+  }
+  &[style*="--fct-vb-selected-bg-color"][style*="--fct-vb-button-color"][style*="--fct-vb-button-bg-color"] .fct-custom-select .fct-custom-select__option.selected {
+    color: var(--fct-vb-button-color);
+    background-color: color-mix(in srgb, var(--fct-vb-button-bg-color) 86%, var(--fct-vb-selected-bg-color));
   }
 }
 
@@ -609,6 +868,25 @@ body:not(.fluent-cart-no-colors) {
             }
         }
     }
+}
+
+// The Quantity block: the label takes the block's text colour; part colours (--fct-qty-*) sit on its root.
+.fct-product-quantity-container.fct-quantity-block {
+  .quantity-title {
+    color: var(--fct-qty-label-color, inherit);
+  }
+  &[style*="--fct-qty-label-size"] .quantity-title {
+    font-size: var(--fct-qty-label-size);
+  }
+  &[style*="--fct-qty-input-color"] .fct-product-quantity .fct-quantity-input {
+    color: var(--fct-qty-input-color);
+  }
+  &[style*="--fct-qty-button-color"] .fct-product-quantity :is(.fct-quantity-decrease-button, .fct-quantity-increase-button) {
+    color: var(--fct-qty-button-color);
+  }
+  &[style*="--fct-qty-button-bg-color"] .fct-product-quantity :is(.fct-quantity-decrease-button, .fct-quantity-increase-button) {
+    background-color: var(--fct-qty-button-bg-color);
+  }
 }
 
 /*=== buttons ===*/

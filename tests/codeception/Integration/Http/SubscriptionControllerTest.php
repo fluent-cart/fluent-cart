@@ -14,7 +14,9 @@ use Tests\Support\Factory\OrderFactory;
 use Tests\Support\Factory\OrderItemFactory;
 use Tests\Support\Factory\OrderAddressFactory;
 use Tests\Support\Factory\ProductFactory;
+use Tests\Support\Factory\OrderTransactionFactory;
 use Tests\Support\Factory\SubscriptionFactory;
+use Tests\Support\Traits\ConfiguresStripeTestMode;
 
 /**
  * HTTP endpoint tests for subscription routes.
@@ -24,6 +26,8 @@ use Tests\Support\Factory\SubscriptionFactory;
  */
 class SubscriptionControllerTest extends WPTestCase
 {
+    use ConfiguresStripeTestMode;
+
     private CustomerFactory $customerFactory;
     private ProductFactory $productFactory;
     private OrderFactory $orderFactory;
@@ -202,6 +206,50 @@ class SubscriptionControllerTest extends WPTestCase
 
         $fresh = Subscription::query()->find($sub->id);
         $this->assertSame(Status::SUBSCRIPTION_CANCELED, $fresh->status);
+    }
+
+    public function test_admin_cancel_mid_conversion_cancels_the_pending_gateway_subscription(): void
+    {
+        ['order' => $order, 'sub' => $sub] = $this->makeSubscription([
+            'status'                 => Status::SUBSCRIPTION_ACTIVE,
+            'collection_method'      => 'manual',
+            'current_payment_method' => 'offline_payment',
+            'vendor_subscription_id' => 'sub_abandoned',
+            'config'                 => ['_init' => true],
+        ]);
+        $this->enableStripeTestMode();
+        $order->update(['mode' => Status::ORDER_MODE_TEST]);
+        (new OrderTransactionFactory())->create($order->id, [
+            'subscription_id' => $sub->id,
+            'status'          => Status::TRANSACTION_PENDING,
+            'payment_method'  => 'stripe',
+            'meta'            => ['convert_to_automatic' => 'manual'],
+        ]);
+
+        $calls = [];
+        $httpMock = function ($pre, $args, $url) use (&$calls) {
+            $calls[] = $url;
+            return [
+                'response' => ['code' => 404, 'message' => 'Not Found'],
+                'body'     => wp_json_encode(['error' => ['message' => 'No such subscription: sub_abandoned']]),
+                'headers'  => [],
+                'cookies'  => [],
+            ];
+        };
+        add_filter('pre_http_request', $httpMock, 10, 3);
+
+        try {
+            $request = new \WP_REST_Request('PUT', "/fluent-cart/v2/orders/{$order->id}/subscriptions/{$sub->id}/cancel");
+            $request->set_body_params(['cancel_reason' => 'No longer needed']);
+            $response = $this->dispatchRequest($request);
+        } finally {
+            remove_filter('pre_http_request', $httpMock, 10);
+        }
+
+        $this->assertSame(200, $response->get_status());
+        $this->assertCount(1, $calls);
+        $this->assertStringContainsString('subscriptions/sub_abandoned', $calls[0]);
+        $this->assertSame(Status::SUBSCRIPTION_CANCELED, Subscription::query()->find($sub->id)->status);
     }
 
     public function test_cancel_already_canceled_subscription_returns_error(): void

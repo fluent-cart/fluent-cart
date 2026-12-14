@@ -1,7 +1,13 @@
 import CheckoutHelper from "./CheckoutHelper";
 import Url from "@/utils/support/Url";
+import {saveResponseSequence} from "./shippingDestination";
 
 export default class CouponService {
+    // The coupon's totals always apply; its custom cards only when no newer save has replaced them.
+    static freshFragments(sequence, data) {
+        return saveResponseSequence.freshFragments(sequence, data?.fragments || []);
+    }
+
     #form;
     #baseUrl;
     #applyCouponUrl;
@@ -174,6 +180,7 @@ export default class CouponService {
                 coupon_code: coupon,
                 customer_email: customerEmail
             });
+        const sequence = saveResponseSequence.next();
 
         fetch(url, {
             method: "POST",
@@ -193,7 +200,7 @@ export default class CouponService {
                 return response.json();
             })
             .then((data) => {
-                CheckoutHelper.handleFragments(data.fragments); 
+                CheckoutHelper.handleFragments(CouponService.freshFragments(sequence, data));
                 
                 this.#appliedCoupons = data.applied_coupons;
 
@@ -241,6 +248,7 @@ export default class CouponService {
     #removeCoupon(couponCode) {
 
         this.removeCouponByCode(couponCode);
+        const sequence = saveResponseSequence.next();
         fetch(this.#cancelCouponUrl + '&coupon_code=' + couponCode, {
             method: "POST",
             headers: {
@@ -265,7 +273,7 @@ export default class CouponService {
             .then((response) => {
                 this.#appliedCoupons = response.applied_coupons;
                 if (response.fragments) {
-                    CheckoutHelper.handleFragments(response.fragments);
+                    CheckoutHelper.handleFragments(CouponService.freshFragments(sequence, response));
                 }
 
                 window.dispatchEvent(new CustomEvent('fluentCartNotifyCouponRemoved', {

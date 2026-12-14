@@ -33,6 +33,8 @@ import WpEditor from '@/Bits/Components/Inputs/WpEditor.vue';
 import Label from '@/Modules/Parts/Labels/Label.vue';
 import OrderCustomerInformation from '@/Modules/Orders/OrderCustomerInformation.vue';
 import UpgradePlan from '@/Modules/Products/UpgradePaths/UpgradePlan.vue';
+// Dynamic pricing's condition builder; add-ons pass `attributes` (and `empty-text`).
+import ConditionBuilder from '@/Modules/DynamicPricing/parts/PricingRuleConditions.vue';
 import NotFound from '@/Pages/NotFound.vue';
 // Layout components: dev-docs/admin-design-system/spec.md.
 import DetailLayout from '@/Bits/Components/Layout/DetailLayout.vue';
@@ -45,6 +47,7 @@ import ListItem from '@/Bits/Components/Layout/ListItem.vue';
 import Page from '@/Bits/Components/Layout/Page.vue';
 import Section from '@/Bits/Components/Layout/Section.vue';
 import SettingRow from '@/Bits/Components/Layout/SettingRow.vue';
+import SettingsPage from '@/Modules/Settings/Parts/SettingsPage.vue';
 import SortableList from '@/Bits/Components/Layout/SortableList.vue';
 import StatGrid from '@/Bits/Components/Layout/StatGrid.vue';
 import StatTile from '@/Bits/Components/Layout/StatTile.vue';
@@ -66,12 +69,14 @@ export {
     Page,
     Section,
     SettingRow,
+    SettingsPage,
     SortableList,
     StatGrid,
     StatTile,
     Title,
     Badge,
     ChartTab,
+    ConditionBuilder,
     CopyToClipboard,
     DynamicIcon,
     Empty,
@@ -115,6 +120,7 @@ export {default as Model} from '@/utils/model/Model';
 export {default as Table} from '@/utils/table-new/Table';
 export {default as Permission} from '@/utils/permission/Permission';
 export {useExport} from '@/utils/export/useExport';
+export {useSaveShortcut} from '@/mixin/saveButtonShortcutMixin';
 export {resolveDateFormat, fluentDayjsLocale, chartAxisPointer, chartTooltipPosition, chartTooltipAmount, dateTimeI18} from '@/utils/Utils';
 export {formatDate, isValidURL, handleError, handleSuccess, handleResponse, $confirm} from '@/Bits/common';
 export {paymentMethodAdminTitle} from '@/utils/paymentMethodAdminTitle';

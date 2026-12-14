@@ -11,6 +11,7 @@ use FluentCart\App\Modules\MultiCurrency\Services\CurrencyContext;
 use FluentCart\App\Modules\Tax\TaxModule;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Services\DateTime\DateFormatter;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 
 class ReceiptRenderer
 {
@@ -194,6 +195,8 @@ class ReceiptRenderer
 
         <?php $this->renderAddresses(); ?>
 
+        <?php $this->renderCustomFields(); ?>
+
         <?php $this->renderOrderItems(); ?>
 
         <!-- tax note -->
@@ -361,6 +364,29 @@ class ReceiptRenderer
             <?php if ($order->fulfillment_type === 'physical') : ?>
                 <?php $this->renderShipToAddress(); ?>
             <?php endif; ?>
+        </div>
+        <?php
+    }
+
+    public function renderCustomFields()
+    {
+        $order = Arr::get($this->config, 'order', null);
+        $answers = CheckoutCustomFieldService::getCustomerAnswers($order->getMeta('custom_fields_data'));
+        if (!$answers) {
+            return;
+        }
+        ?>
+        <div class="fct-receipt-page-custom-fields fct-order-custom-fields" style="margin-top: 20px;">
+            <h5 style="font-weight: bold;font-size: 14px;margin: 0 0 10px 0;color: #495057;border-bottom: 1px solid #dee2e6;padding-bottom: 5px;">
+                <?php echo esc_html__('Additional Details', 'fluent-cart'); ?>
+            </h5>
+            <?php foreach ($answers as $answer) : ?>
+                <?php $stacked = $answer['type'] === 'textarea'; ?>
+                <div style="display: flex;<?php echo $stacked ? 'flex-direction: column;' : 'justify-content: space-between;gap: 20px;'; ?>margin-bottom: 5px;font-size: 14px;">
+                    <span style="color: #6c757d;"><?php echo esc_html($answer['label']); ?></span>
+                    <span style="overflow-wrap: anywhere;<?php echo $stacked ? '' : 'text-align: end;'; ?>"><?php echo nl2br(esc_html($answer['value'])); ?></span>
+                </div>
+            <?php endforeach; ?>
         </div>
         <?php
     }

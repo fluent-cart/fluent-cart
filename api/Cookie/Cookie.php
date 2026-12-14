@@ -6,6 +6,8 @@ class Cookie
 {
     private static string $key = 'fct_cart_hash';
 
+    private static string $instantKey = 'fct_instant_cart_hash';
+
     public static function getCartHash(string $default = ''): string
     {
         $hash = \FluentCart\Framework\Http\Cookie::get(static::getCartHashKey(), $default);
@@ -19,8 +21,26 @@ class Cookie
 
     public static function setCartHash(string $cartHash): void
     {
+        static::write(static::getCartHashKey(), $cartHash);
+    }
+
+    // The guest's last instant cart, so reloading an instant link reuses it.
+    public static function getInstantCartHash(): string
+    {
+        return trim((string)\FluentCart\Framework\Http\Cookie::get(self::$instantKey, ''));
+    }
+
+    public static function setInstantCartHash(string $cartHash): void
+    {
+        if (!headers_sent()) {
+            static::write(self::$instantKey, $cartHash);
+        }
+    }
+
+    private static function write(string $key, string $value): void
+    {
         $expireTime = apply_filters('fluent_cart/cart_cookie_minutes', time() + 24 * 60 * 30);
-        setcookie(static::getCartHashKey(), $cartHash, [
+        setcookie($key, $value, [
             'expires'  => $expireTime,
             'path'     => COOKIEPATH,
             'domain'   => COOKIE_DOMAIN,

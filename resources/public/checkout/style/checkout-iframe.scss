@@ -247,7 +247,8 @@ html, body {
   #shipping_address_section_section {
     margin-top: 20px;
   }
-  .fct_checkout_form_section h4 {
+  .fct_checkout_form_section h4,
+  .fct_checkout_form_section .fct_form_section_header_label {
     color: var(--fct-modal-checkout-primary-text-color);
   }
 }

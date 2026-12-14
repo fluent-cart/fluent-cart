@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SELF_PATH="${SCRIPT_DIR}/codex-with-gh-auth"
+
+resolve_codex_bin() {
+    local candidate
+    local resolved
+
+    while IFS= read -r candidate; do
+        [[ -n "$candidate" ]] || continue
+        resolved="$(cd "$(dirname "$candidate")" && pwd)/$(basename "$candidate")"
+        if [[ "$resolved" != "$SELF_PATH" && "$resolved" != "${SCRIPT_DIR}/codex" && -x "$resolved" ]]; then
+            printf '%s\n' "$resolved"
+            return 0
+        fi
+    done < <(which -a codex 2>/dev/null || true)
+
+    return 1
+}
+
+if ! command -v gh >/dev/null 2>&1; then
+    echo "GitHub CLI (gh) is not installed or not on PATH." >&2
+    exit 1
+fi
+
+CODEX_BIN="$(resolve_codex_bin)" || {
+    echo "codex binary was not found on PATH." >&2
+    exit 1
+}
+
+if ! gh auth status >/dev/null 2>&1; then
+    echo "GitHub CLI is installed, but no valid gh auth session is available in this shell." >&2
+    echo "Run 'gh auth status' or 'gh auth login -h github.com' in your terminal first." >&2
+    exit 1
+fi
+
+exec "$CODEX_BIN" "$@"

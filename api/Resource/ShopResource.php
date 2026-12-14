@@ -461,13 +461,15 @@ class ShopResource extends BaseResourceApi
 
         $results = [];
 
+        // One query for all, then the related query's order.
+        $similarProducts = static::getQuery()
+            ->with(['postmeta', 'detail', 'detail.galleryImage', 'variants'])
+            ->whereIn('ID', $query->posts)
+            ->get()
+            ->keyBy('ID');
+
         foreach ($query->posts as $postId) {
-
-            // Convert WP Post → Product Model
-            $similarProduct = static::getQuery()
-                ->with(['postmeta', 'detail', 'detail.galleryImage'])
-                ->find($postId);
-
+            $similarProduct = $similarProducts->get($postId);
             if ($similarProduct) {
                 $similarProduct->setAppends(['view_url', 'edit_url', 'thumbnail']);
                 $results[] = $similarProduct;

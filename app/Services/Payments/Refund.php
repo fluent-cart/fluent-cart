@@ -525,6 +525,108 @@ class Refund
     }
 
     /**
+     * Take back a refund the gateway cancelled after it was recorded (e.g. voided before settlement): the row
+     * becomes failed, and the charge refunded total, the order total_refund and its payment status drop back.
+     * Item, shipping and stock figures the refund wrote are left as they are. Safe to repeat.
+     *
+     * @param OrderTransaction $refund The refund row.
+     *
+     * @return OrderTransaction|\WP_Error The fresh row, unchanged unless it was a refunded or pending refund;
+     *                                  refund_lock_timeout when the order lock stayed busy for 10s.
+     */
+    public static function markRefundFailed(OrderTransaction $refund)
+    {
+        return self::withOrderRefundLock($refund->order_id, 10, function () use ($refund) {
+            /** @var OrderTransaction $refund */
+            $refund = OrderTransaction::query()->findOrFail($refund->id);
+            if ($refund->transaction_type !== Status::TRANSACTION_TYPE_REFUND
+                || !in_array($refund->status, [Status::TRANSACTION_REFUNDED, Status::TRANSACTION_PENDING], true)
+            ) {
+                return $refund;
+            }
+
+            // A row awaiting resync is already in the charge total, though not yet in the order's.
+            $wasCounted = $refund->status === Status::TRANSACTION_REFUNDED;
+
+            $db = App::db();
+            $db->beginTransaction();
+            try {
+                $refund->status = Status::TRANSACTION_FAILED;
+                $refund->save();
+
+                if ($wasCounted) {
+                    self::uncountRefund($refund);
+                }
+                $db->commit();
+            } catch (\Throwable $e) {
+                $db->rollBack();
+                throw $e;
+            }
+
+            /** @var Order $order */
+            $order = Order::query()->findOrFail($refund->order_id);
+            if ($wasCounted) {
+                /* translators: 1: payment gateway name, 2: formatted refund amount */
+                $description = __('%1$s cancelled a refund of %2$s, so it was removed from this order. Check stock and anything else the refund changed.', 'fluent-cart');
+            } else {
+                /* translators: 1: payment gateway name, 2: formatted refund amount */
+                $description = __('%1$s cancelled a pending refund of %2$s. It was never counted on this order.', 'fluent-cart');
+            }
+            $order->addLog(
+                __('Refund cancelled at the gateway', 'fluent-cart'),
+                sprintf(
+                    $description,
+                    PaymentHelper::getMethodAdminTitle($refund->payment_method),
+                    Helper::toDecimal((int) $refund->total, true, $order->currency)
+                ),
+                'warning'
+            );
+
+            if ($wasCounted && $order->customer) {
+                $order->customer->recountStat();
+            }
+
+            return $refund;
+        });
+    }
+
+    /**
+     * Callers hold the per-order refund lock and a DB transaction, and have already moved $refund off refunded.
+     */
+    private static function uncountRefund(OrderTransaction $refund)
+    {
+        $chargeId = OrderTransaction::refundChargeId($refund);
+        $charge = $chargeId ? OrderTransaction::query()->where('order_id', $refund->order_id)->find($chargeId) : null;
+        if ($charge) {
+            $meta = (array) $charge->meta;
+            $meta['refunded_total'] = max(0, (int) Arr::get($meta, 'refunded_total', 0) - (int) $refund->total);
+            $charge->meta = $meta;
+            $charge->save();
+        }
+
+        /** @var Order $order */
+        $order = Order::query()->findOrFail($refund->order_id);
+        $refundedTotal = (int) $order->getTotalRefundAmount();
+        $order->total_refund = $refundedTotal;
+
+        if (in_array($order->payment_status, [Status::PAYMENT_REFUNDED, Status::PAYMENT_PARTIALLY_REFUNDED], true)) {
+            // Before 2.3.2 total_paid was saved with refunds taken out; the succeeded payments are gross on every version.
+            $paidTotal = max((int) $order->total_paid, (int) $order->getTotalPaidAmount());
+            if ($refundedTotal <= 0) {
+                $order->payment_status = $paidTotal >= (int) $order->total_amount ? Status::PAYMENT_PAID : Status::PAYMENT_PARTIALLY_PAID;
+            } elseif ($refundedTotal < $order->netAmount($paidTotal)) {
+                $order->payment_status = Status::PAYMENT_PARTIALLY_REFUNDED;
+            }
+
+            if ($order->payment_status !== Status::PAYMENT_REFUNDED) {
+                $order->refunded_at = null;
+            }
+        }
+
+        $order->save();
+    }
+
+    /**
      * Run $callback holding the per-order refund lock. Every path that records or counts a refund takes it.
      *
      * @param int|string $orderId

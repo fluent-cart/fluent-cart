@@ -36,7 +36,7 @@ return [
             'create',
             'POST',
             'customers/',
-            777,
+            781,
             'round_trip',
             'crud-customer-route-round-trip'
         ),
@@ -45,7 +45,7 @@ return [
             'read',
             'GET',
             'customers/{customerId}',
-            797,
+            801,
             'round_trip',
             'crud-customer-route-round-trip'
         ),
@@ -54,7 +54,7 @@ return [
             'update',
             'PUT',
             'customers/{customerId}',
-            805,
+            809,
             'round_trip',
             'crud-customer-route-round-trip'
         ),
@@ -63,7 +63,7 @@ return [
             'delete',
             'POST',
             'customers/do-bulk-action',
-            813,
+            817,
             'round_trip',
             'crud-customer-route-round-trip',
             'The API exposes exact selected-customer deletion through its bulk-action route.'
@@ -74,7 +74,7 @@ return [
             'create',
             'POST',
             'labels/',
-            764,
+            768,
             'round_trip',
             'crud-label-supported-routes'
         ),
@@ -83,7 +83,7 @@ return [
             'read',
             'GET',
             'labels/',
-            761,
+            765,
             'round_trip',
             'crud-label-supported-routes'
         ),
@@ -92,7 +92,7 @@ return [
             'update_relationship',
             'POST',
             'labels/update-label-selections',
-            767,
+            771,
             'round_trip',
             'crud-label-supported-routes',
             'The only Label mutation after create updates relationships, not the Label row.'

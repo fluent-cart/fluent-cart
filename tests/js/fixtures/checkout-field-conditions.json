@@ -1,0 +1,605 @@
+{
+  "_about": "Field-row conditions judged by CheckoutCustomFieldService (PHP) and customFieldConditions.js (checkout) on the same data. Fields default to type text, enabled, card 'extra'. 'cart' (default true) answers every non-field row, as Pro's filter would. 'visible' and 'required' list the non-business fields only.",
+  "cases": [
+    {
+      "name": "chain a -> b -> c, all filled",
+      "fields": [
+        {"name": "a"},
+        {"name": "b", "show_when": [[{"key": "field.a", "operator": "is_filled", "value": ""}]]},
+        {"name": "c", "required": true, "show_when": [[{"key": "field.b", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"a": "x", "b": "y"},
+      "visible": ["a", "b", "c"],
+      "required": ["c"]
+    },
+    {
+      "name": "chain: a empty hides b, so c sees b empty even with b's kept value",
+      "fields": [
+        {"name": "a"},
+        {"name": "b", "show_when": [[{"key": "field.a", "operator": "is_filled", "value": ""}]]},
+        {"name": "c", "required": true, "show_when": [[{"key": "field.b", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"a": "", "b": "kept"},
+      "visible": ["a"],
+      "required": []
+    },
+    {
+      "name": "loop a <-> b: both hidden",
+      "fields": [
+        {"name": "a", "show_when": [[{"key": "field.b", "operator": "is_filled", "value": ""}]]},
+        {"name": "b", "show_when": [[{"key": "field.a", "operator": "is_filled", "value": ""}]]},
+        {"name": "n"}
+      ],
+      "values": {"a": "x", "b": "y", "n": "z"},
+      "visible": ["n"],
+      "required": []
+    },
+    {
+      "name": "loop on empty: each hidden when reached again",
+      "fields": [
+        {"name": "a", "show_when": [[{"key": "field.b", "operator": "is_empty", "value": ""}]]},
+        {"name": "b", "show_when": [[{"key": "field.a", "operator": "is_empty", "value": ""}]]}
+      ],
+      "values": {},
+      "visible": ["a", "b"],
+      "required": []
+    },
+    {
+      "name": "a field reading itself is hidden",
+      "fields": [
+        {"name": "a", "show_when": [[{"key": "field.a", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"a": "x"},
+      "visible": [],
+      "required": []
+    },
+    {
+      "name": "a deleted target is ignored: its group matches",
+      "fields": [
+        {"name": "a", "show_when": [[{"key": "field.gone", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {},
+      "visible": ["a"],
+      "required": []
+    },
+    {
+      "name": "a deleted target is ignored, the other row of its group still counts",
+      "fields": [
+        {"name": "n"},
+        {"name": "a", "show_when": [[{"key": "field.gone", "operator": "is_filled", "value": ""}, {"key": "field.n", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": ""},
+      "visible": ["n"],
+      "required": []
+    },
+    {
+      "name": "a disabled target counts as empty",
+      "fields": [
+        {"name": "d", "enabled": false},
+        {"name": "a", "show_when": [[{"key": "field.d", "operator": "is_filled", "value": ""}]]},
+        {"name": "b", "show_when": [[{"key": "field.d", "operator": "is_empty", "value": ""}]]}
+      ],
+      "values": {"d": "x"},
+      "visible": ["b"],
+      "required": []
+    },
+    {
+      "name": "a target in a hidden card counts as empty",
+      "cards": [{"id": "gift", "title": "Gift", "show_when": [[{"key": "field.n", "operator": "is_filled", "value": ""}]]}],
+      "fields": [
+        {"name": "n"},
+        {"name": "g", "section": "gift"},
+        {"name": "a", "show_when": [[{"key": "field.g", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": "", "g": "x"},
+      "visible": ["n"],
+      "required": []
+    },
+    {
+      "name": "a card shown on a field value shows its fields",
+      "cards": [{"id": "gift", "title": "Gift", "show_when": [[{"key": "field.n", "operator": "is_filled", "value": ""}]]}],
+      "fields": [
+        {"name": "n"},
+        {"name": "g", "section": "gift", "required": true},
+        {"name": "a", "show_when": [[{"key": "field.g", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": "y", "g": "x"},
+      "visible": ["n", "g", "a"],
+      "required": ["g"]
+    },
+    {
+      "name": "a card reading its own field is hidden",
+      "cards": [{"id": "gift", "title": "Gift", "show_when": [[{"key": "field.g", "operator": "is_filled", "value": ""}]]}],
+      "fields": [
+        {"name": "g", "section": "gift"},
+        {"name": "n"}
+      ],
+      "values": {"g": "x"},
+      "visible": ["n"],
+      "required": []
+    },
+    {
+      "name": "a Business Details target is empty while not buying as a business",
+      "fields": [
+        {"name": "bz", "section": "business_details"},
+        {"name": "a", "show_when": [[{"key": "field.bz", "operator": "is_filled", "value": ""}]]}
+      ],
+      "is_business": false,
+      "values": {"bz": "x"},
+      "visible": [],
+      "required": []
+    },
+    {
+      "name": "a Business Details target counts while buying as a business",
+      "fields": [
+        {"name": "bz", "section": "business_details"},
+        {"name": "a", "show_when": [[{"key": "field.bz", "operator": "is_filled", "value": ""}]]}
+      ],
+      "is_business": true,
+      "values": {"bz": "x"},
+      "visible": ["a"],
+      "required": []
+    },
+    {
+      "name": "a Basic Info target counts",
+      "fields": [
+        {"name": "bi", "section": "basic_info"},
+        {"name": "a", "show_when": [[{"key": "field.bi", "operator": "is", "value": "go"}]]}
+      ],
+      "values": {"bi": "go"},
+      "visible": ["bi", "a"],
+      "required": []
+    },
+    {
+      "name": "checkbox ticked",
+      "fields": [
+        {"name": "cb", "type": "checkbox"},
+        {"name": "a", "show_when": [[{"key": "field.cb", "operator": "is_checked", "value": ""}]]},
+        {"name": "b", "show_when": [[{"key": "field.cb", "operator": "is_empty", "value": ""}]]}
+      ],
+      "values": {"cb": "Yes"},
+      "visible": ["cb", "a"],
+      "required": []
+    },
+    {
+      "name": "checkbox unticked",
+      "fields": [
+        {"name": "cb", "type": "checkbox"},
+        {"name": "a", "show_when": [[{"key": "field.cb", "operator": "is_checked", "value": ""}]]},
+        {"name": "b", "show_when": [[{"key": "field.cb", "operator": "is_empty", "value": ""}]]}
+      ],
+      "values": {},
+      "visible": ["cb", "b"],
+      "required": []
+    },
+    {
+      "name": "terms accepted",
+      "fields": [
+        {"name": "tc", "type": "terms-and-conditions"},
+        {"name": "a", "show_when": [[{"key": "field.tc", "operator": "is_checked", "value": ""}]]}
+      ],
+      "values": {"tc": "Accepted"},
+      "visible": ["tc", "a"],
+      "required": []
+    },
+    {
+      "name": "multi-select includes",
+      "fields": [
+        {"name": "ms", "type": "multi-select", "options": ["Red", "Green"]},
+        {"name": "a", "show_when": [[{"key": "field.ms", "operator": "is", "value": "Green"}]]},
+        {"name": "b", "show_when": [[{"key": "field.ms", "operator": "is", "value": "Blue"}]]}
+      ],
+      "values": {"ms": ["Red", "Green"]},
+      "visible": ["ms", "a"],
+      "required": []
+    },
+    {
+      "name": "checkbox group includes, empty group is empty",
+      "fields": [
+        {"name": "days", "type": "checkbox-group", "options": ["Mon", "Tue"]},
+        {"name": "a", "show_when": [[{"key": "field.days", "operator": "is", "value": "Tue"}]]},
+        {"name": "b", "show_when": [[{"key": "field.days", "operator": "is_empty", "value": ""}]]}
+      ],
+      "values": {"days": ["Tue"]},
+      "visible": ["days", "a"],
+      "required": []
+    },
+    {
+      "name": "number equality is numeric",
+      "fields": [
+        {"name": "num", "type": "number"},
+        {"name": "a", "show_when": [[{"key": "field.num", "operator": "is", "value": "5"}]]},
+        {"name": "b", "show_when": [[{"key": "field.num", "operator": "is", "value": "5.1"}]]}
+      ],
+      "values": {"num": "5.0"},
+      "visible": ["num", "a"],
+      "required": []
+    },
+    {
+      "name": "text equality trims both sides and is case-sensitive",
+      "fields": [
+        {"name": "t"},
+        {"name": "a", "show_when": [[{"key": "field.t", "operator": "is", "value": " hello "}]]},
+        {"name": "b", "show_when": [[{"key": "field.t", "operator": "is", "value": "Hello"}]]},
+        {"name": "c", "show_when": [[{"key": "field.t", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"t": "  hello  "},
+      "visible": ["t", "a", "c"],
+      "required": []
+    },
+    {
+      "name": "whitespace only is empty",
+      "fields": [
+        {"name": "t"},
+        {"name": "a", "show_when": [[{"key": "field.t", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"t": "   "},
+      "visible": ["t"],
+      "required": []
+    },
+    {
+      "name": "dropdown and radio equality",
+      "fields": [
+        {"name": "dd", "type": "dropdown", "options": ["One", "Two"]},
+        {"name": "rd", "type": "radio", "options": ["Up", "Down"]},
+        {"name": "a", "show_when": [[{"key": "field.dd", "operator": "is", "value": "Two"}, {"key": "field.rd", "operator": "is", "value": "Down"}]]}
+      ],
+      "values": {"dd": "Two", "rd": "Down"},
+      "visible": ["dd", "rd", "a"],
+      "required": []
+    },
+    {
+      "name": "groups are OR, rows inside a group are AND",
+      "fields": [
+        {"name": "n"},
+        {"name": "m"},
+        {"name": "a", "show_when": [[{"key": "field.n", "operator": "is", "value": "x"}, {"key": "field.m", "operator": "is", "value": "x"}], [{"key": "field.m", "operator": "is", "value": "y"}]]}
+      ],
+      "values": {"n": "x", "m": "y"},
+      "visible": ["n", "m", "a"],
+      "required": []
+    },
+    {
+      "name": "required_when on a field value",
+      "fields": [
+        {"name": "n"},
+        {"name": "a", "required": true, "required_when": [[{"key": "field.n", "operator": "is", "value": "yes"}]]},
+        {"name": "b", "required": true, "required_when": [[{"key": "field.n", "operator": "is", "value": "no"}]]},
+        {"name": "c", "required": false, "required_when": [[{"key": "field.n", "operator": "is", "value": "yes"}]]}
+      ],
+      "values": {"n": "yes"},
+      "visible": ["n", "a", "b", "c"],
+      "required": ["a"]
+    },
+    {
+      "name": "a hidden field is never required",
+      "fields": [
+        {"name": "n"},
+        {"name": "a", "required": true, "show_when": [[{"key": "field.n", "operator": "is_empty", "value": ""}]], "required_when": [[{"key": "field.n", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": "x"},
+      "visible": ["n"],
+      "required": []
+    },
+    {
+      "name": "a Basic Info field follows a field row",
+      "fields": [
+        {"name": "n"},
+        {"name": "bi", "section": "basic_info", "required": true, "show_when": [[{"key": "field.n", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": ""},
+      "visible": ["n"],
+      "required": []
+    },
+    {
+      "name": "a row with an unknown operator is ignored, like a deleted target",
+      "fields": [
+        {"name": "n"},
+        {"name": "a", "show_when": [[{"key": "field.n", "operator": "is_not", "value": "x"}]]},
+        {"name": "b", "show_when": [[{"key": "field.n", "operator": "is_not", "value": "x"}, {"key": "field.n", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": ""},
+      "visible": ["n", "a"],
+      "required": []
+    },
+    {
+      "name": "an answer that is no longer an option counts as not given, as the page shows it",
+      "fields": [
+        {"name": "dd", "type": "dropdown", "options": ["One", "Two"]},
+        {"name": "rd", "type": "radio", "options": ["Up"]},
+        {"name": "ms", "type": "multi-select", "options": ["Red"]},
+        {"name": "a", "show_when": [[{"key": "field.dd", "operator": "is_filled", "value": ""}]]},
+        {"name": "b", "show_when": [[{"key": "field.rd", "operator": "is_empty", "value": ""}]]},
+        {"name": "c", "show_when": [[{"key": "field.ms", "operator": "is", "value": "Gone"}]]},
+        {"name": "e", "show_when": [[{"key": "field.ms", "operator": "is", "value": "Red"}]]}
+      ],
+      "values": {"dd": "Gone", "rd": "Old", "ms": ["Red", "Gone"]},
+      "visible": ["dd", "rd", "ms", "b", "e"],
+      "required": []
+    },
+    {
+      "name": "options, answers and is-values are compared cleaned the same way",
+      "fields": [
+        {"name": "dd", "type": "dropdown", "options": ["A%20B", "a<b", "x&y", " spaced "]},
+        {"name": "ms", "type": "multi-select", "options": ["A%20B", "a<b", "x&y", " spaced "]},
+        {"name": "rd", "type": "radio", "options": ["x&y", "a<b"]},
+        {"name": "a", "show_when": [[{"key": "field.dd", "operator": "is", "value": "A%20B"}]]},
+        {"name": "b", "show_when": [[{"key": "field.ms", "operator": "is", "value": "a<b"}]]},
+        {"name": "c", "show_when": [[{"key": "field.ms", "operator": "is", "value": " spaced "}]]},
+        {"name": "e", "show_when": [[{"key": "field.rd", "operator": "is", "value": "x&y"}]]},
+        {"name": "g", "show_when": [[{"key": "field.dd", "operator": "is", "value": "a<b"}]]},
+        {"name": "h", "required": true, "required_when": [[{"key": "field.dd", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"dd": "A%20B", "ms": ["a<b", " spaced "], "rd": "x&y"},
+      "visible": ["dd", "ms", "rd", "a", "b", "c", "e", "h"],
+      "required": ["h"]
+    },
+    {
+      "name": "a text is-value is cleaned as the typed answer is",
+      "fields": [
+        {"name": "t"},
+        {"name": "p"},
+        {"name": "s"},
+        {"name": "a", "show_when": [[{"key": "field.t", "operator": "is", "value": "a<b"}]]},
+        {"name": "b", "show_when": [[{"key": "field.p", "operator": "is", "value": "50%25 off"}]]},
+        {"name": "c", "show_when": [[{"key": "field.s", "operator": "is", "value": " x"}]]},
+        {"name": "e", "show_when": [[{"key": "field.s", "operator": "is", "value": "x"}]]}
+      ],
+      "values": {"t": "a<b", "p": "50 off", "s": " x"},
+      "visible": ["t", "p", "s", "a", "b", "c"],
+      "required": []
+    },
+    {
+      "name": "a field name with a dash",
+      "fields": [
+        {"name": "gift-wrap", "type": "checkbox"},
+        {"name": "gift-note", "required": true, "show_when": [[{"key": "field.gift-wrap", "operator": "is_checked", "value": ""}]], "required_when": [[{"key": "field.gift-wrap", "operator": "is_checked", "value": ""}]]},
+        {"name": "b", "show_when": [[{"key": "field.gift-note", "operator": "is_empty", "value": ""}]]}
+      ],
+      "values": {"gift-wrap": "yes"},
+      "visible": ["gift-wrap", "gift-note", "b"],
+      "required": ["gift-note"]
+    },
+    {
+      "name": "a hidden target's default is cleaned before it is compared, in a custom card, no card and basic info",
+      "fields": [
+        {"name": "hc", "type": "hidden", "default_value": " Spring  Sale <b>x</b> %41 "},
+        {"name": "hn", "type": "hidden", "section": "", "default_value": " Spring  Sale <b>x</b> %41 "},
+        {"name": "hb", "type": "hidden", "section": "basic_info", "default_value": " Spring  Sale <b>x</b> %41 "},
+        {"name": "a", "required": true, "show_when": [[{"key": "field.hc", "operator": "is", "value": "Spring Sale x"}]]},
+        {"name": "b", "show_when": [[{"key": "field.hn", "operator": "is", "value": "Spring Sale x"}]]},
+        {"name": "c", "show_when": [[{"key": "field.hb", "operator": "is_filled", "value": ""}, {"key": "field.hb", "operator": "is", "value": "Spring Sale x"}]]}
+      ],
+      "values": {},
+      "visible": ["hc", "hn", "hb", "a", "b", "c"],
+      "required": ["a"]
+    },
+    {
+      "name": "a hidden business target counts only while buying as a business",
+      "fields": [
+        {"name": "hz", "type": "hidden", "section": "business_details", "default_value": " Spring  Sale <b>x</b> %41 "},
+        {"name": "a", "show_when": [[{"key": "field.hz", "operator": "is", "value": "Spring Sale x"}]]}
+      ],
+      "values": {},
+      "is_business": true,
+      "visible": ["a"],
+      "required": []
+    },
+    {
+      "name": "a hidden business target is empty when not buying as a business",
+      "fields": [
+        {"name": "hz", "type": "hidden", "section": "business_details", "default_value": "on"},
+        {"name": "a", "show_when": [[{"key": "field.hz", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {},
+      "is_business": false,
+      "visible": [],
+      "required": []
+    },
+    {
+      "name": "a hidden target in a closed card is empty",
+      "cards": [{"id": "gift", "title": "Gift", "show_when": [[{"key": "field.n", "operator": "is_filled", "value": ""}]]}],
+      "fields": [
+        {"name": "n"},
+        {"name": "hg", "type": "hidden", "section": "gift", "default_value": "go"},
+        {"name": "d", "show_when": [[{"key": "field.hg", "operator": "is", "value": "go"}]]}
+      ],
+      "values": {"n": ""},
+      "visible": ["n"],
+      "required": []
+    },
+    {
+      "name": "a hidden target in an open card has its default",
+      "cards": [{"id": "gift", "title": "Gift", "show_when": [[{"key": "field.n", "operator": "is_filled", "value": ""}]]}],
+      "fields": [
+        {"name": "n"},
+        {"name": "hg", "type": "hidden", "section": "gift", "default_value": "go"},
+        {"name": "d", "show_when": [[{"key": "field.hg", "operator": "is", "value": "go"}]]}
+      ],
+      "values": {"n": "x"},
+      "visible": ["n", "hg", "d"],
+      "required": []
+    }
+,
+    {
+      "name": "a Basic Info field shown by a field row is required",
+      "fields": [
+        {"name": "n"},
+        {"name": "bi", "section": "basic_info", "required": true, "show_when": [[{"key": "field.n", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": "x"},
+      "visible": ["n", "bi"],
+      "required": ["bi"]
+    },
+    {
+      "name": "a no-card field follows its show and required rules",
+      "fields": [
+        {"name": "n"},
+        {"name": "m"},
+        {"name": "loose", "section": "", "required": true, "show_when": [[{"key": "field.n", "operator": "is", "value": "go"}]], "required_when": [[{"key": "field.m", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": "go", "m": ""},
+      "visible": ["n", "m", "loose"],
+      "required": []
+    },
+    {
+      "name": "a Basic Info field a cart row hides reads as empty",
+      "cart": false,
+      "fields": [
+        {"name": "bi", "section": "basic_info", "show_when": [[{"key": "cart.quantity", "operator": "more_than", "value": "1"}]]},
+        {"name": "a", "show_when": [[{"key": "field.bi", "operator": "is_empty", "value": ""}]]}
+      ],
+      "values": {"bi": "x"},
+      "visible": ["a"],
+      "required": []
+    },
+    {
+      "name": "a Basic Info field needs its cart row and its field row",
+      "fields": [
+        {"name": "n", "section": "basic_info"},
+        {"name": "bi", "section": "basic_info", "show_when": [[{"key": "cart.quantity", "operator": "more_than", "value": "1"}, {"key": "field.n", "operator": "is", "value": "go"}]]}
+      ],
+      "values": {"n": "go"},
+      "visible": ["n", "bi"],
+      "required": []
+    },
+    {
+      "name": "a failed cart row leaves the other group of a Basic Info rule",
+      "cart": false,
+      "fields": [
+        {"name": "n"},
+        {"name": "bi", "section": "basic_info", "show_when": [[{"key": "cart.quantity", "operator": "more_than", "value": "1"}], [{"key": "field.n", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": "x"},
+      "visible": ["n", "bi"],
+      "required": []
+    },
+    {
+      "name": "a no-card field required by a cart row",
+      "fields": [
+        {"name": "loose", "section": "", "required": true, "required_when": [[{"key": "cart.quantity", "operator": "more_than", "value": "1"}]]}
+      ],
+      "values": {},
+      "visible": ["loose"],
+      "required": ["loose"]
+    },
+    {
+      "name": "a no-card field a failed cart row makes optional",
+      "cart": false,
+      "fields": [
+        {"name": "loose", "section": "", "required": true, "required_when": [[{"key": "cart.quantity", "operator": "more_than", "value": "1"}]]}
+      ],
+      "values": {},
+      "visible": ["loose"],
+      "required": []
+    },
+    {
+      "name": "a Business Details field a cart row hides reads as empty",
+      "cart": false,
+      "is_business": true,
+      "fields": [
+        {"name": "bz", "section": "business_details", "show_when": [[{"key": "cart.quantity", "operator": "more_than", "value": "1"}]]},
+        {"name": "a", "show_when": [[{"key": "field.bz", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"bz": "x"},
+      "visible": [],
+      "required": []
+    },
+    {
+      "name": "a Business Details field a cart row shows counts",
+      "is_business": true,
+      "fields": [
+        {"name": "bz", "section": "business_details", "show_when": [[{"key": "cart.quantity", "operator": "more_than", "value": "1"}]]},
+        {"name": "a", "show_when": [[{"key": "field.bz", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"bz": "x"},
+      "visible": ["a"],
+      "required": []
+    },
+    {
+      "name": "a Business Details field a field row hides reads as empty",
+      "is_business": true,
+      "fields": [
+        {"name": "n"},
+        {"name": "bz", "section": "business_details", "show_when": [[{"key": "field.n", "operator": "is_filled", "value": ""}]]},
+        {"name": "a", "show_when": [[{"key": "field.bz", "operator": "is_filled", "value": ""}]]}
+      ],
+      "values": {"n": "", "bz": "x"},
+      "visible": ["n"],
+      "required": []
+    }
+  ],
+  "_clean_about": "Raw answers and the value the server keeps (CheckoutCustomFieldService::sanitizeText(): sanitize_text_field / sanitize_textarea_field with a \"<\" that cannot open a tag kept). Both suites clean each raw value and compare.",
+  "clean": [
+    {"type": "text", "raw": "100%Beef", "clean": "100ef"},
+    {"type": "textarea", "raw": "100%Beef", "clean": "100ef"},
+    {"type": "text", "raw": "50%25 off", "clean": "50 off"},
+    {"type": "textarea", "raw": "50%25 off", "clean": "50 off"},
+    {"type": "text", "raw": "50%AB off", "clean": "50 off"},
+    {"type": "textarea", "raw": "50%AB off", "clean": "50 off"},
+    {"type": "text", "raw": "a<b", "clean": "a&lt;b"},
+    {"type": "textarea", "raw": "a<b", "clean": "a&lt;b"},
+    {"type": "text", "raw": "a < b > c", "clean": "a < b > c"},
+    {"type": "textarea", "raw": "a < b > c", "clean": "a < b > c"},
+    {"type": "text", "raw": "<script>x</script>y", "clean": "y"},
+    {"type": "textarea", "raw": "<script>x</script>y", "clean": "y"},
+    {"type": "text", "raw": " ", "clean": ""},
+    {"type": "textarea", "raw": " ", "clean": ""},
+    {"type": "text", "raw": " x ", "clean": " x "},
+    {"type": "textarea", "raw": " x ", "clean": " x "},
+    {"type": "text", "raw": "a&lt;b", "clean": "a&lt;b"},
+    {"type": "textarea", "raw": "a&lt;b", "clean": "a&lt;b"},
+    {"type": "text", "raw": "a&b<c", "clean": "a&b&lt;c"},
+    {"type": "textarea", "raw": "a&b<c", "clean": "a&b&lt;c"},
+    {"type": "text", "raw": "<a title=\">\">x", "clean": "x"},
+    {"type": "textarea", "raw": "<a title=\">\">x", "clean": "x"},
+    {"type": "text", "raw": "x<!-- c -->y", "clean": "xy"},
+    {"type": "textarea", "raw": "x<!-- c -->y", "clean": "xy"},
+    {"type": "text", "raw": "a<b<c>d", "clean": "a&lt;bd"},
+    {"type": "textarea", "raw": "a<b<c>d", "clean": "a&lt;bd"},
+    {"type": "text", "raw": "%2%41x", "clean": "%2x"},
+    {"type": "textarea", "raw": "%2%41x", "clean": "%2x"},
+    {"type": "text", "raw": "a\n<b", "clean": "a &lt;b"},
+    {"type": "textarea", "raw": "a\n<b", "clean": "a\n&lt;b"},
+    {"type": "text", "raw": "<", "clean": "<"},
+    {"type": "textarea", "raw": "<", "clean": "<"},
+    {"type": "text", "raw": "a>b", "clean": "a>b"},
+    {"type": "textarea", "raw": "a>b", "clean": "a>b"},
+    {"type": "text", "raw": "<b>x</b>", "clean": "x"},
+    {"type": "textarea", "raw": "<b>x</b>", "clean": "x"},
+    {"type": "text", "raw": "x\u000b", "clean": "x"},
+    {"type": "textarea", "raw": "x\u000b", "clean": "x"},
+    {"type": "text", "raw": "\tq\u0000", "clean": "q"},
+    {"type": "textarea", "raw": "\tq\u0000", "clean": "q"},
+    {"type": "text", "raw": "  a \n\t b  ", "clean": "a b"},
+    {"type": "textarea", "raw": "  a \n\t b  ", "clean": "a \n\t b"},
+    {"type": "text", "raw": "<c&d\"'", "clean": "&lt;c&amp;d&quot;&#039;"},
+    {"type": "textarea", "raw": "<c&d\"'", "clean": "&lt;c&amp;d&quot;&#039;"},
+    {"type": "text", "raw": "<c&amp;x", "clean": "&lt;c&amp;x"},
+    {"type": "textarea", "raw": "<c&amp;x", "clean": "&lt;c&amp;x"},
+    {"type": "text", "raw": "a <\n b>", "clean": "a < b>"},
+    {"type": "textarea", "raw": "a <\n b>", "clean": "a <\n b>"},
+    {"type": "text", "raw": "%%4141", "clean": ""},
+    {"type": "textarea", "raw": "%%4141", "clean": ""},
+    {"type": "text", "raw": "x< b>y", "clean": "x< b>y"},
+    {"type": "textarea", "raw": "x< b>y", "clean": "x< b>y"},
+    {"type": "text", "raw": "Size <10> kg", "clean": "Size <10> kg"},
+    {"type": "textarea", "raw": "Size <10> kg", "clean": "Size <10> kg"},
+    {"type": "text", "raw": "a <3 b> c", "clean": "a <3 b> c"},
+    {"type": "textarea", "raw": "a <3 b> c", "clean": "a <3 b> c"},
+    {"type": "text", "raw": "<<b>x", "clean": "&lt;x"},
+    {"type": "textarea", "raw": "<<b>x", "clean": "&lt;x"},
+    {"type": "text", "raw": "<%41b>x", "clean": "&lt;b>x"},
+    {"type": "textarea", "raw": "<%41b>x", "clean": "&lt;b>x"},
+    {"type": "text", "raw": "x < y", "clean": "x < y"},
+    {"type": "textarea", "raw": "x < y", "clean": "x < y"},
+    {"type": "text", "raw": "1<2", "clean": "1<2"},
+    {"type": "textarea", "raw": "1<2", "clean": "1<2"},
+    {"type": "text", "raw": "&lt; 5", "clean": "&lt; 5"},
+    {"type": "textarea", "raw": "&lt; 5", "clean": "&lt; 5"},
+    {"type": "text", "raw": "Size <10>\nkg <\n5", "clean": "Size <10> kg < 5"},
+    {"type": "textarea", "raw": "Size <10>\nkg <\n5", "clean": "Size <10>\nkg <\n5"},
+    {"type": "text", "raw": "a\u0001b<1", "clean": "ab<1"},
+    {"type": "textarea", "raw": "a\u0001b<1", "clean": "ab<1"}
+  ]
+}

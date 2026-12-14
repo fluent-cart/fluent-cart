@@ -1193,4 +1193,100 @@ class CheckoutProcessorTest extends DatabaseTestCase
         $this->assertEquals(10000, (int) $subscription->recurring_amount);
         $this->assertEquals(10000, (int) $subscription->recurring_total);
     }
+
+    public function test_recurring_coupon_on_a_trial_with_no_signup_fee_discounts_the_recurring_amount(): void
+    {
+        $customer = $this->customerFactory->create();
+        $items = [$this->makeSubscriptionProcessorItem([
+            'unit_price'          => 32400,
+            'subtotal'            => 32400,
+            'discount_total'      => 0,
+            'coupon_discount'     => 0,
+            'recurring_discounts' => ['signup' => 0, 'amount' => 16200],
+            'other_info'          => [
+                'payment_type'    => 'subscription',
+                'repeat_interval' => 'monthly',
+                'times'           => 3,
+                'trial_days'      => 7,
+                'signup_fee'      => 0,
+                'recurring_tax'   => 0,
+            ],
+        ])];
+
+        $processor = new CheckoutProcessor($items, [
+            'customer_id'    => $customer->id,
+            'payment_method' => 'offline_payment',
+        ]);
+        $processor->createDraftOrder();
+        $subscription = $processor->getSubscription();
+
+        $this->assertEquals(7, (int) $subscription->trial_days);
+        $this->assertEquals(0, (int) $subscription->signup_fee);
+        $this->assertEquals(16200, (int) $subscription->recurring_amount);
+        $this->assertEquals(16200, (int) $subscription->recurring_total);
+    }
+
+    public function test_recurring_coupon_on_a_trial_with_signup_fee_discounts_the_fee_and_the_recurring_amount(): void
+    {
+        $customer = $this->customerFactory->create();
+        $items = [$this->makeSubscriptionProcessorItem([
+            'unit_price'          => 32400,
+            'subtotal'            => 32400,
+            // 50% off the 1000 signup fee due today
+            'discount_total'      => 500,
+            'coupon_discount'     => 500,
+            'recurring_discounts' => ['signup' => 0, 'amount' => 16200],
+            'other_info'          => [
+                'payment_type'    => 'subscription',
+                'repeat_interval' => 'monthly',
+                'times'           => 3,
+                'trial_days'      => 7,
+                'signup_fee'      => 1000,
+                'recurring_tax'   => 0,
+            ],
+        ])];
+
+        $processor = new CheckoutProcessor($items, [
+            'customer_id'    => $customer->id,
+            'payment_method' => 'offline_payment',
+        ]);
+        $processor->createDraftOrder();
+        $subscription = $processor->getSubscription();
+
+        $this->assertEquals(7, (int) $subscription->trial_days);
+        $this->assertEquals(500, (int) $subscription->signup_fee);
+        $this->assertEquals(16200, (int) $subscription->recurring_amount);
+        $this->assertEquals(16200, (int) $subscription->recurring_total);
+    }
+
+    public function test_order_item_payment_terms_show_the_recurring_coupon_price(): void
+    {
+        $customer = $this->customerFactory->create();
+        $items = [$this->makeSubscriptionProcessorItem([
+            'unit_price'          => 32400,
+            'subtotal'            => 32400,
+            'discount_total'      => 16200,
+            'coupon_discount'     => 16200,
+            'recurring_discounts' => ['signup' => 0, 'amount' => 16200],
+            'other_info'          => [
+                'payment_type'    => 'subscription',
+                'repeat_interval' => 'monthly',
+                'times'           => 3,
+                'trial_days'      => 0,
+                'signup_fee'      => 0,
+                'recurring_tax'   => 0,
+            ],
+        ])];
+
+        $processor = new CheckoutProcessor($items, [
+            'customer_id'    => $customer->id,
+            'payment_method' => 'offline_payment',
+        ]);
+        $order = $processor->createDraftOrder();
+
+        $orderItem = OrderItem::query()->where('order_id', $order->id)->first();
+
+        $this->assertEquals(16200, (int) Arr::get($orderItem->other_info, 'recurring_discounts.amount'));
+        $this->assertStringContainsString('<del>', $orderItem->payment_info);
+    }
 }

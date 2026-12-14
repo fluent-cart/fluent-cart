@@ -7,11 +7,18 @@
             <CardInfo :data="subscription" :show-payment-info="showPaymentInfo"/>
             <div
                 class="text"
-                v-if="subscription.status == 'active' || subscription.status == 'trialing'"
+                v-if="(subscription.status == 'active' || subscription.status == 'trialing') && !subscription.cancel_scheduled"
                 aria-live="polite"
             >
+              <!-- A manual subscription renews only when the customer pays the invoice. -->
+              <!-- translators: %1$s is the date the next manual payment is due -->
+              <template v-if="subscription.collection_method === 'manual'">{{ $t('Next payment due on %1$s', dateTimeI18(subscription.next_billing_date)) }}</template>
               <!-- translators: %s is the next billing date -->
-              {{ $t('Auto renews on %s', dateTimeI18(subscription.next_billing_date)) }}
+              <template v-else>{{ $t('Auto renews on %s', dateTimeI18(subscription.next_billing_date)) }}</template>
+            </div>
+            <div class="text" v-else-if="subscription.access_valid_until" aria-live="polite">
+              <!-- translators: %1$s is the date the customer's access ends -->
+              {{ $t('Access valid until %1$s', dateTimeI18(subscription.access_valid_until, 'date')) }}
             </div>
           </div>
 
@@ -65,12 +72,20 @@
                             </Badge>
 
                             <div class="text-meta"
-                                 v-if="scope.row.status == 'active' || scope.row.status == 'trialing'" aria-live="polite">
+                                 v-if="(scope.row.status == 'active' || scope.row.status == 'trialing') && !scope.row.cancel_scheduled" aria-live="polite">
 
+                                <!-- translators: %1$s is the date the next manual payment is due -->
+                                <template v-if="scope.row.collection_method === 'manual'">{{
+                                  $t('Next payment due on %1$s', dateTimeI18(scope.row.next_billing_date, 'date'))
+                                }}</template>
                                 <!-- translators: %s is the next billing date -->
-                                {{
+                                <template v-else>{{
                                   $t('Auto renews on %s', dateTimeI18(scope.row.next_billing_date, 'date'))
-                                }}
+                                }}</template>
+                            </div>
+                            <div class="text-meta" v-else-if="scope.row.access_valid_until" aria-live="polite">
+                                <!-- translators: %1$s is the date the customer's access ends -->
+                                {{ $t('Access valid until %1$s', dateTimeI18(scope.row.access_valid_until, 'date')) }}
                             </div>
 
                         </div>

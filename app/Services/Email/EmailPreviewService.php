@@ -261,6 +261,11 @@ class EmailPreviewService
                 return '#';
             }
 
+            public function getBuyerName()
+            {
+                return (string) $this->customer->full_name;
+            }
+
             public function getMeta($metaKey, $defaultValue = false)
             {
                 if ($metaKey === 'due_date') {

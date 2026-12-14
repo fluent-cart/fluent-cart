@@ -49,6 +49,9 @@ add_action('init', function () {
 // Register Addon Gateways
 (new \FluentCart\App\Hooks\Handlers\AddonGatewaysHandler())->register();
 
+// Refuse add-on packages that need a newer FluentCart
+(new \FluentCart\App\Hooks\Handlers\AddonVersionHandler())->register();
+
 // Web Checkout
 (new \FluentCart\App\Hooks\Cart\WebCheckoutHandler())->register();
 
@@ -69,8 +72,14 @@ add_action('init', function () {
 \FluentCart\App\Hooks\Handlers\ShortCodes\Checkout\CheckoutPageHandler::register();
 \FluentCart\App\Hooks\Handlers\BlockEditors\ProductCardBlockEditor::register();
 \FluentCart\App\Hooks\Handlers\BlockEditors\ProductGalleryBlockEditor::register();
+\FluentCart\App\Hooks\Handlers\BlockEditors\ProductGallery\GalleryContentBlockEditor::register();
+\FluentCart\App\Hooks\Handlers\BlockEditors\ProductGallery\GalleryControlsBlockEditor::register();
 \FluentCart\App\Hooks\Handlers\BlockEditors\ProductInfoBlockEditor::register();
 \FluentCart\App\Hooks\Handlers\BlockEditors\BuySectionBlockEditor::register();
+\FluentCart\App\Hooks\Handlers\BlockEditors\BuySection\VariationPriceBlockEditor::register();
+\FluentCart\App\Hooks\Handlers\BlockEditors\BuySection\BundleItemsBlockEditor::register();
+\FluentCart\App\Hooks\Handlers\BlockEditors\BuySection\VariationsBlockEditor::register();
+\FluentCart\App\Hooks\Handlers\BlockEditors\BuySection\QuantityBlockEditor::register();
 \FluentCart\App\Hooks\Handlers\BlockEditors\ProductTitleBlockEditor::register();
 \FluentCart\App\Hooks\Handlers\BlockEditors\ProductSwatchesBlockEditor::register();
 \FluentCart\App\Hooks\Handlers\BlockEditors\ProductQuickViewBlockEditor::register();
@@ -102,6 +111,7 @@ add_action('init', function () {
 \FluentCart\App\Hooks\Handlers\ShortCodes\StoreLogoShortCode::register();
 \FluentCart\App\Hooks\Handlers\BlockEditors\CustomerDashboardButtonBlockEditor::register();
 \FluentCart\App\Hooks\Handlers\ShortCodes\CustomerDashboardButtonShortcode::register();
+\FluentCart\App\Hooks\Handlers\BlockEditors\Tabs\TabsBlockEditor::register();
 
 
 (new \FluentCart\App\Modules\StockManagement\StockManagement())->register(fluentCart());
@@ -296,6 +306,7 @@ $app->addAction('fluent_cart/integration/schedule_feed', function ($queueId) use
 (new \FluentCart\App\Hooks\Scheduler\AutoSchedules\FiveMinuteScheduler())->register();
 (new \FluentCart\App\Hooks\Scheduler\AutoSchedules\HourlyScheduler())->register();
 (new \FluentCart\App\Hooks\Scheduler\AutoSchedules\DailyScheduler())->register();
+(new \FluentCart\App\Services\CheckoutFieldFileCleanup())->register();
 
 
 /**

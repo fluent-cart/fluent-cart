@@ -1,6 +1,6 @@
 <script setup>
 import '@/Modules/Products/_bulk-table.scss';
-import {computed, getCurrentInstance, nextTick, onMounted, onBeforeUnmount, ref, useTemplateRef} from "vue";
+import {computed, getCurrentInstance, nextTick, onMounted, onBeforeUnmount, ref, useTemplateRef, watch} from "vue";
 import { useRoute } from 'vue-router';
 import bulkEditModel from "@/Models/BulkEditModel";
 import ResizeableColumns from "@/Modules/Products/BulkInsert/ResizeableColumns.vue";
@@ -477,13 +477,29 @@ const SCROLL_THROTTLE = 100;
 
 const INFINITE_SCROLL_THRESHOLD = 200;
 
-const checkInfiniteScroll = () => {
+const tableBody = useTemplateRef('table-body');
+
+// A render loads only when no scroll room is left; a scroll prefetches within the threshold.
+const checkInfiniteScroll = (threshold = INFINITE_SCROLL_THRESHOLD) => {
   if (loading.value || !pagination.value.hasMore || products.value.length === 0) return;
-  const distanceFromBottom = totalHeight.value - (scrollTop.value + containerHeight);
-  if (distanceFromBottom < INFINITE_SCROLL_THRESHOLD) {
+  const scroller = tableBody.value?.querySelector('.resizable-table');
+  if (!scroller) return;
+  // Rows come from the page, not the DOM: a collapse animates, so the DOM height lags for 200ms.
+  const distanceFromBottom = totalHeight.value - scroller.clientHeight - scroller.scrollTop;
+  // No scroll room left: the user cannot scroll to load, so the render must.
+  if (distanceFromBottom <= threshold) {
     loadProducts(true);
   }
 };
+
+// A short table never scrolls, so check after the rows or the paging change.
+// The row count alone misses a swapped page and a variant collapse.
+watch([totalHeight, () => pagination.value.hasMore], () => checkInfiniteScroll(0), {flush: 'post'});
+
+// The table unmounts while the list is empty, so its scroll starts again at the top.
+watch(() => products.value.length === 0, (empty) => {
+  if (empty) scrollTop.value = 0;
+});
 
 const onScroll = (e) => {
   const target = e.target;
@@ -549,12 +565,12 @@ onMounted(async () => {
 
   columns.value = [
     {key: 'title', title: self.$t('Title'), width: 150, minWidth: 100},
-    {key: 'image', title: self.$t('Image'), width: 60, minWidth: 50},
+    {key: 'image', title: self.$t('Image'), width: 100, minWidth: 50},
     {key: 'sku', title: self.$t('SKU'), width: 120, minWidth: 80},
     {key: 'categories', title: self.$t('Categories'), width: 200, minWidth: 150},
     {key: 'description', title: self.$t('Description'), width: 200, minWidth: 150},
     {key: 'short_description', title: self.$t('Short Description'), width: 150, minWidth: 100},
-    {key: 'status', title: self.$t('Status'), width: 100, minWidth: 50},
+    {key: 'status', title: self.$t('Status'), width: 135, minWidth: 50},
     {key: 'product_type', title: self.$t('Product Type'), width: 120, minWidth: 80},
     {key: 'pricing_type', title: self.$t('Pricing Type'), width: 120, minWidth: 80},
     {key: 'payment_type', title: self.$t('Payment Type'), width: 120, minWidth: 100},
@@ -752,7 +768,7 @@ onBeforeUnmount(() => {
                       </div>
                   </div>
 
-                  <div class="fct-bulk-edit-table">
+                  <div class="fct-bulk-edit-table" ref="table-body">
                       <!-- Table with data -->
                       <div class="relative" :class="{ 'is-link-mode': isLinkMode, 'is-shift-held': isShiftHeld }" v-if="products.length > 0">
                       <ResizeableColumns :columns="filteredColumns" :sticky-last="stickyActions" @scroll="onScroll" @resize-end="onColumnResizeEnd">

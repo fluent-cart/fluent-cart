@@ -14,6 +14,24 @@ export const Cross = () => {
     </svg>
 }
 
+export const DragHandle = () => {
+    return <svg xmlns="http://www.w3.org/2000/svg" width="8" height="14" viewBox="0 0 8 14" fill="currentColor" aria-hidden="true">
+        <circle cx="1.5" cy="1.5" r="1.25"/>
+        <circle cx="6.5" cy="1.5" r="1.25"/>
+        <circle cx="1.5" cy="7" r="1.25"/>
+        <circle cx="6.5" cy="7" r="1.25"/>
+        <circle cx="1.5" cy="12.5" r="1.25"/>
+        <circle cx="6.5" cy="12.5" r="1.25"/>
+    </svg>
+}
+
+// Same drawing as the admin's Bits/Components/Icons/Plus.vue.
+export const Plus = () => {
+    return <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+        <path d="M1.5 7H12.5M7 1.5V12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+    </svg>
+}
+
 export const SearchBar = () => {
     return <svg xmlns="http://www.w3.org/2000/svg" width="22" height="20" viewBox="0 0 22 20" fill="none">
         <path
@@ -655,3 +673,13 @@ export const MoreVertical = () => {
         <path d="M13 19h-2v-2h2v2zm0-6h-2v-2h2v2zm0-6h-2V5h2v2z"/>
     </svg>
 }
+
+export const Tabs = () => (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M9 4h11.5A1.5 1.5 0 0 1 22 5.5V9H9z" fill="currentColor" fillOpacity="0.18" stroke="none"/>
+        {/* The editor sets fill: currentColor on block icon SVGs; without this the outline fills solid. */}
+        <rect x="2" y="4" width="20" height="16" rx="1.5" style={{fill: 'none'}}/>
+        <path d="M9 4v5M15.5 4v5M9 9h13M5.5 14h6" style={{fill: 'none'}}/>
+    </svg>
+);

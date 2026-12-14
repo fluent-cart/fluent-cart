@@ -136,4 +136,52 @@ class ProductInventoryModuleGateTest extends RestTestCase
         $this->assertEquals(25, (int) $reloaded->total_stock);
         $this->assertEquals(25, (int) $reloaded->available);
     }
+
+    public function test_variant_picker_hides_a_stored_out_of_stock_variant_only_while_the_module_is_on(): void
+    {
+        $product = $this->productFactory->create();
+        $variant = $product->variants->first();
+        ProductVariation::query()->where('id', $variant->id)->update([
+            'manage_stock' => 1, 'available' => 0, 'stock_status' => 'out-of-stock',
+        ]);
+
+        $listed = function () use ($variant): bool {
+            $request = new \WP_REST_Request('GET', '/fluent-cart/v2/products/search-product-variant-options');
+            $request->set_query_params(['include_ids' => [$variant->id]]);
+            $data = $this->dispatchRequestSilently($request)->get_data();
+            foreach ($data['products'] as $row) {
+                foreach ($row['children'] as $child) {
+                    if ((int) $child['value'] === (int) $variant->id) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        };
+
+        $this->setStockModule('no');
+        $this->assertTrue($listed(), 'Stock module off: the store can sell it, so the picker lists it.');
+
+        $this->setStockModule('yes');
+        $this->assertFalse($listed(), 'Stock module on: an out-of-stock variant is hidden.');
+    }
+
+    public function test_variant_picker_still_lists_an_inactive_variant_for_admin_selectors(): void
+    {
+        $product = $this->productFactory->create();
+        $variant = $product->variants->first();
+        ProductVariation::query()->where('id', $variant->id)->update(['item_status' => 'inactive']);
+
+        $request = new \WP_REST_Request('GET', '/fluent-cart/v2/products/search-product-variant-options');
+        $request->set_query_params(['include_ids' => [$variant->id]]);
+        $data = $this->dispatchRequestSilently($request)->get_data();
+
+        $values = [];
+        foreach ($data['products'] as $row) {
+            foreach ($row['children'] as $child) {
+                $values[] = (int) $child['value'];
+            }
+        }
+        $this->assertContains((int) $variant->id, $values);
+    }
 }

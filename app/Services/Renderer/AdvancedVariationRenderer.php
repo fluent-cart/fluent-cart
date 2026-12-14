@@ -2,8 +2,10 @@
 
 namespace FluentCart\App\Services\Renderer;
 
+use FluentCart\Api\ModuleSettings;
 use FluentCart\App\Models\AttributeGroup;
 use FluentCart\App\Models\AttributeTerm;
+use FluentCart\App\Models\ProductVariation;
 use FluentCart\Framework\Support\Arr;
 
 class AdvancedVariationRenderer
@@ -58,7 +60,7 @@ class AdvancedVariationRenderer
             return false;
         }
 
-        $variants->load(['attrMap', 'media']);
+        $variants->load(['attrMap', 'media', 'product_detail']);
 
         $otherInfo = (array)Arr::get($this->product->detail, 'other_info');
         $attributeConfig = Arr::get($otherInfo, 'attribute_config', []);
@@ -85,6 +87,7 @@ class AdvancedVariationRenderer
 
         $variationMap = [];
         $variantData = [];
+        $children = ModuleSettings::isActive('stock_management') && $this->product->isBundleProduct() ? ProductVariation::loadBundleChildren($variants) : null;
 
         foreach ($variants as $variant) {
             if ($variant->item_status !== 'active') {
@@ -101,7 +104,7 @@ class AdvancedVariationRenderer
             $variationMap[$identifier] = (int)$variant->id;
 
             $variantData[$variant->id] = [
-                'stock' => ($variant->manage_stock ? ($variant->stock_status ?: 'in-stock') : 'in-stock'),
+                'stock' => $this->product->stockAllowsSale($variant, $children) ? 'in-stock' : 'out-of-stock',
                 // Raw — esc_attr on the JSON below escapes the HTML-attribute
                 // context, and the JS consumer must render via textContent
                 // (NOT innerHTML). Pre-escaping here would double-encode
@@ -112,12 +115,12 @@ class AdvancedVariationRenderer
                 // Add to Cart for subscription combinations (subscriptions are
                 // Buy Now only) — mirrors the simple-variation flow.
                 'payment_type' => $variant->payment_type,
-                // serial_index so the selector can fall back to the first
-                // combination by order (not first in-stock) when the product has
-                // no default_variation_id — matching the server-side default rule.
-                // Keep NULL as null (don't cast to 0) so the selector's
-                // `?? Infinity` guard sorts an unordered legacy row LAST, matching
-                // the server fallback — casting null->0 would make it sort first.
+                // Raw like title: the JS writes it with textContent.
+                'sku' => (string) $variant->sku,
+                // The Quantity cap, as data-available-stock on a simple variation button.
+                'available_stock' => $variant->limitsStock() ? (int) $variant->available : 'unlimited',
+                // The selector's fallback order when markup has no starting id. NULL stays null so
+                // its `?? Infinity` sorts an unordered row last, like the server; 0 would sort it first.
                 'serial_index' => is_null($variant->serial_index) ? null : (int) $variant->serial_index,
             ];
         }
@@ -177,17 +180,9 @@ class AdvancedVariationRenderer
         $attrConfigJson    = wp_json_encode($attrConfigForJs) ?: '{}';
         $termImageMapJson  = wp_json_encode($termImageMap) ?: '{}';
 
-        // Surface the merchant's saved default variant id so the JS
-        // selector can pre-select that combination on first paint. When
-        // the column is empty (legacy products, or the merchant cleared
-        // it), the JS falls back to the first combination by serial_index. Read
-        // straight off the model — (array) cast on a WPFluent model
-        // returns its public protected/$attributes shape inconsistently
-        // depending on lazy-load state, so `default_variation_id` came
-        // back null on first paint even when the column was set.
-        $defaultVariationId = $this->product->detail
-            ? (int) $this->product->detail->default_variation_id
-            : 0;
+        // The selector starts where the server-rendered price, stock and buttons do.
+        $startingVariant = ProductRenderer::startingVariant($this->product);
+        $defaultVariationId = $startingVariant ? (int) $startingVariant->id : 0;
 
         ?>
         <div class="fct-advanced-variation-wrap"
@@ -262,7 +257,7 @@ class AdvancedVariationRenderer
     protected function renderAttributeDropdown($group, $terms)
     {
         ?>
-        <?php $listboxId = 'fct-listbox-' . (int) $group->id; ?>
+        <?php $listboxId = RenderHelper::uniqueId('fct-listbox-' . (int) $group->id); ?>
         <div class="fct-attribute-selector fct-custom-dropdown fct-options-dropdown"
              data-group-id="<?php echo esc_attr($group->id); ?>"
              data-attribute-group="<?php echo esc_attr($group->id); ?>">
@@ -308,7 +303,7 @@ class AdvancedVariationRenderer
     protected function renderColorDropdown($group, $terms)
     {
         ?>
-        <?php $listboxId = 'fct-listbox-' . (int) $group->id; ?>
+        <?php $listboxId = RenderHelper::uniqueId('fct-listbox-' . (int) $group->id); ?>
         <div class="fct-attribute-selector fct-custom-dropdown fct-color-dropdown"
              data-group-id="<?php echo esc_attr($group->id); ?>"
              data-attribute-group="<?php echo esc_attr($group->id); ?>">
@@ -362,7 +357,7 @@ class AdvancedVariationRenderer
     protected function renderImageDropdown($group, $terms)
     {
         ?>
-        <?php $listboxId = 'fct-listbox-' . (int) $group->id; ?>
+        <?php $listboxId = RenderHelper::uniqueId('fct-listbox-' . (int) $group->id); ?>
         <div class="fct-attribute-selector fct-custom-dropdown fct-image-dropdown"
              data-group-id="<?php echo esc_attr($group->id); ?>"
              data-attribute-group="<?php echo esc_attr($group->id); ?>">

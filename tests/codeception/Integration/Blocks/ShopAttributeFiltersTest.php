@@ -589,8 +589,12 @@ class ShopAttributeFiltersTest extends WPTestCase
     {
         [$black, $camel] = $this->splitProduct->variants->sortBy('serial_index')->values()->all();
         ProductVariation::query()->where('id', $black->id)->update(['item_price' => 1500]);
+        // Camel is sold out: product and variant both track stock, as at checkout.
+        ProductDetail::query()->where('post_id', $this->splitProduct->ID)->update(['manage_stock' => 1]);
         ProductVariation::query()->where('id', $camel->id)->update([
             'payment_type' => 'subscription',
+            'manage_stock' => 1,
+            'available'    => 0,
             'stock_status' => 'out-of-stock',
             'other_info'   => wp_json_encode(['payment_type' => 'subscription', 'repeat_interval' => 'monthly']),
         ]);

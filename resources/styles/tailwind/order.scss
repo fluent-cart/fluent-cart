@@ -941,3 +941,29 @@
 .fct-all-orders-page .fct-order-stats-wrap > .fct-card {
   @apply mb-0;
 }
+
+// Answers can be long (textarea), so both sides wrap instead of pushing the card wider.
+.fct-order-custom-fields .fct-admin-summary-item {
+  @apply items-start;
+}
+
+.fct-order-custom-fields__label {
+  @apply font-medium shrink-0 max-w-[40%] break-words;
+}
+
+.fct-order-custom-fields__value {
+  @apply flex-1 min-w-0 text-end break-words whitespace-pre-line;
+}
+
+// Multi-line text reads better under its label, left-aligned, than squeezed to the right.
+.fct-order-custom-fields .fct-admin-summary-item.is-stacked {
+  @apply flex-col gap-1;
+
+  .fct-order-custom-fields__label {
+    @apply max-w-none;
+  }
+
+  .fct-order-custom-fields__value {
+    @apply w-full text-start;
+  }
+}

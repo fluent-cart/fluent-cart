@@ -118,7 +118,7 @@
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.00) 100%), #253241;
   box-shadow: inset 0 0.5px 0.5px 0.5px rgba(255, 255, 255, 0.1);
   * {
-    @apply text-white;
+    color: inherit;
   }
 
 
@@ -144,8 +144,28 @@
   }
 }
 
+// The Buy Now / Add To Cart blocks inside a section, drawn as the storefront draws them.
+div:has(> .rich-text:is(.fluent-cart-direct-checkout-button, .fluent-cart-add-to-cart-button)) {
+  width: 100%;
+}
+
+// The storefront button CSS gives them width:100% plus padding; the storefront's theme sizes border-box, the editor doesn't.
+:is(.wp-block-fluent-cart-buy-now-button.fluent-cart-direct-checkout-button, .wp-block-fluent-cart-add-to-cart-button.fluent-cart-add-to-cart-button) {
+  box-sizing: border-box;
+}
+.rich-text:is(.fluent-cart-direct-checkout-button, .fluent-cart-add-to-cart-button) {
+  max-height: none;
+}
+.rich-text.fluent-cart-direct-checkout-button[style*="background"] {
+  background-image: none;
+}
+
 // empty
 
 .fluent-cart-empty-message {
   @apply text-center p-10 text-system-mid;
+}
+
+.fct-buy-section-warning {
+  @apply mx-0 mt-0 mb-3;
 }

@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refund Flow Guide</title>
+<style>
+  :root {
+    --bg: #fbfaf7; --ink: #1f2430; --muted: #5d6573; --card: #ffffff; --line: #e4e0d6; --code-bg: #f3f1ec;
+    --ok: #1f7a4d; --ok-bg: #e6f4ec; --warn: #9a5b00; --warn-bg: #fdf1dc;
+    --bad: #a3282d; --bad-bg: #fbe6e6; --info: #1d4f91; --info-bg: #e5eefb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14161b; --ink: #e8e9ee; --muted: #a0a6b4; --card: #1c1f27; --line: #2d313c; --code-bg: #232733;
+      --ok: #6fd3a0; --ok-bg: #16301f; --warn: #f0b95c; --warn-bg: #33270f;
+      --bad: #f19a9d; --bad-bg: #3a1a1c; --info: #8db8f0; --info-bg: #15263f;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14161b; --ink: #e8e9ee; --muted: #a0a6b4; --card: #1c1f27; --line: #2d313c; --code-bg: #232733;
+    --ok: #6fd3a0; --ok-bg: #16301f; --warn: #f0b95c; --warn-bg: #33270f;
+    --bad: #f19a9d; --bad-bg: #3a1a1c; --info: #8db8f0; --info-bg: #15263f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.35rem; margin: 48px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 1.05rem; margin: 28px 0 8px; }
+  p { margin: 0 0 12px; }
+  code { font: .88em ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+  .lead { color: var(--muted); font-size: 1.05rem; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0; }
+  nav a { color: var(--info); background: var(--info-bg); padding: 4px 12px; border-radius: 999px; text-decoration: none; font-size: .9rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 12px 0; }
+  .steps { list-style: none; margin: 16px 0; padding: 0; counter-reset: s; }
+  .steps li { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px 14px 56px; margin: 10px 0; counter-increment: s; }
+  .steps li::before { content: counter(s); position: absolute; left: 14px; top: 14px; width: 28px; height: 28px; border-radius: 50%; background: var(--info-bg); color: var(--info); font-weight: 700; display: grid; place-items: center; }
+  .steps li > b:first-child { display: block; }
+  .tag { display: inline-block; font-size: .78rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; margin-right: 4px; }
+  .ok { background: var(--ok-bg); color: var(--ok); }
+  .warn { background: var(--warn-bg); color: var(--warn); }
+  .bad { background: var(--bad-bg); color: var(--bad); }
+  .info { background: var(--info-bg); color: var(--info); }
+  .table-wrap { overflow-x: auto; margin: 12px 0; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: .85rem; color: var(--muted); font-weight: 600; }
+  tr:last-child td { border-bottom: 0; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .callout { border-left: 4px solid var(--info); background: var(--info-bg); padding: 12px 14px; border-radius: 6px; margin: 16px 0; }
+  .callout.warn { border-color: var(--warn); background: var(--warn-bg); }
+  .flow { font: .85rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; white-space: pre; }
+  @media (max-width: 480px) { h1 { font-size: 1.6rem; } th, td { padding: 8px; } .steps li { padding-left: 50px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>How a FluentCart refund works</h1>
+  <p class="lead">Two views of one flow. Part A is for anyone: support, product, merchants. Part B is for developers: which class does what, and why.</p>
+  <nav><a href="#user">A. User flow</a><a href="#dev">B. Developer flow</a><a href="#names">Name glossary</a></nav>
+
+  <div class="callout"><b>The one rule:</b> FluentCart asks the payment company first. It writes the refund down only once the money really moved.</div>
+
+  <!-- ===================== PART A ===================== -->
+  <h2 id="user">A. User flow</h2>
+
+  <h3>What the admin does</h3>
+  <p>Open an order, click <b>Refund</b>, choose what to give back, confirm.</p>
+  <div class="grid">
+    <div class="card"><b>Items</b><p>Pick items and quantities. FluentCart prices them itself, including tax and discount.</p></div>
+    <div class="card"><b>Shipping</b><p>All or part of it. Can be done in several steps.</p></div>
+    <div class="card"><b>Amount only</b><p>Type an amount. Items and stock stay as they are.</p></div>
+  </div>
+
+  <h3>Normal case</h3>
+  <ol class="steps">
+    <li><b>Lock the order</b>One refund per order at a time. A second click at the same moment is told to try again.</li>
+    <li><b>Work out the refund</b>FluentCart prices the chosen items from the order itself, caps shipping to what is left, and never refunds more than was paid.</li>
+    <li><b>Ask the payment company</b>Stripe, PayPal and so on. Nothing is saved yet.</li>
+    <li><b>Write it down</b>The refund, the refunded items and the refunded shipping are saved together.</li>
+    <li><b>Count it</b>Order totals and payment status update, stock goes back if asked, the customer gets the refund email if it is on.</li>
+  </ol>
+
+  <h3>Payment company says no</h3>
+  <ol class="steps">
+    <li><b>Nothing is saved as a refund</b>Only an activity note: "Refund failed on Stripe".</li>
+    <li><b>The admin sees why</b>The payment company's message, and what would change if it were recorded anyway.</li>
+    <li><b>The admin chooses</b><span class="tag info">Cancel</span> or <span class="tag warn">Record locally only</span> (money already returned another way).</li>
+  </ol>
+  <div class="callout warn"><b>Record locally only</b> moves no money. Totals, stock, status and the email follow. It never cancels a subscription.</div>
+
+  <h3>Payment company said yes, saving failed</h3>
+  <ol class="steps">
+    <li><b>Try again</b>One more full attempt.</li>
+    <li><b>Save the bare refund</b>Just the refund row, marked <span class="tag warn">needs re-sync</span>. Order totals ignore it for now, so nothing is half-counted. The admin sees a warning.</li>
+    <li><b>Re-sync</b>Transaction list → <b>Re-sync refund</b>. FluentCart applies the saved item and shipping changes, then counts it. It never contacts the payment company again.</li>
+    <li><b>Last resort</b>If even the bare row cannot be saved: a clear error with the payment company's refund reference. <span class="tag bad">Do not refund again.</span></li>
+  </ol>
+
+  <h3>Messages from the payment company (webhooks)</h3>
+  <p>Refunds made in the Stripe or PayPal dashboard also reach FluentCart. They can arrive any time, twice, or in the middle of an admin refund.</p>
+  <div class="grid">
+    <div class="card"><span class="tag ok">Match</span><p>Already known by its refund reference? Update that one.</p></div>
+    <div class="card"><span class="tag ok">Adopt</span><p>A hand-written refund with no reference, same payment and amount? Give it the reference.</p></div>
+    <div class="card"><span class="tag ok">Create</span><p>Otherwise write a new one.</p></div>
+  </div>
+  <ul>
+    <li>Pending → done happens once, even when two messages arrive together.</li>
+    <li>A late "failed" never undoes a finished refund.</li>
+    <li>A repeat message finishes what an earlier one left uncounted, never counts twice.</li>
+    <li>An admin refund on the same order holding the lock longer than 10 seconds: the payment company is told to retry later.</li>
+  </ul>
+
+  <h3>Quick answers</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Question</th><th>Answer</th></tr>
+    <tr><td>Can a customer be refunded twice by accident?</td><td>No. One refund per order at a time, one row per payment-company reference, per-payment refunded totals are recounted.</td></tr>
+    <tr><td>Does a failed refund leave a trace?</td><td>An activity note. No refund row.</td></tr>
+    <tr><td>Does the AI tool (MCP) follow the same rules?</td><td>Yes. Same lock, same flow. It never forces a local refund, and asks for a preview then a confirm.</td></tr>
+  </table></div>
+
+  <!-- ===================== PART B ===================== -->
+  <h2 id="dev">B. Developer flow</h2>
+
+  <h3>Who does what</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Piece</th><th>Job</th></tr>
+    <tr><td><code>OrderController::refundOrder()</code></td><td>HTTP only. Takes the order lock, calls the planner, calls <code>processRefund()</code>, turns the result into a response. Cancels the subscription if asked (not on forced local).</td></tr>
+    <tr><td><code>RefundPlanner::plan()</code></td><td>Turns the request into numbers: amount, units per line (<code>item_refunds</code>), shipping, <code>refund_info</code> and the <code>refund_intent</code>. Reads only, writes nothing.</td></tr>
+    <tr><td><code>RefundPlanner::previewForcedLocalRefund()</code></td><td>The "what would change" list shown when the gateway refuses.</td></tr>
+    <tr><td><code>Refund::processRefund()</code></td><td>The admin/MCP refund: validate, pick a route, call the gateway, save, count.</td></tr>
+    <tr><td><code>Refund::createOrRecordRefund()</code> / <code>recordRefund()</code></td><td>The webhook side: match, adopt or insert a refund the gateway reported.</td></tr>
+    <tr><td><code>Refund::resync()</code></td><td>Finish a row saved without its writes.</td></tr>
+    <tr><td><code>Refund::withOrderRefundLock()</code></td><td>The one per-order lock every path takes.</td></tr>
+    <tr><td><code>OrderRefund</code> event</td><td>Counts refunded rows the order has not counted yet: totals, payment status, stock, emails.</td></tr>
+  </table></div>
+
+  <h3>Admin refund, step by step</h3>
+<div class="flow">refundOrder()
+ └─ withOrderRefundLock(order, 0s)          busy → 409
+     └─ RefundPlanner::plan()               bad input → 422
+     └─ processRefund(txn, amount, refund_info, refund_intent)
+         ├─ validateRefundAmount()
+         ├─ resolveRefundRoute()            remote | local | forced_local | unavailable
+         ├─ refundOnGateway()               only when callsGateway()
+         │     refused → refundFailedError()   (can_force_local → 422 + preview)
+         ├─ saveRefund()                    see below
+         └─ countRefundOrMarkForResync(new OrderRefund(...))
+               returns needs_resync</div>
+
+  <h3>Routes</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Route</th><th>When</th><th>Calls gateway?</th></tr>
+    <tr><td><code>remote</code></td><td>Gateway has <code>refund</code> and the charge has a <code>vendor_charge_id</code>.</td><td>Yes</td></tr>
+    <tr><td><code>local</code></td><td>A <code>fluent_cart/order_refund_manually</code> filter settled it, or the gateway is offline, local-refund-only (Cash on Delivery) or has no <code>refund</code> feature.</td><td>Only a local-refund-only gateway that has <code>refund</code>, when no filter settled it</td></tr>
+    <tr><td><code>forced_local</code></td><td>Admin clicked "Record locally only". Skips the filter.</td><td>No</td></tr>
+    <tr><td><code>unavailable</code></td><td>Gateway missing or deactivated, or the charge has no <code>vendor_charge_id</code>. Returned as an error the admin can force.</td><td>No</td></tr>
+  </table></div>
+
+  <h3>Saving after the gateway said yes — <code>saveRefund()</code></h3>
+  <p>The money already moved, so a DB error must not lose the refund. One loop, three attempts, each in its own DB transaction:</p>
+  <div class="table-wrap"><table>
+    <tr><th>Attempt</th><th>Writes</th></tr>
+    <tr><td>1 and 2</td><td>Refund row + <code>applyRefundIntent()</code> (refunded quantities on lines, refunded shipping).</td></tr>
+    <tr><td>3 (bare row)</td><td>Refund row only. If the intent had writes, <code>markForResync()</code> stores <code>local_sync=pending</code> and the intent on the row, in the same transaction.</td></tr>
+    <tr><td>All failed</td><td><code>refund_not_recorded</code> error with the vendor refund id. Activity log says do not refund again.</td></tr>
+  </table></div>
+  <p>The row insert goes through <code>insertOrAdoptRefundRow()</code>: if a webhook already wrote this refund during the gateway call, that row is adopted instead of inserting a second. A vendor id already on a row from <em>before</em> the call means a duplicate: <code>refundIdAlreadyRecordedError()</code>.</p>
+
+  <h3>Counting — <code>countRefundOrMarkForResync()</code></h3>
+  <p>Dispatches <code>OrderRefund</code>. The event re-reads the order and counts only the refunded amount the order has not counted yet, so a webhook that already counted this row makes it a no-op. If counting throws while the row is still uncounted, the row is marked for resync (items already written, so the stored intent has none) and it returns <code>false</code>.</p>
+
+  <h3>The resync marker</h3>
+  <div class="card">
+    <p>Row meta <code>local_sync = 'pending'</code> + <code>refund_intent = {items, shipping_amount, manage_stock}</code>.</p>
+    <p><code>OrderTransaction::isAwaitingResync()</code> reads it. Three totals skip such rows: <code>Order::getTotalRefundAmount()</code>, <code>OrderRefund</code>'s uncounted amount, and <code>StatusHelper</code>'s paid-status check. So a half-saved refund never moves totals against lines that were not shrunk.</p>
+  </div>
+
+  <h3>Resync — <code>Refund::resync()</code></h3>
+  <ol class="steps">
+    <li><b>Lock (0s)</b>Busy → 409.</li>
+    <li><b>Re-read the row</b>Not refunded or not awaiting resync → 400 "nothing to re-sync".</li>
+    <li><b>Order unchanged?</b>Each line's units left must equal the <code>pre_refund_qty</code> stored in the intent. Otherwise 409, reconcile by hand.</li>
+    <li><b>Apply</b><code>applyRefundIntent()</code> + <code>local_sync = 'done'</code> in one DB transaction. Failure → 500.</li>
+    <li><b>Count</b><code>countRefundOrMarkForResync()</code>. Failure → 500, row stays pending.</li>
+  </ol>
+
+  <h3>Webhook side</h3>
+<div class="flow">gateway IPN
+ └─ Refund::createOrRecordRefund(refundData, charge)    needs vendor refund id
+     └─ withOrderRefundLock(order, 10s)                 timeout → refund_lock_timeout
+         └─ matchOrInsertRefund()
+              match by vendor id  → advanceRefundStatus()
+              adopt id-less row   → advanceRefundStatus()
+              else                → insertReportedRefund()
+
+ Refund::recordRefund() → insertReportedRefund() under the same lock</div>
+  <ul>
+    <li><code>advanceRefundStatus()</code> moves pending → final with a conditional <code>UPDATE ... WHERE status = pending</code>, so only one of two racing deliveries counts.</li>
+    <li>Refunded → refunded re-counts (repairs an uncounted row); counting adds only what is new.</li>
+    <li>Pro gateways use the same matcher (fluent-cart-pro PR 446).</li>
+  </ul>
+
+  <h3>The lock</h3>
+  <div class="table-wrap"><table>
+    <tr><th>Caller</th><th>Wait</th><th>Busy result</th></tr>
+    <tr><td>Admin refund, resync</td><td>0s</td><td>HTTP 409</td></tr>
+    <tr><td>MCP refund tool</td><td>0s</td><td><code>refund_in_progress</code></td></tr>
+    <tr><td>Webhooks</td><td>10s</td><td><code>refund_lock_timeout</code>, gateway retries</td></tr>
+  </table></div>
+  <p>MySQL <code>GET_LOCK('fct_refund_{order_id}')</code>. Frees itself if the connection drops. Re-entrant on the same connection, which is why a test webhook fired inside an admin refund does not deadlock.</p>
+
+  <h3>Reading the lock wrapper</h3>
+<div class="flow">$response = Refund::withOrderRefundLock($order->id, 0, function () use ($request, $order) {
+    return $this->refundOrderUnderLock($request, $order);
+});
+
+return is_wp_error($response) ? $this->refundInProgressError() : $response;</div>
+  <ol class="steps">
+    <li><b>Take the lock</b><code>GET_LOCK('fct_refund_{order_id}', 0)</code>. The <code>0</code> means do not wait: if another refund holds it, give up at once.</li>
+    <li><b>Busy?</b>The function is never run. The wrapper returns <code>WP_Error('refund_lock_timeout')</code>, and the controller turns it into <code>refundInProgressError()</code> (409).</li>
+    <li><b>Got it?</b>Run the function. <code>refundOrderUnderLock()</code> is the whole refund: plan, <code>processRefund()</code>, build the response. The wrapper returns whatever it returns.</li>
+    <li><b>Always release</b><code>RELEASE_LOCK</code> runs in <code>finally</code>, so a throw or an early return still frees the order.</li>
+  </ol>
+  <p>Why a separate method: the lock wraps one block of work, and the body reads better as a named method than as a long closure. Webhooks and <code>resync()</code> call the same wrapper with their own body.</p>
+
+  <h2 id="names">Name glossary</h2>
+  <div class="table-wrap"><table>
+    <tr><th>Name</th><th>Means</th></tr>
+    <tr><td><code>refund_intent</code></td><td>The item and shipping writes a refund needs. Built by the planner, saved on the row only when it waits for resync.</td></tr>
+    <tr><td><code>item_refunds</code></td><td>Per line: <code>id, variation_id, refund_qty, restore_quantity, restock_type, pre_refund_qty, refund_amount</code>.</td></tr>
+    <tr><td><code>needs_resync</code></td><td><code>processRefund()</code> result key: the row exists but is not counted yet.</td></tr>
+    <tr><td><code>callsGateway()</code></td><td>Whether this route sends anything to the gateway.</td></tr>
+    <tr><td><code>refundRowIdsBeforeGatewayCall</code></td><td>Refund rows that existed before the gateway call; a vendor id on one of these is a duplicate, not a webhook to adopt.</td></tr>
+    <tr><td><code>matchOrInsertRefund</code> / <code>insertReportedRefund</code></td><td>Webhook matcher and its insert.</td></tr>
+    <tr><td><code>updateRefundedItems</code>, <code>getTotalRefundAmount</code></td><td>Kept names: already shipped in 2.2.0.</td></tr>
+  </table></div>
+</main>
+</body>
+</html>

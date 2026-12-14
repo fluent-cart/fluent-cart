@@ -1,0 +1,56 @@
+parameters:
+    level: 2
+
+    bootstrapFiles:
+        - ../vendor/autoload.php
+
+    # Files with top-level require_once ABSPATH or third-party class deps that
+    # aren't available outside a real WP install. Also scoped-vendor bundles
+    # that ship their own classes PHPStan cannot resolve.
+    excludePaths:
+        - ../app/Modules/Templating/Bricks
+        - ../app/Modules/Integrations/GlobalIntegrationSettings.php
+        - ../app/Services/Libs/Emogrifier/scoped-vendor
+        - ../app/Modules/FluentPlayer/FluentPlayerBridge.php
+
+    # Theme symbols that only exist when that theme is the active one.
+    scanFiles:
+        - phpstan/stubs/theme-functions.php
+        - phpstan/stubs/bricks.php
+        - phpstan/stubs/constants.php
+
+    # Ignore WordPress dynamic things
+    ignoreErrors:
+        # Unsafe static usage (like new static() in dynamic factories)
+        - '#Unsafe usage of new static\(\)#'
+
+services:
+    -
+        class: FluentCartDev\PHPStan\ModelPropertyExtension
+        tags:
+            - phpstan.broker.propertiesClassReflectionExtension
+
+    -
+        class: FluentCartDev\PHPStan\AppFacadeExtension
+        tags:
+            - phpstan.broker.methodsClassReflectionExtension
+
+    -
+        class: FluentCartDev\PHPStan\ModelMethodExtension
+        tags:
+            - phpstan.broker.methodsClassReflectionExtension
+
+    -
+        class: FluentCartDev\PHPStan\RequestGuardMethodExtension
+        tags:
+            - phpstan.broker.methodsClassReflectionExtension
+
+    -
+        class: FluentCartDev\PHPStan\DatabaseManagerExtension
+        tags:
+            - phpstan.broker.methodsClassReflectionExtension
+
+includes:
+    - vendor/szepeviktor/phpstan-wordpress/extension.neon
+    - phpstan-baseline.neon
+

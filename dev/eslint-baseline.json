@@ -1,0 +1,1457 @@
+{
+  "resources/admin/Bits/Components/Address/AddressComponent.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/AdminNotice.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Alert.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Animation.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/return-in-computed-property": 1
+  },
+  "resources/admin/Bits/Components/Attachment/Attachments.vue": {
+    "vue/no-use-v-if-with-v-for": 1,
+    "vue/multi-word-component-names": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/Attachment/Gallery.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/Badge.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/BlockEditorFrame.vue": {
+    "vue/no-reserved-keys": 1
+  },
+  "resources/admin/Bits/Components/Buttons/FileButton.vue": {
+    "vue/require-prop-type-constructor": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/Buttons/IconButton.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/Buttons/MediaButton.vue": {
+    "vue/require-prop-type-constructor": 2,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/Card/Card.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Card/CardHeader.vue": {
+    "vue/prop-name-casing": 2
+  },
+  "resources/admin/Bits/Components/Card/ContentCard.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/CTA/Features.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-v-html": 2
+  },
+  "resources/admin/Bits/Components/DynamicTemplates/DynamicFormLoader.vue": {
+    "vue/prop-name-casing": 2
+  },
+  "resources/admin/Bits/Components/DynamicTemplates/DynamicTemplates.vue": {
+    "vue/require-valid-default-prop": 1,
+    "vue/valid-v-for": 4,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Fluctuation.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/FluidTab/FluidTabItem.vue": {
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Affix/Test.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/Checkbox.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/Date.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/FieldNote.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/Input.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/Media.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/RadioGroup.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/RemoteSearchableSelect.vue": {
+    "vue/no-reserved-props": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/Select.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/Switch.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Base/Inputs/Time.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Coupon/BuyProducts.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Coupon/Categories.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Coupon/Code.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 3
+  },
+  "resources/admin/Bits/Components/Form/Components/Coupon/GetProducts.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Coupon/IncludeExclude/Categories.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Bits/Components/Form/Components/Coupon/IncludeExclude/Product.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Bits/Components/Form/Components/Coupon/Products.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/Resolver.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/StoreSettings/AddressComponent.vue": {
+    "vue/no-mutating-props": 8,
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Bits/Components/Form/Components/StoreSettings/PageSelector.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Form/Error/ValidationError.vue": {
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Bits/Components/Form/Error/ValidationErrorNew.vue": {
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Bits/Components/Form/Renderer/FormRenderer.vue": {
+    "vue/no-v-html": 1,
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Bits/Components/Form/Renderer/InputRenderer.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Bits/Components/Icons/Access.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/All.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Archived.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Box.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Bundle.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Calendar.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Camera.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Cart.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Check.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Checkout.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Clock.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Close.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Cloth.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Code.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Collapse.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Compliance.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Condition.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Configuration.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Copy.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Core.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Coupon.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Crm.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Cross.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Crown.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Currency.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/DarkIcons/Empty/Order.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Database.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Delete.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Discount.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Document.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Dollar.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Download.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Duplicate.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Edit.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Empty/Chart.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Empty/Integrations.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Empty/Order.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Enter.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Envelope.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Expand.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/External.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Eye.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Failed.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Files.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Filter.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Folder.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Frame.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Generate.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Gift.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Globe.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Information.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Insert.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Integrations.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Invoice.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/License.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Link.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/List.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Lms.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Loading.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Lock.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Logout.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Mac.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Menu.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Message.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Minus.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Module.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Money.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Moon.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/More.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Overview.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Package.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Page.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Palette.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Party.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Pending.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Plus.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Print.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Product.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Question.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Receipt.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Redirect.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Refresh.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Refund.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Reload.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Reset.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Revenue.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Rotate.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Save.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Scratch.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Screenshot.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Search.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Send.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Setting.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Shipping.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Sites.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Source.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Stars.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Stop.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Subscription.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Sun.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Tag.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Tax.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Tools.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Trigger.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Truck.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Unfulfilled.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Unlink.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Upload.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Users.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Wallet.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Warning.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Webhooks.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Icons/Window.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Inputs/FileUploader.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Inputs/GutenbergEditor.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/Inputs/NumberInput.vue": {
+    "vue/valid-define-emits": 1
+  },
+  "resources/admin/Bits/Components/Inputs/PriceInput.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Inputs/TermInput.vue": {
+    "vue/prop-name-casing": 1,
+    "vue/no-v-html": 2
+  },
+  "resources/admin/Bits/Components/Inputs/ValidationError.vue": {
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Bits/Components/Inputs/WpEditor.vue": {
+    "vue/prop-name-casing": 1,
+    "vue/require-prop-type-constructor": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/LabelHint.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Layout/Heading.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Layout/Section.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/NavigableList.vue": {
+    "vue/no-required-prop-with-default": 1
+  },
+  "resources/admin/Bits/Components/Pagination.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 3,
+    "vue/no-template-shadow": 1,
+    "vue/prop-name-casing": 3,
+    "vue/require-explicit-emits": 4
+  },
+  "resources/admin/Bits/Components/ProductVariationSelector.vue": {
+    "vue/valid-v-for": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Bits/Components/ReportSummary.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Bits/Components/Screenshot.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Stats/OrderStat/Components/StatCard.vue": {
+    "vue/require-prop-type-constructor": 2
+  },
+  "resources/admin/Bits/Components/Tab/Tab.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Controlls/Filters.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Controlls/Paginator.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/prop-name-casing": 2,
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Controlls/Sort.vue": {
+    "vue/no-mutating-props": 2,
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/ConditionBuilder.vue": {
+    "vue/no-use-v-if-with-v-for": 1,
+    "vue/no-mutating-props": 3,
+    "vue/require-valid-default-prop": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/Handle.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/OperatorBuilder.vue": {
+    "vue/no-mutating-props": 4,
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/Preview/Condition.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/Preview/Operator.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 2,
+    "vue/no-template-shadow": 1,
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/Preview/Preview.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/require-v-for-key": 1,
+    "vue/valid-v-for": 3
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/Preview/Relation.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/QueryBuilder.vue": {
+    "vue/no-unused-vars": 2
+  },
+  "resources/admin/Bits/Components/Table/BaseComponents/Query/RelationList.vue": {
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Bits/Components/Table/Components/New/Abcd.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/Components/New/Test.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/Components/Resolver.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/Components/Test.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/Table/Empty.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Bits/Components/TableNew/ColumnSort.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Bits/Components/TableNew/ColumnVisibility.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Bits/Components/TableNew/Components/AdvancedFilter/_FilterItem.vue": {
+    "vue/no-mutating-props": 9,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Bits/Components/TableNew/Components/AdvancedFilter/_Filters.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Bits/Components/TableNew/SearchGuide.vue": {
+    "vue/no-template-shadow": 1,
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Bits/Components/TableNew/TableWrapper.vue": {
+    "vue/require-prop-type-constructor": 2,
+    "vue/no-mutating-props": 6
+  },
+  "resources/admin/elementor/AddToCart/App.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/elementor/DirectCheckout/App.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/elementor/DirectCheckout/Dashboard.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/elementor/VariationSelector/AddProductItemModal.vue": {
+    "vue/require-valid-default-prop": 2
+  },
+  "resources/admin/elementor/VariationSelector/ItemCheckbox.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/elementor/VariationSelector/ListItem.vue": {
+    "vue/no-dupe-keys": 1,
+    "vue/no-template-shadow": 1
+  },
+  "resources/admin/elementor/VariationSelector/ProductListItem.vue": {
+    "vue/require-valid-default-prop": 1
+  },
+  "resources/admin/elementor/VariationSelector/VariationSelector.vue": {
+    "vue/require-valid-default-prop": 1
+  },
+  "resources/admin/Modules/AdvancedInventory/InventoryTableRow.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Attributes/AttrGroupBulkAction.vue": {
+    "vue/no-unused-components": 1,
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Modules/Attributes/EditGroupModal.vue": {
+    "vue/no-mutating-props": 2,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Coupons/AddOrEditCoupon.vue": {
+    "vue/no-v-html": 4,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Coupons/CouponsTableMobile.vue": {
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Modules/Customers/Components/CustomersTable.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Customers/Components/CustomersTableMobile.vue": {
+    "vue/no-unused-vars": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Customers/Modals/AddOrEditAddressModal.vue": {
+    "vue/no-v-html": 1,
+    "vue/prop-name-casing": 3
+  },
+  "resources/admin/Modules/Customers/Modals/ManageCustomerAddressModal.vue": {
+    "vue/no-template-shadow": 1,
+    "vue/prop-name-casing": 2,
+    "vue/require-explicit-emits": 7
+  },
+  "resources/admin/Modules/Customers/parts/CustomerInformation.vue": {
+    "vue/no-template-shadow": 2,
+    "vue/no-unused-vars": 2,
+    "vue/require-v-for-key": 2,
+    "vue/no-v-html": 2,
+    "vue/no-unused-components": 1,
+    "vue/prop-name-casing": 1,
+    "vue/require-explicit-emits": 1,
+    "vue/no-mutating-props": 6
+  },
+  "resources/admin/Modules/Customers/parts/CustomerPurchaseValue.vue": {
+    "vue/no-v-html": 3,
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Modules/Customers/parts/UserAttchModal.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Customers/parts/UserDetachButton.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/GlobalSearch/ListItems/Coupon.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/GlobalSearch/ListItems/Customer.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/GlobalSearch/ListItems/Order.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/GlobalSearch/ListItems/Product.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/GlobalSearch/RemoteResult.vue": {
+    "vue/no-unused-vars": 2
+  },
+  "resources/admin/Modules/GlobalSearch/ResultList.vue": {
+    "vue/no-unused-vars": 4,
+    "vue/no-required-prop-with-default": 2
+  },
+  "resources/admin/Modules/Integrations/FeedEditor.vue": {
+    "vue/no-v-html": 4,
+    "vue/no-template-shadow": 1,
+    "vue/no-unused-components": 1
+  },
+  "resources/admin/Modules/Integrations/FeedHeader.vue": {
+    "vue/no-mutating-props": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Integrations/Feeds.vue": {
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Modules/Integrations/GeneralIntegrationSettings.vue": {
+    "vue/no-v-html": 4,
+    "vue/no-unused-components": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Integrations/Integrations.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-unused-components": 1
+  },
+  "resources/admin/Modules/Integrations/Templates/_ChainedFields.vue": {
+    "vue/return-in-computed-property": 1,
+    "vue/no-mutating-props": 1,
+    "vue/no-deprecated-delete-set": 1
+  },
+  "resources/admin/Modules/Integrations/Templates/_ChainedSelects.vue": {
+    "vue/no-mutating-props": 3,
+    "vue/no-deprecated-delete-set": 1
+  },
+  "resources/admin/Modules/Integrations/Templates/_DropdownLabelRepeater.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Modules/Integrations/Templates/_DropdownManyFields.vue": {
+    "vue/no-mutating-props": 3
+  },
+  "resources/admin/Modules/Integrations/Templates/_field_maps.vue": {
+    "vue/no-mutating-props": 5,
+    "vue/prop-name-casing": 2,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Integrations/Templates/_FieldGeneral.vue": {
+    "vue/prop-name-casing": 1,
+    "vue/require-explicit-emits": 2
+  },
+  "resources/admin/Modules/Integrations/Templates/_ListSelectFilter.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Integrations/Templates/_SelectionRouting.vue": {
+    "vue/no-mutating-props": 4
+  },
+  "resources/admin/Modules/Integrations/Templates/FilterFields.vue": {
+    "vue/no-mutating-props": 3,
+    "vue/no-deprecated-v-on-native-modifier": 1,
+    "vue/no-template-shadow": 1,
+    "vue/no-required-prop-with-default": 3,
+    "vue/require-valid-default-prop": 2
+  },
+  "resources/admin/Modules/Integrations/Templates/input-popover.vue": {
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Integrations/Templates/RoutingFilterFields.vue": {
+    "vue/no-required-prop-with-default": 2,
+    "vue/prop-name-casing": 2,
+    "vue/no-mutating-props": 3
+  },
+  "resources/admin/Modules/Logs/Logs.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Logs/LogsTableMobile.vue": {
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Modules/Onboarding/Onboarding.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/OrderBump/OrderBumpsTableLoader.vue": {
+    "vue/no-unused-vars": 4
+  },
+  "resources/admin/Modules/Orders/_FilterItem.vue": {
+    "vue/no-template-shadow": 1
+  },
+  "resources/admin/Modules/Orders/_OrderBulkActions.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Orders/_PercentHtml.vue": {
+    "vue/order-in-components": 1
+  },
+  "resources/admin/Modules/Orders/_Plans.vue": {
+    "vue/no-v-html": 1,
+    "vue/component-definition-name-casing": 1
+  },
+  "resources/admin/Modules/Orders/_Transaction.vue": {
+    "vue/require-explicit-emits": 1,
+    "vue/multi-word-component-names": 1,
+    "vue/order-in-components": 4,
+    "vue/no-unused-components": 2,
+    "vue/prop-name-casing": 2
+  },
+  "resources/admin/Modules/Orders/_TransactionMobile.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Orders/Activity.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-template-shadow": 1,
+    "vue/no-v-html": 1,
+    "vue/no-unused-components": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Orders/Components/ChangeOrderCustomer.vue": {
+    "vue/no-required-prop-with-default": 1,
+    "vue/require-v-for-key": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Orders/Components/OrdersTable.vue": {
+    "vue/no-v-html": 5,
+    "vue/valid-v-for": 1,
+    "vue/no-use-v-if-with-v-for": 1
+  },
+  "resources/admin/Modules/Orders/Components/OrdersTableMobile.vue": {
+    "vue/no-unused-vars": 1,
+    "vue/no-v-html": 5,
+    "vue/require-v-for-key": 1,
+    "vue/no-use-v-if-with-v-for": 1
+  },
+  "resources/admin/Modules/Orders/Components/Shipments.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Orders/Components/UtmDetails.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Orders/Coupon.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 8,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Orders/CustomDiscount.vue": {
+    "vue/no-unused-components": 1,
+    "vue/require-explicit-emits": 2
+  },
+  "resources/admin/Modules/Orders/Modals/AddCustomItemModal.vue": {
+    "vue/no-mutating-props": 4,
+    "vue/no-v-html": 1,
+    "vue/require-explicit-emits": 2
+  },
+  "resources/admin/Modules/Orders/Modals/AddEditDiscount.vue": {
+    "vue/no-mutating-props": 3,
+    "vue/no-v-html": 1,
+    "vue/require-explicit-emits": 2
+  },
+  "resources/admin/Modules/Orders/Modals/AddOrderModal.vue": {
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Orders/Modals/AddProductItemModal.vue": {
+    "vue/no-unused-components": 1,
+    "vue/prop-name-casing": 1,
+    "vue/require-explicit-emits": 2
+  },
+  "resources/admin/Modules/Orders/Modals/DiscountModal.vue": {
+    "vue/no-v-html": 1,
+    "vue/require-explicit-emits": 2
+  },
+  "resources/admin/Modules/Orders/Modals/NewCustomerModal.vue": {
+    "vue/no-mutating-props": 2,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Orders/Modals/PaymentLink.vue": {
+    "vue/no-unused-components": 3,
+    "vue/prop-name-casing": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Orders/Modals/Refund.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-unused-components": 1,
+    "vue/prop-name-casing": 3
+  },
+  "resources/admin/Modules/Orders/Modals/ShippingModal.vue": {
+    "vue/no-mutating-props": 9,
+    "vue/no-v-html": 1,
+    "vue/prop-name-casing": 1,
+    "vue/require-explicit-emits": 2
+  },
+  "resources/admin/Modules/Orders/OrderCustomerInformation.vue": {
+    "vue/no-v-html": 2
+  },
+  "resources/admin/Modules/Orders/Shipping.vue": {
+    "vue/no-mutating-props": 2,
+    "vue/no-v-html": 1,
+    "vue/multi-word-component-names": 1,
+    "vue/no-unused-components": 2,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Parts/_FilterItem.vue": {
+    "vue/no-template-shadow": 1
+  },
+  "resources/admin/Modules/Parts/Labels/Label.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Parts/Labels/Modal.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/prop-name-casing": 1,
+    "vue/require-valid-default-prop": 1
+  },
+  "resources/admin/Modules/Parts/Notes/Modal.vue": {
+    "vue/require-explicit-emits": 2
+  },
+  "resources/admin/Modules/Parts/Notes/Note.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Products/AllProducts.vue": {
+    "vue/valid-v-on": 1
+  },
+  "resources/admin/Modules/Products/BulkInsert/BulkSubscriptionPopover.vue": {
+    "vue/no-mutating-props": 8,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Products/BulkInsert/Importer.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/require-v-for-key": 1,
+    "vue/no-unused-vars": 1
+  },
+  "resources/admin/Modules/Products/BulkInsert/ResizeableColumns.vue": {
+    "vue/no-mutating-props": 3
+  },
+  "resources/admin/Modules/Products/BulkShared/BulkComparePriceInput.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/BulkShared/BulkIntervalSelect.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/BulkShared/BulkPaymentTypeCell.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/BulkShared/BulkPriceInput.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/BulkShared/BulkTrialDaysInput.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/EditProduct.vue": {
+    "vue/prop-name-casing": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Products/galleryTabs.js": {
+    "no-console": 1
+  },
+  "resources/admin/Modules/Products/Integrations/Integrations.vue": {
+    "vue/no-unused-vars": 1,
+    "vue/no-unused-components": 1,
+    "vue/prop-name-casing": 1,
+    "vue/no-dupe-keys": 1
+  },
+  "resources/admin/Modules/Products/Integrations/SingleIntegration.vue": {
+    "vue/no-unused-components": 1,
+    "vue/prop-name-casing": 3,
+    "vue/no-dupe-keys": 3,
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/parts/DownloadableFiles/ProductDownload.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/parts/DownloadableFiles/ProductDownloadAddModal.vue": {
+    "vue/no-mutating-props": 3,
+    "vue/require-v-for-key": 1
+  },
+  "resources/admin/Modules/Products/parts/DownloadableFiles/ProductDownloadEditModal.vue": {
+    "vue/require-prop-type-constructor": 1
+  },
+  "resources/admin/Modules/Products/parts/DownloadableFiles/SingleFileForm.vue": {
+    "vue/no-mutating-props": 14
+  },
+  "resources/admin/Modules/Products/parts/ProductInfo.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Modules/Products/parts/ProductInventory.vue": {
+    "vue/no-mutating-props": 5
+  },
+  "resources/admin/Modules/Products/parts/ProductMedia.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/parts/ProductPricingActions.vue": {
+    "vue/require-valid-default-prop": 1,
+    "vue/no-dupe-keys": 1,
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/parts/ProductShipping.vue": {
+    "vue/no-mutating-props": 6
+  },
+  "resources/admin/Modules/Products/parts/ProductsTable.vue": {
+    "vue/valid-v-for": 1,
+    "vue/no-v-html": 2
+  },
+  "resources/admin/Modules/Products/parts/ProductsTableMobile.vue": {
+    "vue/no-unused-vars": 1,
+    "vue/require-v-for-key": 1,
+    "vue/no-v-html": 2
+  },
+  "resources/admin/Modules/Products/parts/ProductStatus.vue": {
+    "vue/no-mutating-props": 7
+  },
+  "resources/admin/Modules/Products/parts/ProductTermTaxonomy.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Products/parts/StockAdjuster.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Modules/Products/parts/VariantPrice.vue": {
+    "vue/no-mutating-props": 20
+  },
+  "resources/admin/Modules/Products/parts/VariantTitleMedia.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Modules/Products/parts/VariationTaxClass.vue": {
+    "vue/no-mutating-props": 5
+  },
+  "resources/admin/Modules/Products/ProductRoute.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Products/UpgradePaths/UpgradePaths.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Products/UpgradePaths/UpgradePlan.vue": {
+    "vue/no-v-html": 1,
+    "vue/no-unused-components": 2,
+    "vue/prop-name-casing": 6
+  },
+  "resources/admin/Modules/Reports/Components/GlobalReportFilter.vue": {
+    "vue/no-dupe-keys": 1,
+    "vue/no-side-effects-in-computed-properties": 1
+  },
+  "resources/admin/Modules/Reports/Components/ReportNavLinks.vue": {
+    "vue/no-template-shadow": 2
+  },
+  "resources/admin/Modules/Reports/Customer/Comparison.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Customer/Summary.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Default/Components/AverageCards.vue": {
+    "vue/no-dupe-keys": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Reports/Default/Components/FailedOrders.vue": {
+    "vue/no-dupe-keys": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Reports/Default/Components/Sources.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Default/Components/TopSoldProducts.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Reports/Default/lineChart.vue": {
+    "vue/no-required-prop-with-default": 2
+  },
+  "resources/admin/Modules/Reports/Order/AverageOrderItems.vue": {
+    "vue/no-dupe-keys": 1
+  },
+  "resources/admin/Modules/Reports/Order/GrossSaleByDay.vue": {
+    "vue/no-dupe-keys": 1
+  },
+  "resources/admin/Modules/Reports/Order/ItemCountDistribution.vue": {
+    "vue/no-dupe-keys": 1
+  },
+  "resources/admin/Modules/Reports/Order/NewVsReturningCustomer.vue": {
+    "vue/no-v-html": 4
+  },
+  "resources/admin/Modules/Reports/Order/OrderCompletionTime.vue": {
+    "vue/no-dupe-keys": 1
+  },
+  "resources/admin/Modules/Reports/Order/OrderGroupedBy.vue": {
+    "vue/no-v-html": 4
+  },
+  "resources/admin/Modules/Reports/Order/OrderHeatMap.vue": {
+    "vue/no-dupe-keys": 1
+  },
+  "resources/admin/Modules/Reports/Order/OrderValueDistribution.vue": {
+    "vue/no-dupe-keys": 1
+  },
+  "resources/admin/Modules/Reports/Order/Summary.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Overview/GrossVolumeChart.vue": {
+    "vue/no-side-effects-in-computed-properties": 2
+  },
+  "resources/admin/Modules/Reports/Overview/Overview.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Overview/OverviewChart.vue": {
+    "vue/no-side-effects-in-computed-properties": 1
+  },
+  "resources/admin/Modules/Reports/Overview/Summary.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Product/ProductCompare.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Modules/Reports/Product/ProductReportChart.vue": {
+    "vue/no-required-prop-with-default": 1
+  },
+  "resources/admin/Modules/Reports/Product/SalesForecast.vue": {
+    "vue/no-required-prop-with-default": 1
+  },
+  "resources/admin/Modules/Reports/Product/Summary.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Refund/Summary.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Reports/Revenue/Revenue.vue": {
+    "vue/no-v-html": 8
+  },
+  "resources/admin/Modules/Reports/Revenue/RevenueGroupedBy.vue": {
+    "vue/no-v-html": 5
+  },
+  "resources/admin/Modules/Reports/Sources/SourcesReport.vue": {
+    "vue/valid-v-for": 1
+  },
+  "resources/admin/Modules/Reports/Subscription/Cohort.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Reports/Subscription/Comparison.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Subscription/FutureRenewalsReport.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Reports/Subscription/Retention/Lifetime.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Subscription/Retention/Summary.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Reports/Subscription/SubscriptionReport.vue": {
+    "vue/no-v-html": 2
+  },
+  "resources/admin/Modules/Reports/Subscription/Summary.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Settings/CheckoutFields.vue": {
+    "vue/no-unused-components": 2
+  },
+  "resources/admin/Modules/Settings/EmailNotification/AddEmailNotification.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Settings/Licensing.vue": {
+    "vue/no-v-html": 1,
+    "vue/multi-word-component-names": 1,
+    "vue/no-unused-components": 2
+  },
+  "resources/admin/Modules/Settings/Parts/_connect_account.vue": {
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Settings/Parts/_setting_fields.vue": {
+    "vue/no-mutating-props": 7,
+    "vue/no-template-shadow": 1,
+    "vue/no-v-html": 1,
+    "vue/multi-word-component-names": 1,
+    "vue/require-prop-type-constructor": 1
+  },
+  "resources/admin/Modules/Settings/Parts/_wp_editor.vue": {
+    "vue/prop-name-casing": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Settings/Parts/EditNotificationEmail.vue": {
+    "vue/no-mutating-props": 2,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Settings/Parts/input-popover-dropdown.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Settings/Parts/SettingsHeader.vue": {
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Settings/PaymentComponet/PayPalWebhookSetup.vue": {
+    "vue/no-v-html": 1,
+    "vue/no-unused-components": 1,
+    "vue/prop-name-casing": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/admin/Modules/Settings/PaymentComponet/RadioSelectDependants.vue": {
+    "vue/no-v-html": 1,
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Settings/PaymentComponet/Renderer.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-v-html": 11,
+    "vue/no-mutating-props": 11,
+    "vue/no-template-shadow": 2
+  },
+  "resources/admin/Modules/Settings/PaymentComponet/Tabs.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 1,
+    "vue/no-template-shadow": 1
+  },
+  "resources/admin/Modules/Settings/SettingsView.vue": {
+    "vue/no-template-shadow": 2
+  },
+  "resources/admin/Modules/Settings/StorageComponent/Renderer.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/prop-name-casing": 1,
+    "vue/no-mutating-props": 5,
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Settings/StorageComponent/Tabs.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 1,
+    "vue/no-template-shadow": 1
+  },
+  "resources/admin/Modules/Settings/Webhooks/CustomHeaders.vue": {
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Modules/Settings/Webhooks/SelectedFields.vue": {
+    "vue/prop-name-casing": 1,
+    "vue/no-mutating-props": 2
+  },
+  "resources/admin/Modules/Settings/Webhooks/WebhookHeader.vue": {
+    "vue/no-mutating-props": 1
+  },
+  "resources/admin/Modules/Settings/Webhooks/Webhooks.vue": {
+    "vue/no-unused-vars": 1,
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Settings/Webhooks/WebhookSettings.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-unused-components": 1
+  },
+  "resources/admin/Modules/Shipping/Carriers.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Shipping/Components/ShippingClassesTable.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Shipping/Components/ShippingZonesTable.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Shipping/ShippingMethods.vue": {
+    "vue/prop-name-casing": 1,
+    "vue/return-in-computed-property": 2
+  },
+  "resources/admin/Modules/Shipping/SingleShippingClass.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Shipping/SingleShippingZone.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Subscriptions/Components/SubscriptionDetails.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Subscriptions/Components/SubscriptionsTable.vue": {
+    "vue/no-v-html": 1,
+    "vue/no-unused-components": 2
+  },
+  "resources/admin/Modules/Subscriptions/Components/SubscriptionsTableMobile.vue": {
+    "vue/no-unused-vars": 1,
+    "vue/no-v-html": 1,
+    "vue/no-unused-components": 2
+  },
+  "resources/admin/Modules/Subscriptions/SingleSubscription.vue": {
+    "vue/require-explicit-emits": 1,
+    "vue/no-unused-components": 4,
+    "vue/prop-name-casing": 1
+  },
+  "resources/admin/Modules/Tax/TaxConfigurations.vue": {
+    "vue/no-unused-components": 1
+  },
+  "resources/admin/Modules/Tax/Taxes.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Modules/Tickets/AllTickets.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Modules/Tickets/Tickets.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Pages/Dashboard/Components/Onboarding.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Pages/Dashboard/Components/RecentActivity.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Pages/Dashboard/Components/RecentOrders.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/admin/Pages/Dashboard/Components/SideBar.vue": {
+    "vue/valid-v-on": 1
+  },
+  "resources/admin/Pages/Dashboard/Components/StatsWidget.vue": {
+    "vue/no-use-v-if-with-v-for": 1
+  },
+  "resources/admin/Pages/Dashboard/Dashboard.vue": {
+    "vue/no-v-html": 1,
+    "vue/multi-word-component-names": 1
+  },
+  "resources/admin/Pages/NotFound.vue": {
+    "vue/no-dupe-keys": 1
+  },
+  "resources/admin/Pages/Unauthorized.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/public/customer-profile/Vue/Dashboard.vue": {
+    "vue/no-v-html": 2,
+    "vue/multi-word-component-names": 1
+  },
+  "resources/public/customer-profile/Vue/Downloads.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/public/customer-profile/Vue/Licenses.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/public/customer-profile/Vue/ManageLicense.vue": {
+    "vue/no-v-html": 4,
+    "vue/prop-name-casing": 1
+  },
+  "resources/public/customer-profile/Vue/parts/ActivatedSites.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/public/customer-profile/Vue/parts/AddressComponent.vue": {
+    "vue/prop-name-casing": 1
+  },
+  "resources/public/customer-profile/Vue/parts/Alert.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/public/customer-profile/Vue/parts/Badge.vue": {
+    "vue/multi-word-component-names": 1
+  },
+  "resources/public/customer-profile/Vue/parts/CustomerDashboardNav.vue": {
+    "vue/no-template-shadow": 1
+  },
+  "resources/public/customer-profile/Vue/parts/LicenseKey.vue": {
+    "vue/prop-name-casing": 3
+  },
+  "resources/public/customer-profile/Vue/parts/LicenseTable.vue": {
+    "vue/prop-name-casing": 1,
+    "vue/no-use-v-if-with-v-for": 1
+  },
+  "resources/public/customer-profile/Vue/parts/OrderTable.vue": {
+    "vue/no-use-v-if-with-v-for": 1,
+    "vue/no-v-html": 2
+  },
+  "resources/public/customer-profile/Vue/parts/OrderTableLoader.vue": {
+    "vue/require-valid-default-prop": 1
+  },
+  "resources/public/customer-profile/Vue/parts/Pagination.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-mutating-props": 4,
+    "vue/no-template-shadow": 1,
+    "vue/prop-name-casing": 3,
+    "vue/require-explicit-emits": 4
+  },
+  "resources/public/customer-profile/Vue/parts/PaymentInfo.vue": {
+    "vue/no-v-html": 1
+  },
+  "resources/public/customer-profile/Vue/parts/SelectField.vue": {
+    "vue/no-required-prop-with-default": 1
+  },
+  "resources/public/customer-profile/Vue/parts/SubscriptionTable.vue": {
+    "vue/no-use-v-if-with-v-for": 1
+  },
+  "resources/public/customer-profile/Vue/parts/TransactionTable.vue": {
+    "vue/no-v-html": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/public/customer-profile/Vue/SingleOrder.vue": {
+    "vue/no-v-html": 10,
+    "vue/prop-name-casing": 1
+  },
+  "resources/public/customer-profile/Vue/subcriptions/SingleSubscription.vue": {
+    "vue/no-v-html": 2,
+    "vue/prop-name-casing": 1
+  },
+  "resources/public/customer-profile/Vue/subcriptions/SubscriptionDetails.vue": {
+    "vue/no-v-html": 1,
+    "vue/prop-name-casing": 1
+  },
+  "resources/public/customer-profile/Vue/subcriptions/Subscriptions.vue": {
+    "vue/no-unused-components": 1
+  },
+  "resources/public/customer-profile/Vue/subcriptions/UpdatePaymentInfos/index.vue": {
+    "vue/no-unused-vars": 1,
+    "vue/no-unused-components": 1,
+    "vue/no-required-prop-with-default": 1,
+    "vue/require-explicit-emits": 1
+  },
+  "resources/public/customer-profile/Vue/subcriptions/UpdatePaymentInfos/Paypal.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-required-prop-with-default": 1
+  },
+  "resources/public/customer-profile/Vue/subcriptions/UpdatePaymentInfos/Stripe.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-unused-components": 4,
+    "vue/no-required-prop-with-default": 1,
+    "vue/require-explicit-emits": 3
+  },
+  "resources/public/customer-profile/Vue/subcriptions/UpdatePaymentInfos/UpgradePlan.vue": {
+    "vue/no-v-html": 1,
+    "vue/no-unused-components": 1,
+    "vue/prop-name-casing": 2
+  },
+  "resources/public/customer-profile/Vue/Transactions.vue": {
+    "vue/multi-word-component-names": 1,
+    "vue/no-duplicate-attributes": 1,
+    "vue/require-v-for-key": 6,
+    "vue/no-v-html": 1,
+    "vue/valid-v-for": 2
+  },
+  "resources/public/customer-profile/Vue/UserProfile/templates/AccountDetails.vue": {
+    "vue/no-mutating-props": 3,
+    "vue/component-definition-name-casing": 1
+  },
+  "resources/public/customer-profile/Vue/UserProfile/templates/AddressModal.vue": {
+    "vue/require-v-for-key": 1,
+    "vue/no-unused-components": 1
+  },
+  "resources/public/customer-profile/Vue/UserProfile/templates/AddressSection.vue": {
+    "vue/no-side-effects-in-computed-properties": 1
+  },
+  "resources/public/customer-profile/Vue/UserProfile/UserProfile.vue": {
+    "vue/no-unused-components": 4
+  }
+}

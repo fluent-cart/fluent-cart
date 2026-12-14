@@ -9,7 +9,8 @@
             required
             :placeholder="product.detail.other_info.is_bundle_product === 'yes'? translate('Bundle Title') : translate('Product Title')"
             minlength="3"
-            maxlength="200"
+            maxlength="255"
+            :count-graphemes="countCharacters"
             show-word-limit
             autofocus
             @keydown.enter="onEnter"
@@ -86,6 +87,8 @@ const router = useRouter();
 // edit page (Helper::getVariationTypes). Read from AppConfig so the modal never
 // drifts from the edit-page dropdown options.
 const variationTypes = AppConfig.get('variation_types', {});
+// Count code points, as the server's mb_strlen() and MySQL do; maxlength alone counts an emoji as 2
+const countCharacters = (value) => Array.from(value || '').length;
 
 const product = ref({
   post_title: '',

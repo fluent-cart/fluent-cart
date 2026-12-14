@@ -8,6 +8,7 @@ use FluentCart\App\Models\Product;
 use FluentCart\App\Models\ProductVariation;
 use FluentCart\App\Modules\Templating\AssetLoader;
 use FluentCart\App\Services\Renderer\ProductRenderer;
+use FluentCart\App\Services\Theme\FrontendTheme;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Support\Arr;
 
@@ -27,11 +28,17 @@ class AddToCartButtonBlockEditor extends BlockEditor
         ];
     }
 
+    // The preview is the storefront button, so it needs the storefront styles (under their storefront handle).
     public function getStyles(): array
     {
-        return [
-            'admin/BlockEditor/Buttons/style/button-block-editor.scss'
-        ];
+        $styles = ['admin/BlockEditor/Buttons/style/button-block-editor.scss'];
+
+        // The editor canvas never gets the fluent-cart-no-colors body class, so leave the colour rules out instead.
+        if (!FrontendTheme::suppliesNoColors()) {
+            $styles[] = ['source' => 'public/buttons/add-to-cart/style/style.scss', 'handle' => 'fluentcart-add-to-cart-btn-css'];
+        }
+
+        return $styles;
     }
 
 
@@ -78,6 +85,18 @@ class AddToCartButtonBlockEditor extends BlockEditor
     public function render(array $shortCodeAttribute, $block = null)
     {
         AssetLoader::loadSingleProductAssetsWithoutReviews();
+
+        if (static::insideBuySection($block)) {
+            $product = fluent_cart_get_current_product();
+            if (!$product) {
+                return '';
+            }
+            ob_start();
+            // The default section's own button, so it keeps every state the section's JS switches.
+            (new ProductRenderer($product))->renderAddToCartButton(['add_to_cart_text' => Arr::get($shortCodeAttribute, 'text', __('Add To Cart', 'fluent-cart'))]);
+            return ob_get_clean();
+        }
+
         $variantIds = Arr::get($shortCodeAttribute, 'variant_ids', []);
 
         $variantId  = Arr::get($variantIds, 0);

@@ -86,6 +86,8 @@ class ShopController extends Controller
         // Eager-load them once for the whole page (single query) so the sensitive
         // fields can be hidden before serialization.
         $collection->loadMissing('variants');
+        // Before other_info loses bundle_child_ids below.
+        ProductRenderer::tagEditorPreviews($collection);
 
         $products['products']->setCollection(
             $collection->transform(function ($product) {

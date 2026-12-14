@@ -2,22 +2,15 @@
 
 namespace FluentCart\App\Hooks\Handlers\BlockEditors;
 
-use FluentCart\App\Models\Product;
 use FluentCart\App\Modules\Templating\AssetLoader;
 use FluentCart\App\Services\Renderer\PackageDescriptionRenderer;
+use FluentCart\App\Services\Renderer\RenderHelper;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Support\Arr;
 
 class ProductPackageDescriptionBlockEditor extends BlockEditor
 {
     protected static string $editorName = 'product-package-description';
-
-    public function ancestor(): array
-    {
-        return [
-            'fluent-cart/product-info'
-        ];
-    }
 
     public function supports(): array
     {
@@ -54,20 +47,40 @@ class ProductPackageDescriptionBlockEditor extends BlockEditor
         ];
     }
 
+    // Mirrors the JS attributes.
+    public function blockAttributes(): array
+    {
+        return [
+            'product_id'          => ['type' => ['string', 'number'], 'default' => ''],
+            'variant_id'          => ['type' => ['string', 'number'], 'default' => ''],
+            'show_name'           => ['type' => 'boolean', 'default' => true],
+            'show_dimensions'     => ['type' => 'boolean', 'default' => true],
+            'show_product_weight' => ['type' => 'boolean', 'default' => true],
+            'show_total_weight'   => ['type' => 'boolean', 'default' => true],
+            'query_type'          => ['type' => 'string', 'default' => 'default'],
+            'inside_product_info' => ['type' => 'string', 'default' => 'yes'],
+            'label_color'         => ['type' => 'string', 'default' => ''],
+            'label_font_size'     => ['type' => 'string', 'default' => ''],
+            'value_color'         => ['type' => 'string', 'default' => ''],
+            'value_font_size'     => ['type' => 'string', 'default' => ''],
+        ];
+    }
+
     public function getScripts(): array
     {
         return [
             [
                 'source'       => 'admin/BlockEditor/ProductPackageDescription/ProductPackageDescriptionBlockEditor.jsx',
-                'dependencies' => ['wp-blocks', 'wp-components']
+                'dependencies' => ['wp-blocks', 'wp-components', 'wp-data', 'wp-block-editor', 'wp-element', 'wp-server-side-render']
             ]
         ];
     }
 
+    // The preview is the storefront markup, so it needs the storefront styles.
     public function getStyles(): array
     {
         return [
-            'admin/BlockEditor/ProductPackageDescription/style/product-package-description-block-editor.scss'
+            'public/single-product/single-product.scss',
         ];
     }
 
@@ -87,17 +100,25 @@ class ProductPackageDescriptionBlockEditor extends BlockEditor
     public function render(array $shortCodeAttribute, $block = null): string
     {
         AssetLoader::loadSingleProductAssetsWithoutReviews();
-        $product = fluent_cart_get_current_product();
-
-        if (!$product) {
-            $productId = Arr::get($shortCodeAttribute, 'product_id', false);
-            if ($productId) {
-                $product = Product::query()->with(['detail', 'variants'])->find($productId);
-            }
+        // In a Buy Section, at any depth, the section's product is the current one.
+        if (static::insideBuySection($block)) {
+            $shortCodeAttribute['inside_product_info'] = 'yes';
         }
+        $product = Arr::get($shortCodeAttribute, 'inside_product_info') === 'yes'
+            ? fluent_cart_get_current_product()
+            : $this->resolveProduct($shortCodeAttribute);
 
         if (!$product) {
             return '';
+        }
+
+        $product->loadMissing(['detail', 'variants']);
+
+        // Standalone: the picked variant shows on load; a variant picker of the same product still switches it.
+        $startVariant = null;
+        $variantId = (int) Arr::get($shortCodeAttribute, 'variant_id', 0);
+        if ($variantId && Arr::get($shortCodeAttribute, 'inside_product_info') !== 'yes') {
+            $startVariant = $product->variants->firstWhere('id', $variantId);
         }
 
         $showName = (bool) Arr::get($shortCodeAttribute, 'show_name', true);
@@ -105,10 +126,16 @@ class ProductPackageDescriptionBlockEditor extends BlockEditor
         $showProductWeight = (bool) Arr::get($shortCodeAttribute, 'show_product_weight', true);
         $showTotalWeight = (bool) Arr::get($shortCodeAttribute, 'show_total_weight', true);
 
-        $wrapper_attributes = get_block_wrapper_attributes([
+        $wrapper = [
             'class' => 'fct-package-description',
             'data-fluent-cart-package-description' => '',
-        ]);
+            'style' => RenderHelper::partStyleVars($shortCodeAttribute, 'fct-package', ['label', 'value']),
+        ];
+        if ($startVariant) {
+            // Page load leaves it on its own variant; a shopper's pick still moves it.
+            $wrapper['data-fct-pinned-variant'] = $startVariant->id;
+        }
+        $wrapper_attributes = get_block_wrapper_attributes($wrapper);
 
         ob_start();
         (new PackageDescriptionRenderer($product))->renderPackageDescription(
@@ -116,7 +143,9 @@ class ProductPackageDescriptionBlockEditor extends BlockEditor
             $showName,
             $showDimensions,
             $showProductWeight,
-            $showTotalWeight
+            $showTotalWeight,
+            null,
+            $startVariant
         );
 
         return ob_get_clean();

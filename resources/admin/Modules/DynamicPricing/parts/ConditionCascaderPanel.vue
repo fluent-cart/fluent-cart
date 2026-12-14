@@ -71,9 +71,11 @@ const selectAttribute = (key) => {
                             v-else
                             type="button"
                             class="fct-cascader-item"
+                            :disabled="child.disabled === true"
                             @click="selectAttribute(child.value)"
                         >
                             {{ child.label }}
+                            <template v-if="child.disabled && child.disabled_label">{{ child.disabled_label }}</template>
                         </button>
                     </li>
                 </ul>

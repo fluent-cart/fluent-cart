@@ -217,7 +217,8 @@ class WebRoutes
 
             $queryArray['fct_cart_hash'] = $cart->cart_hash;
 
-            $redirect_url = URL::appendQueryParams($target_path, $queryArray);
+            // add_query_arg() does not encode values: a decoded & or # would split a value or cut off the cart hash.
+            $redirect_url = URL::appendQueryParams($target_path, urlencode_deep($queryArray));
 
             wp_redirect($redirect_url);
             exit;
@@ -256,6 +257,10 @@ class WebRoutes
             case 'download-file':
                 // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in view template
                 echo (new FileDownloader())->index(App::request());
+                return true;
+
+            case 'custom-field-file':
+                (new FileDownloader())->customFieldFile(App::request());
                 return true;
 
             case 'receipt':
@@ -376,12 +381,13 @@ class WebRoutes
         }
 
         if ($cart) {
+            // Before the form: the loader prefills custom fields from the forwarded page query.
+            AssetLoader::loadCheckoutAssets($cart);
+
             $modalCheckoutRenderer = new ModalCheckoutRenderer($cart);
             ob_start();
             $modalCheckoutRenderer->renderForm();
             $checkoutContent = ob_get_clean();
-
-            AssetLoader::loadCheckoutAssets($cart);
 
             Vite::enqueueStyle(
                 'fluentcart-modal-checkout-iframe-css',

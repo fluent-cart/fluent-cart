@@ -3,6 +3,7 @@
 namespace Tests\Functional\Frontend\Customer;
 
 use FluentCart\App\Models\CustomerAddresses;
+use FluentCart\App\Services\Renderer\CheckoutFieldsSchema;
 use PHPUnit\Framework\Assert;
 use Tests\Support\Factory\CustomerAddressFactory;
 use Tests\Support\Factory\CustomerFactory;
@@ -216,5 +217,36 @@ class CustomerProfileAddressCest
         Assert::assertStringContainsString('not authorized', (string) ($body['message'] ?? ''), 'cross-customer profile make-primary must name the authorization failure');
         Assert::assertSame(0, (int) $address->fresh()->is_primary, 'cross-customer rejection must not promote the foreign profile address');
         Assert::assertSame(1, (int) $ownerPrimary->fresh()->is_primary, 'cross-customer rejection must retain the current customer primary address');
+    }
+
+    /**
+     * "A customer who edits a billing address without a type keeps the company name they send."
+     */
+    public function customerEditingBillingAddressWithoutTypeSavesCompanyName(FunctionalTester $I): void
+    {
+        $settings = CheckoutFieldsSchema::getFieldsSettings();
+        $settings['business_details']['company_name'] = ['enabled' => 'yes', 'required' => 'no'];
+        fluent_cart_update_option('_fc_checkout_fields', $settings);
+        CheckoutFieldsSchema::resetFieldsCache();
+        $userId = $I->loginAs('customer');
+        $customer = (new CustomerFactory())->createForUser($userId);
+        $address = (new CustomerAddressFactory())->create($customer->id, ['type' => 'billing']);
+
+        [$status, $body] = $I->post('/fluent-cart/v2/customer-profile/edit-address', [
+            'id'           => $address->id,
+            'name'         => 'Profile Owner',
+            'email'        => $customer->email,
+            'address_1'    => '32 Updated Profile Way',
+            'city'         => 'Cambridge',
+            'state'        => 'MA',
+            'postcode'     => '02139',
+            'country'      => 'US',
+            'company_name' => 'Acme Ltd',
+        ]);
+        CheckoutFieldsSchema::resetFieldsCache();
+
+        Assert::assertSame(200, $status, 'The edit must succeed. Body: ' . wp_json_encode($body));
+        $meta = CustomerAddresses::query()->find((int) $address->id)->meta;
+        Assert::assertSame('Acme Ltd', $meta['other_data']['company_name'] ?? null, 'The company name must be saved on the billing address');
     }
 }

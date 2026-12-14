@@ -273,5 +273,6 @@
     "Tax_Sure_Want": "Are you sure you want to stop collecting cross-border VAT? This will clear your OSS/home country registration.",
     "Tax_Tax_Currently": "Tax is currently disabled. Enable tax from the Tax Settings page to start collecting tax.",
     "Tax_Vat_Countries": "VAT for these EU countries is currently being collected using Collect VAT cross-border (OSS). Check the country list in the Collect VAT cross-border section.",
-    "Tax_Vat_Stripped": "VAT is stripped from the price on reverse charge. Customer pays the net (ex-VAT) amount."
+    "Tax_Vat_Stripped": "VAT is stripped from the price on reverse charge. Customer pays the net (ex-VAT) amount.",
+    "CkFields_Business_Rule": "This card has a fixed rule: shown when the shopper ticks “I am purchasing as a business”, or always in B2B Only Mode."
 }

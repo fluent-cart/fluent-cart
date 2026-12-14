@@ -143,7 +143,8 @@ class CustomerResource extends BaseResourceApi
         $ownerId = (int) Arr::get($data, 'user_id');
         $customer = $ownerId ? static::getQuery()->where('user_id', $ownerId)->orderBy('id')->first() : null;
         if (!$customer) {
-            $customer = static::getQuery()->firstOrCreate(['email' => $email], $data);
+            $customer = \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::unmapped(static::getQuery())
+                ->firstOrCreate(['email' => $email], $data);
         }
 
         if (empty($customer)) {
@@ -163,8 +164,8 @@ class CustomerResource extends BaseResourceApi
         if ($customer->wasRecentlyCreated && !$isUserAttached) {
             $user = get_user_by('email', $email);
             if ($user && get_current_user_id() && current_user_can('edit_user', $user->ID)) {
-                $customer->update(['user_id' => $user->ID]);
-                $isUserAttached = true;
+                $isUserAttached = \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::setUser((int) $customer->id, (int) $user->ID, $email);
+                $customer->refresh();
             }
         }
 
@@ -436,7 +437,11 @@ class CustomerResource extends BaseResourceApi
         $canClaim = EmailVerificationService::canClaimByEmail($currentUser->ID);
 
         if (!$existingCustomer && $canClaim) {
-            $existingCustomer = static::claimUnlinkedCustomerByEmail($currentUser);
+            $guestFound = false;
+            $existingCustomer = static::claimUnlinkedCustomerByEmail($currentUser, $guestFound);
+            if (!$existingCustomer && $guestFound) {
+                return null;
+            }
         }
 
         if ($existingCustomer) {
@@ -475,13 +480,14 @@ class CustomerResource extends BaseResourceApi
 
     }
 
-    private static function claimUnlinkedCustomerByEmail(\WP_User $user): ?Customer
+    private static function claimUnlinkedCustomerByEmail(\WP_User $user, bool &$guestFound): ?Customer
     {
+        $guestFound = false;
         if (!$user->user_email) {
             return null;
         }
 
-        $unlinked = Customer::query()->where('email', $user->user_email)
+        $unlinked = \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::unmapped(Customer::query())->where('email', $user->user_email)
             ->unclaimed()
             ->orderBy('id', 'ASC')
             ->first();
@@ -490,7 +496,8 @@ class CustomerResource extends BaseResourceApi
             return null;
         }
 
-        Customer::query()->where('id', $unlinked->id)->unclaimed()->update(['user_id' => $user->ID]);
+        $guestFound = true;
+        \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::setUser((int) $unlinked->id, (int) $user->ID, $user->user_email);
 
         // A concurrent request for the same account may have won the update.
         return Customer::query()->where('user_id', $user->ID)

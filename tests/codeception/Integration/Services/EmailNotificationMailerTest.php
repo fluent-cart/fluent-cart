@@ -92,6 +92,74 @@ class EmailNotificationMailerTest extends WPTestCase
         $this->assertSame(999, $this->getActionPriority('fluent_cart/subscription_renewed', $spy['mailer']));
     }
 
+    public function test_renewal_created_mails_only_when_invoice_has_amount_due(): void
+    {
+        $spy = $this->spyMailerCapturingDispatchedEvent(['fluent_cart/renewal_created']);
+
+        do_action('fluent_cart/renewal_created', ['order' => $this->makeOrderWithCustomer(['total_amount' => 0])]);
+        $this->assertSame([], $spy['captured']['events']);
+
+        do_action('fluent_cart/renewal_created', ['order' => $this->makeOrderWithCustomer(['total_amount' => 2999])]);
+        $this->assertSame(['renewal_created'], $spy['captured']['events']);
+    }
+
+    public function test_system_renewal_scheduled_mails_only_when_invoice_has_amount_due(): void
+    {
+        $spy = $this->spyMailerCapturingDispatchedEvent(['fluent_cart/subscriptions/system_renewal_scheduled']);
+
+        do_action('fluent_cart/subscriptions/system_renewal_scheduled', ['order' => $this->makeOrderWithCustomer(['total_amount' => 0])]);
+        $this->assertSame([], $spy['captured']['events']);
+
+        do_action('fluent_cart/subscriptions/system_renewal_scheduled', ['order' => $this->makeOrderWithCustomer(['total_amount' => 2999])]);
+        $this->assertSame(['system_upcoming_charge'], $spy['captured']['events']);
+    }
+
+    public function test_subscription_reminders_mail_only_when_recurring_total_is_due(): void
+    {
+        $hooks = ['fluent_cart/subscription_renewal_reminder', 'fluent_cart/subscription_trial_end_reminder'];
+        $spy = $this->spyMailerCapturingDispatchedEvent($hooks);
+
+        foreach ($hooks as $hook) {
+            do_action($hook, ['subscription' => new \FluentCart\App\Models\Subscription(['recurring_total' => 0])]);
+        }
+        $this->assertSame([], $spy['captured']['events']);
+
+        foreach ($hooks as $hook) {
+            do_action($hook, ['subscription' => new \FluentCart\App\Models\Subscription(['recurring_total' => 2999])]);
+        }
+        $this->assertSame(['subscription_renewal_reminder', 'subscription_trial_end_reminder'], $spy['captured']['events']);
+    }
+
+    public function test_manual_subscription_reminders_refuse_zero_recurring_total(): void
+    {
+        $spy = $this->spyMailerCapturingDispatchedEvent();
+        $order = $this->makeOrderWithCustomer();
+        $product = $this->productFactory->create();
+        $variant = $product->variants->first();
+        $service = new \FluentCart\App\Services\Reminders\ReminderService();
+
+        foreach (['active' => 'sendManualRenewalReminder', 'trialing' => 'sendManualTrialReminder'] as $status => $method) {
+            $subscription = $this->subscriptionFactory->create([
+                'customer_id'       => $order->customer_id,
+                'parent_order_id'   => $order->id,
+                'product_id'        => $product->ID,
+                'variation_id'      => $variant->id,
+                'status'            => $status,
+                'recurring_total'   => 0,
+                'next_billing_date' => gmdate('Y-m-d H:i:s', strtotime('+20 days')),
+            ]);
+
+            $send = new \ReflectionMethod($service, $method);
+            $send->setAccessible(true);
+            $result = $send->invoke($service, (int) $subscription->id);
+
+            $this->assertFalse($result['success'], $method . ': ' . json_encode($result));
+            $this->assertSame('Nothing is due on this subscription.', $result['message']);
+        }
+
+        $this->assertSame([], $spy['captured']['events']);
+    }
+
     public function test_action_subscription_canceled_routes_event_name(): void
     {
         $spy = $this->spyMailerCapturingDispatchedEvent();
@@ -1042,5 +1110,81 @@ class EmailNotificationMailerTest extends WPTestCase
         $this->assertSame($order->customer->email, $this->sentMail[0]['to'], 'to must be byte-identical to the pre-filter behavior');
         $this->assertNoCcHeader($this->sentMail[0]);
         $this->assertNoBccHeader($this->sentMail[0]);
+    }
+
+    // =========================================================================
+    // resendOrderReceipt: admin "Resend receipt to customer"
+    // =========================================================================
+
+    public function test_resend_receipt_mails_customer_once_without_refiring_order_paid(): void
+    {
+        $order = $this->makeOrderWithCustomer(['payment_status' => 'paid', 'status' => 'completed']);
+        // A store that turned the automatic receipt off can still send one by hand.
+        $this->configFactory->withNotificationConfig('order_paid_customer', [
+            'subject' => 'Receipt marker', 'is_default_body' => 'no', 'email_body' => 'X', 'active' => 'no',
+        ]);
+        $orderPaidRuns = did_action('fluent_cart/order_paid');
+
+        $result = (new EmailNotificationMailer())->resendOrderReceipt($order);
+
+        $this->assertTrue($result);
+        $this->assertCount(1, $this->sentMail);
+        $this->assertSame($order->customer->email, $this->sentMail[0]['to']);
+        $this->assertSame('Receipt marker', $this->sentMail[0]['subject']);
+        $this->assertSame($orderPaidRuns, did_action('fluent_cart/order_paid'));
+    }
+
+    public function test_resend_receipt_refuses_orders_that_are_not_paid(): void
+    {
+        $cases = [
+            ['payment_status' => 'pending', 'status' => 'on-hold'],
+            ['payment_status' => 'refunded', 'status' => 'completed'],
+            ['payment_status' => 'paid', 'status' => 'canceled'],
+        ];
+        foreach ($cases as $case) {
+            $result = (new EmailNotificationMailer())->resendOrderReceipt($this->makeOrderWithCustomer($case));
+            $this->assertWPError($result, json_encode($case));
+            $this->assertSame('not_paid', $result->get_error_code());
+        }
+        $this->assertEmpty($this->sentMail);
+    }
+
+    public function test_resend_receipt_respects_should_send_filter(): void
+    {
+        $order = $this->makeOrderWithCustomer(['payment_status' => 'partially_refunded', 'status' => 'completed']);
+        add_filter('fluent_cart/should_send_email_notification', '__return_false');
+        try {
+            $result = (new EmailNotificationMailer())->resendOrderReceipt($order);
+            $this->assertWPError($result);
+            $this->assertSame('blocked', $result->get_error_code());
+            $this->assertEmpty($this->sentMail);
+        } finally {
+            remove_filter('fluent_cart/should_send_email_notification', '__return_false');
+        }
+    }
+
+    public function test_resend_receipt_uses_the_succeeded_transaction(): void
+    {
+        $order = $this->makeOrderWithCustomer(['payment_status' => 'paid', 'status' => 'completed']);
+        $this->txnFactory->create($order->id, ['status' => 'failed', 'vendor_charge_id' => 'ch_declined']);
+        $this->txnFactory->create($order->id, ['status' => 'succeeded', 'vendor_charge_id' => 'ch_paid']);
+        $this->configFactory->withNotificationConfig('order_paid_customer', [
+            'subject' => 'Trx {{transaction.vendor_charge_id}}', 'is_default_body' => 'no', 'email_body' => 'X', 'active' => 'yes',
+        ]);
+
+        $this->assertTrue((new EmailNotificationMailer())->resendOrderReceipt($order));
+        $this->assertSame('Trx ch_paid', $this->sentMail[0]['subject']);
+    }
+
+    public function test_resend_receipt_refuses_renewal_orders(): void
+    {
+        // order_paid never fires for a renewal, so the purchase receipt is the wrong email for it.
+        $order = $this->makeOrderWithCustomer(['type' => 'renewal', 'payment_status' => 'paid', 'status' => 'completed']);
+
+        $result = (new EmailNotificationMailer())->resendOrderReceipt($order);
+
+        $this->assertWPError($result);
+        $this->assertSame('renewal', $result->get_error_code());
+        $this->assertEmpty($this->sentMail);
     }
 }

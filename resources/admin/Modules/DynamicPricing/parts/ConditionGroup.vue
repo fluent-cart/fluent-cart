@@ -1,20 +1,35 @@
 <script setup>
-import {nextTick, ref, watch} from "vue";
+import {computed, nextTick, ref, watch} from "vue";
 import translate from "@/utils/translator/Translator";
 import ConditionRow from "@/Modules/DynamicPricing/parts/ConditionRow.vue";
 import ConditionCascaderPanel from "@/Modules/DynamicPricing/parts/ConditionCascaderPanel.vue";
 import IconButton from "@/Bits/Components/Buttons/IconButton.vue";
 import DynamicIcon from "@/Bits/Components/Icons/DynamicIcon.vue";
-import {conditionGroups} from "@/Modules/DynamicPricing/conditionAttributes";
+import {conditionGroups, flattenGroups} from "@/Modules/DynamicPricing/conditionAttributes";
 
 const props = defineProps({
     modelValue: {
         type: Array,
         default: () => []
+    },
+    attributes: {
+        type: Array,
+        default: () => conditionGroups
     }
 });
 
+const lookup = computed(() => flattenGroups(props.attributes));
+
 const emit = defineEmits(['update:modelValue', 'remove']);
+
+// el-cascader-panel greys out `disabled` options on its own; show why next to the label.
+const withDisabledLabels = (options) => options.map((option) => ({
+    ...option,
+    ...(option.disabled && option.disabled_label ? {label: `${option.label} ${option.disabled_label}`} : {}),
+    ...(Array.isArray(option.children) ? {children: withDisabledLabels(option.children)} : {}),
+}));
+
+const cascaderOptions = computed(() => withDisabledLabels(props.attributes));
 
 const group = ref(props.modelValue);
 const popoverRef = ref(null);
@@ -71,6 +86,7 @@ const removeCondition = (index) => {
                     v-for="(condition, index) in group"
                     :key="index"
                     v-model="group[index]"
+                    :attribute="lookup[condition.key] || null"
                     @remove="removeCondition(index)"
                 />
             </tbody>
@@ -86,14 +102,14 @@ const removeCondition = (index) => {
             >
                 <div class="fct-cascader-panel-wrap">
                     <ConditionCascaderPanel
-                        :options="conditionGroups"
+                        :options="attributes"
                         @select="addCondition"
                     />
 
                     <el-cascader-panel
                         v-model="selectedPath"
                         style="width: 100%"
-                        :options="conditionGroups"
+                        :options="cascaderOptions"
                         @change="selectFromCascader"
                     />
                 </div>

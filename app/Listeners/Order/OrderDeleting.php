@@ -81,6 +81,8 @@ class OrderDeleting
 
         ProductVariation::query()->batchUpdate($updatedVariants);
 
+        $event->restockedProductIds = array_values(array_unique(array_filter($affectedProductIds)));
+
         static::updateProductAvailabilityFromVariationStock($affectedProductIds);
     }
 

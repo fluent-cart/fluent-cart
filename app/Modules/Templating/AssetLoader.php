@@ -14,6 +14,7 @@ use FluentCart\App\Hooks\Handlers\ShortCodes\CustomerProfileHandler;
 use FluentCart\App\Models\Cart;
 use FluentCart\App\Modules\MultiCurrency\Services\CartCurrency;
 use FluentCart\App\Modules\Tax\TaxModule;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\Localization\LocalizationManager;
 use FluentCart\App\Services\Renderer\ProductFilterRender;
 use FluentCart\App\Services\TemplateService;
@@ -653,6 +654,7 @@ class AssetLoader
             // The Checkout page loads these in <head> from the shopper's cart; a
             // block rendering from another cart (an add-on's) must re-localize.
             if ($cart instanceof Cart) {
+                CheckoutCustomFieldService::prefillCart($cart, App::request()->query());
                 self::localizeCheckoutData($cart);
             }
             return;
@@ -667,6 +669,9 @@ class AssetLoader
         if (!$cart) {
             return;
         }
+
+        // Every full checkout render (shortcode, block, builders, modal) comes through here; fragments do not.
+        CheckoutCustomFieldService::prefillCart($cart, App::request()->query());
 
         // Claim "loaded" only once there is actually something to load. Setting
         // it above the cart check let an early caller — one running on

@@ -62,7 +62,6 @@ class VatFieldRenderer
                 data-fluent-cart-checkout-page-tax-id
                 type="text"
                 name="fct_billing_tax_id"
-                autocomplete="tax-id"
                 placeholder="<?php echo esc_attr__('Enter VAT / Tax ID', 'fluent-cart') . ($isRequired ? ' *' : ''); ?>"
                 id="fct_billing_tax_id"
                 value="<?php echo esc_attr($vatNumber); ?>"

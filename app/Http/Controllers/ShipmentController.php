@@ -275,36 +275,6 @@ class ShipmentController extends Controller
     }
 
     /**
-     * A REST response that the server writes as raw bytes instead of JSON.
-     */
-    private function fileResponse(string $content, string $filename, string $contentType): \WP_REST_Response
-    {
-        $response = new \WP_REST_Response($content, 200, [
-            'Content-Type'           => $contentType,
-            'Content-Disposition'    => 'attachment; filename="' . sanitize_file_name($filename) . '"',
-            'Content-Length'         => (string) strlen($content),
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control'          => 'private, no-store',
-        ]);
-
-        // Matched by body, not identity: a rest_post_dispatch filter may rebuild the response.
-        $serve = function ($served, $result) use ($content, &$serve) {
-            if ($served || !$result instanceof \WP_REST_Response || $result->get_data() !== $content) {
-                return $served;
-            }
-
-            remove_filter('rest_pre_serve_request', $serve, 10);
-            echo $content; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- binary file body
-
-            return true;
-        };
-
-        add_filter('rest_pre_serve_request', $serve, 10, 2);
-
-        return $response;
-    }
-
-    /**
      * POST /orders/{order_id}/shipments/{shipment_id}/refresh-tracking
      * Pull the shipment's status from its carrier through the webhook's writer.
      */

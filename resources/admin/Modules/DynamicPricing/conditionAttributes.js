@@ -43,7 +43,7 @@ const collect = (group, attributes) => {
     });
 };
 
-const flattenGroups = (groups) => {
+export const flattenGroups = (groups) => {
     const attributes = {};
 
     if (Array.isArray(groups)) {

@@ -1,0 +1,1893 @@
+parameters:
+	ignoreErrors:
+		-
+			message: "#^Call to an undefined method FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:route\\(\\)\\.$#"
+			count: 1
+			path: ../app/App.php
+
+		-
+			message: "#^Variable \\$image might not be defined\\.$#"
+			count: 1
+			path: ../app/CPT/FluentProducts.php
+
+		-
+			message: "#^Call to method getComposer\\(\\) on an unknown class Composer\\\\Script\\\\Event\\.$#"
+			count: 1
+			path: ../app/ComposerScript.php
+
+		-
+			message: "#^Parameter \\$event of method FluentCart\\\\App\\\\ComposerScript\\:\\:postInstall\\(\\) has invalid type Composer\\\\Script\\\\Event\\.$#"
+			count: 1
+			path: ../app/ComposerScript.php
+
+		-
+			message: "#^Parameter \\$event of method FluentCart\\\\App\\\\ComposerScript\\:\\:postUpdate\\(\\) has invalid type Composer\\\\Script\\\\Event\\.$#"
+			count: 1
+			path: ../app/ComposerScript.php
+
+		-
+			message: "#^Parameter \\$license of method FluentCart\\\\App\\\\Events\\\\License\\\\LicenseRenewed\\:\\:__construct\\(\\) has invalid type FluentCartPro\\\\App\\\\Modules\\\\Licensing\\\\Models\\\\License\\.$#"
+			count: 1
+			path: ../app/Events/License/LicenseRenewed.php
+
+		-
+			message: "#^Property FluentCart\\\\App\\\\Events\\\\License\\\\LicenseRenewed\\:\\:\\$license has unknown class FluentCartPro\\\\App\\\\Modules\\\\Licensing\\\\Models\\\\License as its type\\.$#"
+			count: 2
+			path: ../app/Events/License/LicenseRenewed.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Events\\\\Order\\\\OrderBulkAction\\:\\:\\$order\\.$#"
+			count: 1
+			path: ../app/Events/Order/OrderBulkAction.php
+
+		-
+			message: "#^Function as_enqueue_async_action not found\\.$#"
+			count: 1
+			path: ../app/Events/Order/OrderPaid.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$transaction$#"
+			count: 1
+			path: ../app/Events/Order/OrderRefund.php
+
+		-
+			message: "#^PHPDoc tag @var above a method has no effect\\.$#"
+			count: 1
+			path: ../app/Events/Order/RenewalOrderDeleted.php
+
+		-
+			message: "#^Binary operation \"\\-\" between 32 and string results in an error\\.$#"
+			count: 1
+			path: ../app/Helpers/AddressHelper.php
+
+		-
+			message: "#^Variable \\$settingsPageUrl on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Helpers/AddressHelper.php
+
+		-
+			message: "#^Comparison operation \"\\<\" between \\(float\\|int\\) and \\(array\\|float\\|int\\) results in an error\\.$#"
+			count: 1
+			path: ../app/Helpers/AdminOrderProcessor.php
+
+		-
+			message: "#^Comparison operation \"\\>\" between \\(float\\|int\\) and \\(array\\|float\\|int\\) results in an error\\.$#"
+			count: 1
+			path: ../app/Helpers/AdminOrderProcessor.php
+
+		-
+			message: "#^Call to an undefined static method FluentCart\\\\Api\\\\Resource\\\\CouponResource\\:\\:calculateTotalDiscountAndPurchaseAmount\\(\\)\\.$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Helpers\\\\CouponHelper\\:\\:checkStackability\\(\\) should return array\\|null but return statement is missing\\.$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$appliedCoupon$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$cancelledCoupon$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$couponCode$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$purchaseAmount$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^PHPDoc tag @return with type array is incompatible with native type FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Builder\\.$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^Variable \\$appliedCouponSnapShot might not be defined\\.$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^Variable \\$setup_fee might not be defined\\.$#"
+			count: 1
+			path: ../app/Helpers/CouponHelper.php
+
+		-
+			message: "#^Class FluentCart\\\\Framework\\\\Support\\\\Arr referenced with incorrect case\\: FLuentCart\\\\Framework\\\\Support\\\\Arr\\.$#"
+			count: 2
+			path: ../app/Helpers/CurrenciesHelper.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$created_at\\.$#"
+			count: 1
+			path: ../app/Helpers/CustomerHelper.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\Customer\\:\\:\\$phone\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\Order\\:\\:\\$discount_total\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\Order\\:\\:\\$total\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\OrderItem\\:\\:\\$item_price\\.$#"
+			count: 2
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Call to an undefined method Faker\\\\Generator\\:\\:state\\(\\)\\.$#"
+			count: 2
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Call to static method error\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 19
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Call to static method line\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 73
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Call to static method orderBy\\(\\) on an unknown class FluentCartPro\\\\App\\\\Modules\\\\Licensing\\\\Models\\\\License\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Call to static method success\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 11
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Call to static method warning\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 12
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Function WP_CLI\\\\Utils\\\\format_items not found\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Function WP_CLI\\\\Utils\\\\make_progress_bar not found\\.$#"
+			count: 6
+			path: ../app/Hooks/CLI/Commands.php
+
+		-
+			message: "#^Call to static method debug\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/OrderCloneCommand.php
+
+		-
+			message: "#^Call to static method error\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/OrderCloneCommand.php
+
+		-
+			message: "#^Call to static method line\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 3
+			path: ../app/Hooks/CLI/OrderCloneCommand.php
+
+		-
+			message: "#^Call to static method success\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/OrderCloneCommand.php
+
+		-
+			message: "#^Call to static method warning\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/OrderCloneCommand.php
+
+		-
+			message: "#^Function WP_CLI\\\\Utils\\\\make_progress_bar not found\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/OrderCloneCommand.php
+
+		-
+			message: "#^Call to static method error\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 2
+			path: ../app/Hooks/CLI/RetentionSnapshotCommand.php
+
+		-
+			message: "#^Call to static method line\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 16
+			path: ../app/Hooks/CLI/RetentionSnapshotCommand.php
+
+		-
+			message: "#^Call to static method success\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 2
+			path: ../app/Hooks/CLI/RetentionSnapshotCommand.php
+
+		-
+			message: "#^Call to static method warning\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 1
+			path: ../app/Hooks/CLI/RetentionSnapshotCommand.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:isCurrencySupported\\(\\)\\.$#"
+			count: 1
+			path: ../app/Hooks/Cart/WebCheckoutHandler.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:validatePaymentMethod\\(\\)\\.$#"
+			count: 1
+			path: ../app/Hooks/Cart/WebCheckoutHandler.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Services\\\\Renderer\\\\CartRenderer\\:\\:renderItems\\(\\) invoked with 1 parameter, 0 required\\.$#"
+			count: 1
+			path: ../app/Hooks/Cart/WebCheckoutHandler.php
+
+		-
+			message: "#^Variable \\$dataValue on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Hooks/Cart/WebCheckoutHandler.php
+
+		-
+			message: "#^Variable \\$logo on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/AdminMenuBarHandler.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Hooks\\\\Handlers\\\\BlockEditors\\\\BlockEditor\\:\\:render\\(\\) invoked with 3 parameters, 1\\-2 required\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/BlockEditors/BlockEditor.php
+
+		-
+			message: "#^Unsafe access to private property FluentCart\\\\App\\\\Hooks\\\\Handlers\\\\BlockEditors\\\\BlockEditor\\:\\:\\$isReactSupportAdded through static\\:\\:\\.$#"
+			count: 2
+			path: ../app/Hooks/Handlers/BlockEditors/BlockEditor.php
+
+		-
+			message: "#^Call to method maybeShowBumps\\(\\) on an unknown class FluentCartPro\\\\App\\\\Modules\\\\Promotional\\\\OrderBump\\\\OrderBumpBoot\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/BlockEditors/Checkout/InnerBlocks/InnerBlocks.php
+
+		-
+			message: "#^Instantiated class FluentCartPro\\\\App\\\\Modules\\\\Promotional\\\\OrderBump\\\\OrderBumpBoot not found\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/BlockEditors/Checkout/InnerBlocks/InnerBlocks.php
+
+		-
+			message: "#^Anonymous function has an unused use \\$app\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/CartCookieHandler.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:\\$settings\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/GlobalPaymentHandler.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:disconnect\\(\\)\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/GlobalPaymentHandler.php
+
+		-
+			message: "#^Filter callback return statement is missing\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/GlobalPermissionsHandler.php
+
+		-
+			message: "#^Cannot access property \\$label on string\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/MenuHandler.php
+
+		-
+			message: "#^Cannot access property \\$name on string\\.$#"
+			count: 2
+			path: ../app/Hooks/Handlers/MenuHandler.php
+
+		-
+			message: "#^Callback expects 1 parameter, \\$accepted_args is set to 2\\.$#"
+			count: 2
+			path: ../app/Hooks/Handlers/ReminderHandler.php
+
+		-
+			message: "#^Call to method isEnabled\\(\\) on an unknown class FluentAuth\\\\App\\\\Hooks\\\\Handlers\\\\CustomAuthHandler\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/ShortCodes/CustomerProfileHandler.php
+
+		-
+			message: "#^Instantiated class FluentAuth\\\\App\\\\Hooks\\\\Handlers\\\\CustomAuthHandler not found\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/ShortCodes/CustomerProfileHandler.php
+
+		-
+			message: "#^Variable \\$redirectUrl on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/ShortCodes/CustomerProfileHandler.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\Api\\\\StoreSettings\\:\\:getRegistrationPageId\\(\\)\\.$#"
+			count: 1
+			path: ../app/Hooks/Handlers/ShortCodes/CustomerRegistrationHandler.php
+
+		-
+			message: "#^Anonymous function has an unused use \\$app\\.$#"
+			count: 2
+			path: ../app/Hooks/actions.php
+
+		-
+			message: "#^Call to static method add_command\\(\\) on an unknown class WP_CLI\\.$#"
+			count: 1
+			path: ../app/Hooks/actions.php
+
+		-
+			message: "#^Variable \\$app might not be defined\\.$#"
+			count: 4
+			path: ../app/Hooks/actions.php
+
+		-
+			message: "#^PHPDoc tag @var for variable \\$app contains unknown class Application\\.$#"
+			count: 1
+			path: ../app/Hooks/filters.php
+
+		-
+			message: "#^PHPDoc tag @param for parameter \\$request with type FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request is incompatible with native type FluentCart\\\\App\\\\Http\\\\Requests\\\\CartRequest\\.$#"
+			count: 2
+			path: ../app/Http/Controllers/CartController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$address\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/CustomerController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$type\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/CustomerController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Services\\\\Localization\\\\LocalizationManager\\:\\:\\$postcode\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/FrontendControllers/CustomerController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$address\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/FrontendControllers/CustomerController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$type\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/FrontendControllers/CustomerController.php
+
+		-
+			message: "#^Class WP_Error referenced with incorrect case\\: Wp_Error\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/FrontendControllers/CustomerController.php
+
+		-
+			message: "#^Call to an undefined method object\\:\\:getDownloads\\(\\)\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/FrontendControllers/CustomerOrderController.php
+
+		-
+			message: "#^Variable \\$billingAddress in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/FrontendControllers/CustomerOrderController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:\\$subscriptions\\.$#"
+			count: 4
+			path: ../app/Http/Controllers/FrontendControllers/CustomerSubscriptionController.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\Integrations\\\\GlobalIntegrationSettings\\:\\:updateNotificationStatus\\(\\)\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/IntegrationController.php
+
+		-
+			message: "#^is_wp_error\\(array\\<int, WP_Post\\>\\) will always evaluate to false\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/IntegrationController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$payment_method\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/OrderController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$product\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/OrderController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$vendor_charge_id\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/OrderController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:\\$settings\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/PaymentMethodController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$method\\.$#"
+			count: 3
+			path: ../app/Http/Controllers/PaymentMethodController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$mode\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/PaymentMethodController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$settings\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/PaymentMethodController.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:updateSettings\\(\\)\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/PaymentMethodController.php
+
+		-
+			message: "#^Anonymous function has an unused use \\$product\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductController.php
+
+		-
+			message: "#^PHPDoc tag @param for parameter \\$request with type FluentCart\\\\App\\\\Http\\\\Requests\\\\ProductRequest is incompatible with native type FluentCart\\\\App\\\\Http\\\\Requests\\\\ProductCreateRequest\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductController.php
+
+		-
+			message: "#^Variable \\$product in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductController.php
+
+		-
+			message: "#^Variable \\$shippingClass in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductController.php
+
+		-
+			message: "#^Variable \\$taxClass in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductController.php
+
+		-
+			message: "#^is_wp_error\\(int\\) will always evaluate to false\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductController.php
+
+		-
+			message: "#^is_wp_error\\(int\\<0, max\\>\\) will always evaluate to false\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductController.php
+
+		-
+			message: "#^Cannot unset offset '\\*' on array\\<int\\<0, max\\>, array\\{id\\: int, post_id\\: int, product_variation_id\\: array\\<int\\>, title\\: string, type\\: string, driver\\: string, bucket\\: string, file_name\\: string, \\.\\.\\.\\}\\>\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductDownloadablesController.php
+
+		-
+			message: "#^Variable \\$productDownload in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductDownloadablesController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$productId\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/ProductIntegrationsController.php
+
+		-
+			message: "#^Binary operation \"\\-\" between string and 1 results in an error\\.$#"
+			count: 2
+			path: ../app/Http/Controllers/Reports/OverviewReportController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$capability\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/SettingsController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$settings\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/SettingsController.php
+
+		-
+			message: "#^Method FluentCart\\\\Framework\\\\Http\\\\Controller\\:\\:sendSuccess\\(\\) invoked with 2 parameters, 0\\-1 required\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/SettingsController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$driver\\.$#"
+			count: 6
+			path: ../app/Http/Controllers/StorageController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$settings\\.$#"
+			count: 4
+			path: ../app/Http/Controllers/StorageController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$status\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/StorageController.php
+
+		-
+			message: "#^Variable \\$defaultRate on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 2
+			path: ../app/Http/Controllers/TaxEUController.php
+
+		-
+			message: "#^Variable \\$content in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/TemplateController.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:get_header\\(\\)\\.$#"
+			count: 1
+			path: ../app/Http/Controllers/UserController.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\Framework\\\\Http\\\\Request\\\\Request\\:\\:\\$mode\\.$#"
+			count: 1
+			path: ../app/Http/Routes/WebRoutes.php
+
+		-
+			message: "#^Result of method FluentCart\\\\App\\\\Http\\\\Controllers\\\\WebController\\\\FileDownloader\\:\\:index\\(\\) \\(void\\) is used\\.$#"
+			count: 1
+			path: ../app/Http/Routes/WebRoutes.php
+
+		-
+			message: "#^Variable \\$router might not be defined\\.$#"
+			count: 2
+			path: ../app/Http/Routes/advance_filter_routes.php
+
+		-
+			message: "#^Variable \\$router might not be defined\\.$#"
+			count: 31
+			path: ../app/Http/Routes/api.php
+
+		-
+			message: "#^Variable \\$router might not be defined\\.$#"
+			count: 7
+			path: ../app/Http/Routes/frontend_routes.php
+
+		-
+			message: "#^Variable \\$router might not be defined\\.$#"
+			count: 1
+			path: ../app/Http/Routes/reports.php
+
+		-
+			message: "#^Variable \\$router might not be defined\\.$#"
+			count: 1
+			path: ../app/Http/Routes/routes.php
+
+		-
+			message: "#^Function as_enqueue_async_action not found\\.$#"
+			count: 1
+			path: ../app/Listeners/IntegrationEventListener.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Listeners\\\\UpdateStock\\:\\:shouldSkipManageStock\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Listeners/UpdateStock.php
+
+		-
+			message: "#^Unsafe access to private property FluentCart\\\\App\\\\Models\\\\Cart\\:\\:\\$cache through static\\:\\:\\.$#"
+			count: 4
+			path: ../app/Models/Cart.php
+
+		-
+			message: "#^Class FluentCart\\\\Database\\\\Overrides\\\\DbConnection constructor invoked with 2 parameters, 1 required\\.$#"
+			count: 1
+			path: ../app/Models/Connection/ConnectionManager.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\Customer\\:\\:\\$total_order_count\\.$#"
+			count: 1
+			path: ../app/Models/Customer.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\Customer\\:\\:\\$total_order_value\\.$#"
+			count: 1
+			path: ../app/Models/Customer.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\CustomerAddresses\\:\\:\\$first_name\\.$#"
+			count: 1
+			path: ../app/Models/CustomerAddresses.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\CustomerAddresses\\:\\:\\$full_name\\.$#"
+			count: 1
+			path: ../app/Models/CustomerAddresses.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\CustomerAddresses\\:\\:\\$last_name\\.$#"
+			count: 1
+			path: ../app/Models/CustomerAddresses.php
+
+		-
+			message: "#^Call to static method query\\(\\) on an unknown class FluentCartPro\\\\App\\\\Modules\\\\Licensing\\\\Models\\\\License\\.$#"
+			count: 1
+			path: ../app/Models/Order.php
+
+		-
+			message: "#^Class FluentCartPro\\\\App\\\\Modules\\\\Licensing\\\\Models\\\\License not found\\.$#"
+			count: 1
+			path: ../app/Models/Order.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:acceptRemoteDispute\\(\\)\\.$#"
+			count: 1
+			path: ../app/Models/OrderTransaction.php
+
+		-
+			message: "#^is_wp_error\\(int\\<0, max\\>\\) will always evaluate to false\\.$#"
+			count: 1
+			path: ../app/Models/Product.php
+
+		-
+			message: "#^Class FluentCartPro\\\\App\\\\Modules\\\\Reviews\\\\Models\\\\ReviewInteraction not found\\.$#"
+			count: 1
+			path: ../app/Models/ProductReview.php
+
+		-
+			message: "#^Anonymous function has an unused use \\$condition\\.$#"
+			count: 1
+			path: ../app/Models/Query/QueryParser.php
+
+		-
+			message: "#^Anonymous function has an unused use \\$groupUsing\\.$#"
+			count: 1
+			path: ../app/Models/Query/QueryParser.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Models\\\\Query\\\\QueryParser\\:\\:getTable\\(\\)\\.$#"
+			count: 1
+			path: ../app/Models/Query/QueryParser.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Models\\\\Query\\\\QueryParser\\:\\:parseQuery\\(\\) invoked with 5 parameters, 2\\-3 required\\.$#"
+			count: 1
+			path: ../app/Models/Query/QueryParser.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:\\$subscriptions\\.$#"
+			count: 3
+			path: ../app/Models/Subscription.php
+
+		-
+			message: "#^Variable \\$ids in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Models/Subscription.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$ID\\.$#"
+			count: 1
+			path: ../app/Modules/Data/ProductDataSetup.php
+
+		-
+			message: "#^Unsafe access to private property FluentCart\\\\App\\\\Modules\\\\IntegrationActions\\\\BaseIntegrationAction\\:\\:\\$actions through static\\:\\:\\.$#"
+			count: 2
+			path: ../app/Modules/IntegrationActions/BaseIntegrationAction.php
+
+		-
+			message: "#^Callback expects 1 parameter, \\$accepted_args is set to 2\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/BaseIntegrationManager.php
+
+		-
+			message: "#^Cannot cast FluentCart\\\\Api\\\\Resource\\\\FrontendResource\\\\FluentMetaResource to string\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/BaseIntegrationManager.php
+
+		-
+			message: "#^Call to method getGlobalFields\\(\\) on an unknown class FluentCrm\\\\App\\\\Models\\\\CustomContactField\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMConnect.php
+
+		-
+			message: "#^Call to static method create\\(\\) on an unknown class FluentCrm\\\\App\\\\Models\\\\SubscriberNote\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMConnect.php
+
+		-
+			message: "#^Call to static method orderBy\\(\\) on an unknown class FluentCrm\\\\App\\\\Models\\\\Tag\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMConnect.php
+
+		-
+			message: "#^Call to static method query\\(\\) on an unknown class FluentCrm\\\\App\\\\Models\\\\Lists\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMConnect.php
+
+		-
+			message: "#^Function FluentCrmApi not found\\.$#"
+			count: 2
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMConnect.php
+
+		-
+			message: "#^Function fluentcrm_get_current_contact not found\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMConnect.php
+
+		-
+			message: "#^Instantiated class FluentCrm\\\\App\\\\Models\\\\CustomContactField not found\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMConnect.php
+
+		-
+			message: "#^Call to static method filterParser\\(\\) on an unknown class FluentCrm\\\\App\\\\Models\\\\Subscriber\\.$#"
+			count: 2
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMDeepIntegration.php
+
+		-
+			message: "#^Call to static method get\\(\\) on an unknown class FluentCrm\\\\Framework\\\\Support\\\\Arr\\.$#"
+			count: 5
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMDeepIntegration.php
+
+		-
+			message: "#^Class FluentCrm\\\\App\\\\Services\\\\Helper not found\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMDeepIntegration.php
+
+		-
+			message: "#^Function fluentCrmDb not found\\.$#"
+			count: 13
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMDeepIntegration.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Modules\\\\Integrations\\\\FluentPlugins\\\\FluentCRMDeepIntegration\\:\\:applyAdvancedFilters\\(\\) has invalid return type FluentCrm\\\\Framework\\\\Database\\\\Orm\\\\Builder\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMDeepIntegration.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Modules\\\\Integrations\\\\FluentPlugins\\\\FluentCRMDeepIntegration\\:\\:applyAdvancedFilters\\(\\) has invalid return type FluentCrm\\\\Framework\\\\Database\\\\Query\\\\Builder\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMDeepIntegration.php
+
+		-
+			message: "#^Parameter \\$query of method FluentCart\\\\App\\\\Modules\\\\Integrations\\\\FluentPlugins\\\\FluentCRMDeepIntegration\\:\\:applyAdvancedFilters\\(\\) has invalid type FluentCrm\\\\Framework\\\\Database\\\\Orm\\\\Builder\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMDeepIntegration.php
+
+		-
+			message: "#^Parameter \\$query of method FluentCart\\\\App\\\\Modules\\\\Integrations\\\\FluentPlugins\\\\FluentCRMDeepIntegration\\:\\:applyAdvancedFilters\\(\\) has invalid type FluentCrm\\\\Framework\\\\Database\\\\Query\\\\Builder\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCRMDeepIntegration.php
+
+		-
+			message: "#^Call to static method addToSpace\\(\\) on an unknown class FluentCommunity\\\\App\\\\Services\\\\Helper\\.$#"
+			count: 2
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method find\\(\\) on an unknown class FluentCommunity\\\\App\\\\Models\\\\User\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method isFeatureEnabled\\(\\) on an unknown class FluentCommunity\\\\App\\\\Services\\\\Helper\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method leaveCourses\\(\\) on an unknown class FluentCommunity\\\\Modules\\\\Course\\\\Services\\\\CourseHelper\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method orderBy\\(\\) on an unknown class FluentCommunity\\\\App\\\\Models\\\\Space\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method orderBy\\(\\) on an unknown class FluentCommunity\\\\Modules\\\\Course\\\\Model\\\\Course\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method removeFromSpace\\(\\) on an unknown class FluentCommunity\\\\App\\\\Services\\\\Helper\\.$#"
+			count: 3
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method where\\(\\) on an unknown class FluentCommunity\\\\App\\\\Models\\\\SpaceUserPivot\\.$#"
+			count: 2
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method where\\(\\) on an unknown class FluentCommunity\\\\App\\\\Models\\\\XProfile\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method whereIn\\(\\) on an unknown class FluentCommunity\\\\App\\\\Models\\\\SpaceUserPivot\\.$#"
+			count: 1
+			path: ../app/Modules/Integrations/FluentPlugins/FluentCommunityConnect.php
+
+		-
+			message: "#^Call to static method currentUserCan\\(\\) on an unknown class FluentCrm\\\\App\\\\Services\\\\PermissionManager\\.$#"
+			count: 1
+			path: ../app/Modules/MCP/Support/CrmContact.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$email\\.$#"
+			count: 1
+			path: ../app/Modules/MCP/Tools/CustomerTools.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$ltv\\.$#"
+			count: 1
+			path: ../app/Modules/MCP/Tools/CustomerTools.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$status\\.$#"
+			count: 1
+			path: ../app/Modules/MCP/Tools/CustomerTools.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:\\$subscriptions\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/Core/AbstractPaymentGateway.php
+
+		-
+			message: "#^Call to an undefined static method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:getDefaults\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/Core/BaseGatewaySettings.php
+
+		-
+			message: "#^Variable \\$settings might not be defined\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/Core/BaseGatewaySettings.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\PayPalGateway\\\\API\\\\API\\:\\:generatePayPalAuthAssertion\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PayPalGateway/API/API.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\PayPalGateway\\\\API\\\\API\\:\\:getAccountId\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PayPalGateway/API/API.php
+
+		-
+			message: "#^Unsafe access to private property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\PayPalGateway\\\\API\\\\PayPalPartner\\:\\:\\$fluentCartAPI through static\\:\\:\\.$#"
+			count: 2
+			path: ../app/Modules/PaymentMethods/PayPalGateway/API/PayPalPartner.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:\\$settings\\.$#"
+			count: 3
+			path: ../app/Modules/PaymentMethods/PayPalGateway/ConnectConfig.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:updateSettings\\(\\)\\.$#"
+			count: 2
+			path: ../app/Modules/PaymentMethods/PayPalGateway/ConnectConfig.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:getProviderType\\(\\)\\.$#"
+			count: 2
+			path: ../app/Modules/PaymentMethods/PayPalGateway/PayPal.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:getPublicKey\\(\\)\\.$#"
+			count: 3
+			path: ../app/Modules/PaymentMethods/PayPalGateway/PayPal.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\PayPalGateway\\\\PayPal\\:\\:validateApiCredentials\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PayPalGateway/PayPal.php
+
+		-
+			message: "#^Variable \\$settings in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PayPalGateway/PayPalSettingsBase.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$args$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PayPalGateway/Processor.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateAddonNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Addons/AirwallexAddon.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateAddonNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Addons/FlutterwaveAddon.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateAddonNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Addons/MercadoPagoAddon.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateAddonNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Addons/PaystackAddon.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateAddonNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Addons/RazorpayAddon.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateAddonNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Addons/SquareAddon.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateAddonNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Addons/StripeManagedPaymentsAddon.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateUpgradeNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Pro/AuthorizeNetPromo.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateUpgradeNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Pro/MolliePromo.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:generateUpgradeNotice\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/PromoGateways/Pro/PaddlePromo.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\API\\\\Account\\:\\:errorHandler\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/API/Account.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$secret_key$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/API/ApiRequest.php
+
+		-
+			message: "#^Unsafe access to private property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\API\\\\ApiRequest\\:\\:\\$ENDPOINT through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/API/ApiRequest.php
+
+		-
+			message: "#^Unsafe access to private property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\API\\\\ApiRequest\\:\\:\\$secret_key through static\\:\\:\\.$#"
+			count: 2
+			path: ../app/Modules/PaymentMethods/StripeGateway/API/ApiRequest.php
+
+		-
+			message: "#^Default value of the parameter \\#2 \\$args \\(array\\) of method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\Confirmations\\:\\:confirmPaymentSuccessByCharge\\(\\) is incompatible with type string\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/Confirmations.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:updateSettings\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/Connect/ConnectConfig.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\Order\\:\\:\\$full_name\\.$#"
+			count: 2
+			path: ../app/Modules/PaymentMethods/StripeGateway/Processor.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\Order\\:\\:\\$email\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/Stripe.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\BaseGatewaySettings\\:\\:getPublicKey\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/Stripe.php
+
+		-
+			message: "#^Class FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\Webhook\\\\IPN does not have a constructor and must be instantiated without any parameters\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/Stripe.php
+
+		-
+			message: "#^Variable \\$settings in empty\\(\\) always exists and is not falsy\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/StripeSettingsBase.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\SubscriptionsManager\\:\\:verifyPaymentMethod\\(\\) has invalid return type FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\wp_send_json_error\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/SubscriptionsManager.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\SubscriptionsManager\\:\\:verifyPaymentMethod\\(\\) has invalid return type FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\StripeGateway\\\\wp_send_json_success\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/SubscriptionsManager.php
+
+		-
+			message: "#^Property FluentCart\\\\App\\\\Models\\\\Subscription\\:\\:\\$next_billing_date is not writable\\.$#"
+			count: 1
+			path: ../app/Modules/PaymentMethods/StripeGateway/SubscriptionsManager.php
+
+		-
+			message: "#^Variable \\$router might not be defined\\.$#"
+			count: 2
+			path: ../app/Modules/Shipping/Http/shipping-api.php
+
+		-
+			message: "#^Variable \\$message in empty\\(\\) is never defined\\.$#"
+			count: 1
+			path: ../app/Modules/StorageDrivers/S3/S3.php
+
+		-
+			message: "#^is_wp_error\\(FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Builder\\|\\(FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Collection&iterable\\<FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Builder\\>\\)\\|FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Model\\|null\\) will always evaluate to false\\.$#"
+			count: 1
+			path: ../app/Modules/Subscriptions/Http/Controllers/SubscriptionController.php
+
+		-
+			message: "#^Variable \\$router might not be defined\\.$#"
+			count: 2
+			path: ../app/Modules/Subscriptions/Http/subscriptions-api.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:\\$subscriptions\\.$#"
+			count: 2
+			path: ../app/Modules/Subscriptions/Services/SubscriptionService.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:\\$supportedFeatures\\.$#"
+			count: 2
+			path: ../app/Modules/Subscriptions/Services/SubscriptionService.php
+
+		-
+			message: "#^Property FluentCart\\\\App\\\\Models\\\\Subscription\\:\\:\\$next_billing_date is not writable\\.$#"
+			count: 2
+			path: ../app/Modules/Subscriptions/Services/SubscriptionService.php
+
+		-
+			message: "#^Function as_next_scheduled_action not found\\.$#"
+			count: 1
+			path: ../app/Modules/Subscriptions/Services/SystemChargeService.php
+
+		-
+			message: "#^Function as_schedule_single_action not found\\.$#"
+			count: 1
+			path: ../app/Modules/Subscriptions/Services/SystemChargeService.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$for_order\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxCalculator.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$address\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$cart_data\\.$#"
+			count: 3
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$countryCode\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$name\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$vatNumber\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Call to an undefined method object\\:\\:fill\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Call to an undefined method object\\:\\:save\\(\\)\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Variable \\$city might not be defined\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Variable \\$countryCode might not be defined\\.$#"
+			count: 1
+			path: ../app/Modules/Tax/TaxModule.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Modules\\\\Turnstile\\\\TurnstileValidator\\:\\:validateCheckout\\(\\) has invalid return type FluentCart\\\\App\\\\Modules\\\\Turnstile\\\\WP_Error\\.$#"
+			count: 1
+			path: ../app/Modules/Turnstile/TurnstileValidator.php
+
+		-
+			message: "#^is_wp_error\\(bool\\) will always evaluate to false\\.$#"
+			count: 1
+			path: ../app/Modules/Turnstile/TurnstileValidator.php
+
+		-
+			message: "#^Function get_woocommerce_currency not found\\.$#"
+			count: 1
+			path: ../app/Modules/WooCommerceMigrator/Services/CustomerMigrationService.php
+
+		-
+			message: "#^is_wp_error\\(int\\<0, max\\>\\) will always evaluate to false\\.$#"
+			count: 2
+			path: ../app/Modules/WooCommerceMigrator/WooCommerceMigratorCli.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Builder\\|FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Model\\:\\:detail\\(\\)\\.$#"
+			count: 1
+			path: ../app/Services/Async/DummyProductService.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Builder\\|FluentCart\\\\Framework\\\\Database\\\\Orm\\\\Model\\:\\:variants\\(\\)\\.$#"
+			count: 1
+			path: ../app/Services/Async/DummyProductService.php
+
+		-
+			message: "#^Call to static method where\\(\\) on an unknown class FluentCommunity\\\\App\\\\Models\\\\XProfile\\.$#"
+			count: 1
+			path: ../app/Services/AuthService.php
+
+		-
+			message: "#^is_wp_error\\(int\\<0, max\\>\\) will always evaluate to false\\.$#"
+			count: 1
+			path: ../app/Services/BulkProductInsertService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\Cache\\:\\:getGroupName\\(\\) through static\\:\\:\\.$#"
+			count: 3
+			path: ../app/Services/Cache.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\Cache\\:\\:getKey\\(\\) through static\\:\\:\\.$#"
+			count: 4
+			path: ../app/Services/Cache.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\Cache\\:\\:getKeyPrefix\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/Cache.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Services\\\\CustomPayment\\\\PaymentItem\\:\\:\\$checkoutItem\\.$#"
+			count: 1
+			path: ../app/Services/CustomPayment/PaymentItem.php
+
+		-
+			message: "#^Constant COOKIEHASH not found\\.$#"
+			count: 1
+			path: ../app/Services/CustomerIdentity/EmailVerificationService.php
+
+		-
+			message: "#^Call to an undefined method DateTimeInterface\\:\\:setTimezone\\(\\)\\.$#"
+			count: 2
+			path: ../app/Services/DateTime/DateTime.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\DateTime\\\\DateTime\\:\\:resolveTimezone\\(\\) through static\\:\\:\\.$#"
+			count: 4
+			path: ../app/Services/DateTime/DateTime.php
+
+		-
+			message: "#^Unsafe access to private property FluentCart\\\\App\\\\Services\\\\Email\\\\EmailDirection\\:\\:\\$cache through static\\:\\:\\.$#"
+			count: 3
+			path: ../app/Services/Email/EmailDirection.php
+
+		-
+			message: "#^Function as_enqueue_async_action not found\\.$#"
+			count: 1
+			path: ../app/Services/Email/EmailNotificationMailer.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\Email\\\\EmailNotifications\\:\\:updateCache\\(\\) through static\\:\\:\\.$#"
+			count: 2
+			path: ../app/Services/Email/EmailNotifications.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Http\\\\Controllers\\\\FrontendControllers\\\\CustomerProfileController\\:\\:downloadFile\\(\\)\\.$#"
+			count: 1
+			path: ../app/Services/FileSystem/DownloadService.php
+
+		-
+			message: "#^Callback expects 1 parameter, \\$accepted_args is set to 2\\.$#"
+			count: 1
+			path: ../app/Services/FileSystem/DownloadService.php
+
+		-
+			message: "#^Variable \\$fileName on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 2
+			path: ../app/Services/FileSystem/Drivers/Local/LocalDriver.php
+
+		-
+			message: "#^Constructor of class FluentCart\\\\App\\\\Services\\\\FileSystem\\\\Drivers\\\\S3\\\\S3FileDeleter has an unused parameter \\$region\\.$#"
+			count: 1
+			path: ../app/Services/FileSystem/Drivers/S3/S3FileDeleter.php
+
+		-
+			message: "#^Constructor of class FluentCart\\\\App\\\\Services\\\\FileSystem\\\\Drivers\\\\S3\\\\S3FileList has an unused parameter \\$region\\.$#"
+			count: 1
+			path: ../app/Services/FileSystem/Drivers/S3/S3FileList.php
+
+		-
+			message: "#^Constructor of class FluentCart\\\\App\\\\Services\\\\FileSystem\\\\Drivers\\\\S3\\\\S3FileUploader has an unused parameter \\$region\\.$#"
+			count: 1
+			path: ../app/Services/FileSystem/Drivers/S3/S3FileUploader.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Services\\\\FileSystem\\\\Drivers\\\\BaseDriver\\:\\:deleteFile\\(\\)\\.$#"
+			count: 1
+			path: ../app/Services/FileSystem/FileManager.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Services\\\\FileSystem\\\\Drivers\\\\BaseDriver\\:\\:downloadFile\\(\\) invoked with 3 parameters, 1 required\\.$#"
+			count: 1
+			path: ../app/Services/FileSystem/FileManager.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Services\\\\FileSystem\\\\Drivers\\\\BaseDriver\\:\\:getFilePath\\(\\) invoked with 3 parameters, 1 required\\.$#"
+			count: 1
+			path: ../app/Services/FileSystem/FileManager.php
+
+		-
+			message: "#^Access to property \\$query_params on an unknown class FluentCart\\\\App\\\\Services\\\\Filter\\\\SavedView\\.$#"
+			count: 1
+			path: ../app/Services/Filter/BaseFilter.php
+
+		-
+			message: "#^PHPDoc tag @var for property FluentCart\\\\App\\\\Services\\\\Filter\\\\BaseFilter\\:\\:\\$select with type array\\|null is not subtype of native type array\\.$#"
+			count: 1
+			path: ../app/Services/Filter/BaseFilter.php
+
+		-
+			message: "#^Property FluentCart\\\\App\\\\Services\\\\Filter\\\\BaseFilter\\:\\:\\$activeSavedView has unknown class FluentCart\\\\App\\\\Services\\\\Filter\\\\SavedView as its type\\.$#"
+			count: 1
+			path: ../app/Services/Filter/BaseFilter.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\Filter\\\\BaseFilter\\:\\:advanceFilterOptions\\(\\) through static\\:\\:\\.$#"
+			count: 2
+			path: ../app/Services/Filter/BaseFilter.php
+
+		-
+			message: "#^Variable \\$modelObject in PHPDoc tag @var does not match assigned variable \\$modelClass\\.$#"
+			count: 1
+			path: ../app/Services/Filter/BaseFilter.php
+
+		-
+			message: "#^Anonymous function has an unused use \\$tabsMap\\.$#"
+			count: 1
+			path: ../app/Services/Filter/LicenseFilter.php
+
+		-
+			message: "#^Class FluentCartPro\\\\App\\\\Modules\\\\Licensing\\\\Models\\\\License not found\\.$#"
+			count: 1
+			path: ../app/Services/Filter/LicenseFilter.php
+
+		-
+			message: "#^Class FluentCartPro\\\\App\\\\Modules\\\\Licensing\\\\Models\\\\LicenseSite not found\\.$#"
+			count: 1
+			path: ../app/Services/Filter/LicenseSiteFilter.php
+
+		-
+			message: "#^Class FluentCartPro\\\\App\\\\Modules\\\\Promotional\\\\Models\\\\OrderPromotion not found\\.$#"
+			count: 1
+			path: ../app/Services/Filter/OrderBumpFilter.php
+
+		-
+			message: "#^Cannot call method with\\(\\) on string\\.$#"
+			count: 3
+			path: ../app/Services/FrontendView.php
+
+		-
+			message: "#^Call to method convert\\(\\) on an unknown class FluentEmogrifier\\\\Vendor\\\\TijsVerkoyen\\\\CssToInlineStyles\\\\CssToInlineStyles\\.$#"
+			count: 1
+			path: ../app/Services/Libs/Emogrifier/Emogrifier.php
+
+		-
+			message: "#^Instantiated class FluentEmogrifier\\\\Vendor\\\\TijsVerkoyen\\\\CssToInlineStyles\\\\CssToInlineStyles not found\\.$#"
+			count: 1
+			path: ../app/Services/Libs/Emogrifier/Emogrifier.php
+
+		-
+			message: "#^Anonymous function has an unused use \\$data\\.$#"
+			count: 1
+			path: ../app/Services/Localization/LocalizationManager.php
+
+		-
+			message: "#^Variable \\$cityZipSchema in isset\\(\\) is never defined\\.$#"
+			count: 1
+			path: ../app/Services/Localization/LocalizationManager.php
+
+		-
+			message: "#^Variable \\$postcode on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Services/Localization/PostcodeVerification.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Models\\\\Subscription\\:\\:\\$payment_method\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:getRootOrderId\\(\\) has invalid return type FluentCart\\\\App\\\\Services\\\\id\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:allowItemToOrder\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:extractAddressData\\(\\) through static\\:\\:\\.$#"
+			count: 2
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:extractOtherData\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:finalizeAddress\\(\\) through static\\:\\:\\.$#"
+			count: 2
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:isSubscriptionItem\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:prepareRegularItem\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:prepareSubscriptionItem\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:validateProductAvailability\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:validateStockQuantity\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:validateStockStatus\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\OrderService\\:\\:validateSubscriptionQuantity\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Variable \\$value on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 2
+			path: ../app/Services/OrderService.php
+
+		-
+			message: "#^Call to static method getDirStructure\\(\\) on an unknown class FluentPdf\\\\Classes\\\\Controller\\\\AvailableOptions\\.$#"
+			count: 1
+			path: ../app/Services/PDF/PdfGeneratorService.php
+
+		-
+			message: "#^Constant WPINC not found\\.$#"
+			count: 1
+			path: ../app/Services/PDF/PdfGeneratorService.php
+
+		-
+			message: "#^Instantiated class FluentPdf\\\\Vendor\\\\Mpdf\\\\Mpdf not found\\.$#"
+			count: 1
+			path: ../app/Services/PDF/PdfGeneratorService.php
+
+		-
+			message: "#^Method FluentCart\\\\App\\\\Services\\\\PDF\\\\PdfGeneratorService\\:\\:getGenerator\\(\\) has invalid return type FluentPdf\\\\Vendor\\\\Mpdf\\\\Mpdf\\.$#"
+			count: 1
+			path: ../app/Services/PDF/PdfGeneratorService.php
+
+		-
+			message: "#^Call to an undefined method FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\GatewayManager\\|FluentCart\\\\App\\\\Modules\\\\PaymentMethods\\\\Core\\\\PaymentGatewayInterface\\:\\:validatePaymentMethod\\(\\)\\.$#"
+			count: 1
+			path: ../app/Services/Payments/PaymentHelper.php
+
+		-
+			message: "#^Comparison operation \"\\<\\=\" between \\(array\\|float\\|int\\) and 0 results in an error\\.$#"
+			count: 1
+			path: ../app/Services/Payments/PaymentHelper.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$paymentMethod$#"
+			count: 1
+			path: ../app/Services/Payments/PaymentHelper.php
+
+
+		-
+			message: "#^Cannot access property \\$download_link on array\\|object\\.$#"
+			count: 1
+			path: ../app/Services/PluginInstaller/BackgroundInstaller.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\RateLimiter\\:\\:getCurrentHits\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/RateLimiter.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Services\\\\Renderer\\\\CheckoutFieldsSchema\\:\\:autocompleteMap\\(\\) through static\\:\\:\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/CheckoutFieldsSchema.php
+
+		-
+			message: "#^Anonymous function has an unused use \\$fieldId\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/CheckoutRenderer.php
+
+		-
+			message: "#^Undefined variable\\: \\$fieldData$#"
+			count: 2
+			path: ../app/Services/Renderer/FormFieldRenderer.php
+
+		-
+			message: "#^Variable \\$fieldData in empty\\(\\) is never defined\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/FormFieldRenderer.php
+
+		-
+			message: "#^Constructor of class FluentCart\\\\App\\\\Services\\\\Renderer\\\\ProductCollectionRenderer has an unused parameter \\$config\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/ProductCollectionRenderer.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$id\\.$#"
+			count: 2
+			path: ../app/Services/Renderer/ProductRenderer.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$customer\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/Receipt/ReceiptRenderer.php
+
+		-
+			message: "#^Call to an undefined method object\\:\\:getBusinessInfo\\(\\)\\.$#"
+			count: 2
+			path: ../app/Services/Renderer/Receipt/ReceiptRenderer.php
+
+		-
+			message: "#^Call to an undefined method object\\:\\:getCustomerTaxName\\(\\)\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/Receipt/ReceiptRenderer.php
+
+		-
+			message: "#^Call to an undefined method object\\:\\:getCustomerTaxNumber\\(\\)\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/Receipt/ReceiptRenderer.php
+
+		-
+			message: "#^Comparison operation \"\\>\" between \\(array\\|float\\|int\\) and 0 results in an error\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/Receipt/ReceiptRenderer.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$customer\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/Receipt/ThankYouRender.php
+
+		-
+			message: "#^Comparison operation \"\\>\" between \\(array\\|float\\|int\\) and 0 results in an error\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/Receipt/ThankYouRender.php
+
+		-
+			message: "#^Parameter \\#1 \\(void\\) of echo cannot be converted to string\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/ShippingMethodsRender.php
+
+		-
+			message: "#^Result of function checked \\(void\\) is used\\.$#"
+			count: 1
+			path: ../app/Services/Renderer/ShippingMethodsRender.php
+
+
+		-
+			message: "#^PHPDoc tag @return with type mixed is not subtype of native type FluentCart\\\\App\\\\Services\\\\DateTime\\\\DateTime\\|null\\.$#"
+			count: 2
+			path: ../app/Services/Report/DashBoardReportService.php
+
+		-
+			message: "#^PHPDoc tag @return with type mixed is not subtype of native type FluentCart\\\\App\\\\Services\\\\DateTime\\\\DateTime\\|null\\.$#"
+			count: 2
+			path: ../app/Services/Report/LicenseReportService.php
+
+		-
+			message: "#^PHPDoc tag @param references unknown parameter\\: \\$compareRange$#"
+			count: 1
+			path: ../app/Services/Report/ReportHelper.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$cohort_customers\\.$#"
+			count: 1
+			path: ../app/Services/Report/SubscriptionReportService.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$cohort_mrr\\.$#"
+			count: 1
+			path: ../app/Services/Report/SubscriptionReportService.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$prev_retained_customers\\.$#"
+			count: 1
+			path: ../app/Services/Report/SubscriptionReportService.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$prev_retained_mrr\\.$#"
+			count: 1
+			path: ../app/Services/Report/SubscriptionReportService.php
+
+		-
+			message: "#^Access to an undefined property object\\:\\:\\$total_cohorts\\.$#"
+			count: 2
+			path: ../app/Services/Report/SubscriptionReportService.php
+
+		-
+			message: "#^Access to an undefined property FluentCart\\\\App\\\\Services\\\\ShortCodeParser\\\\Parsers\\\\BaseParser\\:\\:\\$hookPrefix\\.$#"
+			count: 1
+			path: ../app/Services/ShortCodeParser/Parsers/BaseParser.php
+
+		-
+			message: "#^Variable \\$menu_items might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/admin/admin_menu.php
+
+		-
+			message: "#^Variable \\$active might not be defined\\.$#"
+			count: 2
+			path: ../app/Views/admin/admin_product_menu.php
+
+		-
+			message: "#^Variable \\$menu_items might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/admin/admin_product_menu.php
+
+		-
+			message: "#^Variable \\$product_id might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/admin/admin_product_menu.php
+
+		-
+			message: "#^Variable \\$product_name might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/admin/admin_product_menu.php
+
+		-
+			message: "#^Variable \\$status might not be defined\\.$#"
+			count: 4
+			path: ../app/Views/admin/admin_product_menu.php
+
+		-
+			message: "#^Variable \\$logo might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/admin/menu.php
+
+		-
+			message: "#^Variable \\$menuItems might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/admin/menu.php
+
+		-
+			message: "#^Variable \\$emailBody might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/general_template.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 7
+			path: ../app/Views/emails/order/delivered/customer.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 5
+			path: ../app/Views/emails/order/paid/admin.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 9
+			path: ../app/Views/emails/order/paid/customer.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 5
+			path: ../app/Views/emails/order/placed/admin.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 5
+			path: ../app/Views/emails/order/placed/customer.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 6
+			path: ../app/Views/emails/order/refunded/admin.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 6
+			path: ../app/Views/emails/order/refunded/customer.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/order/reminder/due/admin.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/order/reminder/due/customer.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/order/reminder/overdue/admin.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/order/reminder/overdue/customer.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/order/reminder/renewal_overdue/final/customer.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/order/reminder/renewal_overdue/first/customer.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/order/reminder/renewal_overdue/followup/customer.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 7
+			path: ../app/Views/emails/order/shipped/customer.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 11
+			path: ../app/Views/emails/parts/addresses.php
+
+		-
+			message: "#^Variable \\$button_text might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/parts/call_to_action_box.php
+
+		-
+			message: "#^Variable \\$content might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/parts/call_to_action_box.php
+
+		-
+			message: "#^Variable \\$link might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/parts/call_to_action_box.php
+
+		-
+			message: "#^Variable \\$text might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/parts/celebration.php
+
+		-
+			message: "#^Variable \\$downloadItems might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/parts/downloads.php
+
+		-
+			message: "#^Variable \\$licenses might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/parts/licenses.php
+
+		-
+			message: "#^Variable \\$items in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/parts/shipment_items.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/parts/subscription_item.php
+
+		-
+			message: "#^Variable \\$subscription might not be defined\\.$#"
+			count: 2
+			path: ../app/Views/emails/parts/subscription_item.php
+
+		-
+			message: "#^Variable \\$transaction might not be defined\\.$#"
+			count: 3
+			path: ../app/Views/emails/parts/subscription_item.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/subscription/reminder/admin.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/subscription/reminder/customer.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/subscription/trial_end/admin.php
+
+		-
+			message: "#^Variable \\$reminder in isset\\(\\) always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/emails/subscription/trial_end/customer.php
+
+		-
+			message: "#^Variable \\$email_body might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/emails/template.php
+
+		-
+			message: "#^Variable \\$active_tab might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/frontend/customer_app.php
+
+		-
+			message: "#^Variable \\$colors might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/frontend/customer_app.php
+
+		-
+			message: "#^Variable \\$menuItems might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/frontend/customer_menu.php
+
+		-
+			message: "#^Variable \\$profileData might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/frontend/customer_menu.php
+
+		-
+			message: "#^Variable \\$content might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/frontend/index.php
+
+		-
+			message: "#^Variable \\$notFoundImg on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/frontend/not-found.php
+
+		-
+			message: "#^Variable \\$content might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/frontend/print/index.php
+
+		-
+			message: "#^Variable \\$customerEmail might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/invoice/parts/invoice.php
+
+		-
+			message: "#^Variable \\$customerName might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/invoice/parts/invoice.php
+
+		-
+			message: "#^Variable \\$order might not be defined\\.$#"
+			count: 2
+			path: ../app/Views/invoice/parts/invoice.php
+
+		-
+			message: "#^Variable \\$orderDate might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/invoice/parts/invoice.php
+
+		-
+			message: "#^Variable \\$subtotal might not be defined\\.$#"
+			count: 2
+			path: ../app/Views/invoice/parts/invoice.php
+
+		-
+			message: "#^Variable \\$total might not be defined\\.$#"
+			count: 2
+			path: ../app/Views/invoice/parts/invoice.php
+
+		-
+			message: "#^Variable \\$item might not be defined\\.$#"
+			count: 7
+			path: ../app/Views/invoice/parts/table_row.php
+
+		-
+			message: "#^Variable \\$admin_url might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/paypal/authenticate.php
+
+		-
+			message: "#^Variable \\$mode might not be defined\\.$#"
+			count: 3
+			path: ../app/Views/paypal/authenticate.php
+
+		-
+			message: "#^Variable \\$rest might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/paypal/authenticate.php
+
+		-
+			message: "#^Variable \\$scriptJs might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/paypal/authenticate.php
+
+		-
+			message: "#^Variable \\$url might not be defined\\.$#"
+			count: 1
+			path: ../app/Views/paypal/authenticate.php
+
+		-
+			message: "#^Variable \\$url on left side of \\?\\? always exists and is not nullable\\.$#"
+			count: 1
+			path: ../app/Views/paypal/authenticate.php
+
+		-
+			message: "#^Unsafe call to private method FluentCart\\\\App\\\\Vite\\:\\:getInstance\\(\\) through static\\:\\:\\.$#"
+			count: 9
+			path: ../app/Vite.php

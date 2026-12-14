@@ -31,6 +31,7 @@ use FluentCart\App\Services\BulkProductInsertService;
 use FluentCart\App\Services\BulkProductUpdateService;
 use FluentCart\App\Services\Filter\ProductFilter;
 use FluentCart\App\Services\Permission\PermissionManager;
+use FluentCart\App\Services\Renderer\ProductRenderer;
 use FluentCart\App\Services\PlanUpgradeService;
 use FluentCart\Framework\Database\Orm\Builder;
 use FluentCart\Framework\Http\Request\Request;
@@ -74,6 +75,8 @@ class ProductController extends Controller
                 return $product;
             })
         );
+        // The block pickers hand these rows to editor previews.
+        ProductRenderer::tagEditorPreviews($products->getCollection());
 
         $products = apply_filters('fluent_cart/products_list', $products);
 
@@ -89,6 +92,7 @@ class ProductController extends Controller
         if ($with) {
             $product->load($with);
         }
+        ProductRenderer::tagEditorPreviews([$product]);
         $data = [
             'product' => $product,
         ];
@@ -285,14 +289,15 @@ class ProductController extends Controller
         $orderBy = sanitize_text_field($request->get('order_by', 'title_asc'));
         $postsPerPage = absint($request->get('posts_per_page', 6));
 
-        $products = ShopResource::getSimilarProducts($productId, true, [
+        $products = (new Product())->newCollection(ShopResource::getSimilarProducts($productId, false, [
             'related_by'     => $relatedBy,
             'order_by'       => $orderBy,
             'posts_per_page' => $postsPerPage,
-        ]);
+        ]));
+        ProductRenderer::tagEditorPreviews($products);
 
         return $this->sendSuccess([
-            'products' => $products
+            'products' => $products->makeHidden('variants')->toArray()
         ]);
     }
 
@@ -1306,11 +1311,6 @@ class ProductController extends Controller
         $formattedProducts = [];
 
         foreach ($products as $product) {
-            $detail = $product->detail;
-            if ($detail && $detail->manage_stock && $detail->stock_availability !== Helper::IN_STOCK) {
-                continue;
-            }
-
             $formatted = [
                 'value' => 'product_' . $product->ID,
                 'label' => $product->post_title,
@@ -1320,7 +1320,8 @@ class ProductController extends Controller
 
             $children = [];
             foreach ($variants as $variant) {
-                if ($variant->manage_stock && $variant->stock_status !== Helper::IN_STOCK) {
+                // Admin selectors also list inactive variants; the stock rule is for sellable ones.
+                if ($variant->item_status === 'active' && !$product->stockAllowsSale($variant)) {
                     continue;
                 }
                 $pushedVariationIds[] = $variant->id;
@@ -1352,15 +1353,8 @@ class ProductController extends Controller
                 if ($subscription_status == 'not_subscribable' && $variant->payment_type === 'subscription') {
                     continue;
                 }
-                if ($variant->manage_stock && $variant->stock_status !== Helper::IN_STOCK) {
-                    continue;
-                }
                 $product = $variant->product;
-                if (!$product) {
-                    continue;
-                }
-                $detail = $product->detail;
-                if ($detail && $detail->manage_stock && $detail->stock_availability !== Helper::IN_STOCK) {
+                if (!$product || ($variant->item_status === 'active' && !$product->stockAllowsSale($variant))) {
                     continue;
                 }
                 if (isset($formattedProducts[$product->ID])) {
@@ -1550,8 +1544,11 @@ class ProductController extends Controller
             ]
         ], function (Builder $query) {
             return $query
-                ->with('detail');
+                ->with(['detail', 'variants']);
         }, true);
+        ProductRenderer::tagEditorPreviews($products);
+        // Variants only feed the tags: no rows, no thumbnail queries.
+        $products->makeHidden('variants');
 
         return [
             'products' => $products

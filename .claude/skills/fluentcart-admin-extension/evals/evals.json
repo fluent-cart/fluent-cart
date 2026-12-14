@@ -1,0 +1,26 @@
+{
+  "skill_name": "fluentcart-admin-extension",
+  "evals": [
+    {
+      "id": 1,
+      "eval_name": "move-order-bump-to-pro",
+      "prompt": "order bump is a pro feature but all its vue (resources/admin/Modules/OrderBump + resources/order-bump/order-bump.js) still lives in fluent-cart free and pro just enqueues core's bundle. plan the move to fluent-cart-pro like we did for licensing — files, routes + permissions, old pro fallback, tests. dont write code yet, just the plan.",
+      "expected_output": "A workflow-B plan: scope incl. menu gate (no permission today), handle fluent_cart_order_bump_scripts, store/sensitive as the slug (from the REST routes, not invented), shared SCSS kept in core, missing @fluent-cart/ui exports (Notify, $confirm, SaveBar, ProductVariationSelector), useRouter substitute, second-module build changes, ModuleUnavailable fallback, tests adapted from the licensing templates, pre-PR checklist.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "eval_name": "customer-rights-withdrawals-own-bundle",
+      "prompt": "in fluent-cart-customer-rights, AdminPage.php calls \\FluentCart\\App\\Vite::enqueueScript('fctcr_admin', 'withdrawal/withdrawal.js') so the withdrawal requests screen is actually built by core. i want the add-on to own its admin screen. how should it be set up in the add-on (build, enqueue, permissions, strings) and what changes in core?",
+      "expected_output": "Workflow B with the add-on as target, using workflow A's templates: vite.admin-modules.config.mjs with CORE_MODULES externals, admin-entry.js registering routes on fluent_cart_routes, AdminModuleAssets.php gated on FLUENTCART_MODULE_API with a type=module tag and old-core notice, orders/view + orders/manage (core slugs; add-ons can't add slugs), strings merged on fluent_cart/admin_translations, core removes the Vite input/translator scan/lint entry, legacy handle fctcr_admin dropped, fallback routes, tests.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "eval_name": "answer-review-on-module-move",
+      "prompt": "the review bot flagged pro PR #482 again: 'View-only users still receive label mutation controls' on ViewLicense.vue. it already flagged a permission thing last round. what do I do and how do we stop getting these one per round?",
+      "expected_output": "Runs or recommends harvest-reviews.mjs, fixes with labels/manage + a failing-first test, treats the repeat as an uncovered surface, recommends a permission audit agent sweep across all embedded components, replies on the thread with commit/test/browser evidence, and records the lesson via the Learn step.",
+      "files": []
+    }
+  ]
+}

@@ -1,7 +1,6 @@
 <script setup>
 import {computed} from "vue";
 import translate from "@/utils/translator/Translator";
-import {placementOptions} from "../placementOptions";
 
 const props = defineProps({
     bump: {
@@ -12,19 +11,19 @@ const props = defineProps({
 
 const position = computed(() => props.bump.config?.position ?? '');
 
-// '' is the Default placement, which sits under the order notes. A disabled one is not at the checkout.
-const checkoutSpot = computed(() => {
-    if (position.value === 'disabled') {
-        return '';
-    }
-
-    const label = position.value
-        ? placementOptions().find(option => option.value === position.value)?.label || ''
-        : translate('Under order notes');
-
-    // The first %s is the "·" separator and the second is the spot, so translators can swap the separator.
-    return translate('Checkout %s %s', '·', label.toLowerCase());
+// One sentence per spot, so a translator sets the capitals. Lowercasing a translated label broke German nouns.
+const checkoutSpots = () => ({
+    '': translate('Checkout · under order notes'),
+    above_customer: translate('Checkout · above customer details'),
+    below_customer: translate('Checkout · below customer details'),
+    above_summary: translate('Checkout · above order summary'),
+    below_summary: translate('Checkout · below order summary'),
+    above_payment: translate('Checkout · above payment gateways'),
+    below_payment: translate('Checkout · below payment gateways'),
 });
+
+// '' is the Default placement, which sits under the order notes. A disabled one is not at the checkout.
+const checkoutSpot = computed(() => checkoutSpots()[position.value] ?? '');
 
 const inCart = computed(() => props.bump.config?.show_in_cart === 'yes');
 </script>

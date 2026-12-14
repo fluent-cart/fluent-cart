@@ -22,6 +22,9 @@ class OrderDeleting extends EventDispatcher
 
     public string $type;
 
+    // Set by Listeners\Order\OrderDeleting: every product it restocked, bundle children included.
+    public array $restockedProductIds = [];
+
     public function __construct(Order $order, $connectedOrderIds = [], bool $isTestMode = false, string $type = '')
     {
         $this->order = $order;

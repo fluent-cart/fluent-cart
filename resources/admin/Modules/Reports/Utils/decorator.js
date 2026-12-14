@@ -14,12 +14,31 @@ export function storeTimeNote() {
     return translate('In store time: %1$s', label)
 }
 
+// Each report passes whole sentences, so a translator can put the dates anywhere in them.
+export function tooltipSentence(dateRange, oneDay, range) {
+    const startDate = dayjs(dateRange[0]).locale(fluentDayjsLocale()).format(resolveDateFormat('date'))
+    const endDate = dayjs(dateRange[1]).locale(fluentDayjsLocale()).format(resolveDateFormat('date'))
+    const sentence = startDate === endDate ? oneDay(startDate) : range(startDate, endDate)
+
+    return sentence + ' ' + storeTimeNote()
+}
+
+// Add-ons use this through module-ui. It ends a sentence the caller starts, so core reports use tooltipSentence().
 export function tooltipSuffix(dateRange) {
     const startDate = dayjs(dateRange[0]).locale(fluentDayjsLocale()).format(resolveDateFormat('date'))
     const endDate = dayjs(dateRange[1]).locale(fluentDayjsLocale()).format(resolveDateFormat('date'))
     const isSameDate = startDate === endDate
 
-    return (isSameDate ? `on ${startDate}.` : `between ${startDate} and ${endDate}.`) + ' ' + storeTimeNote()
+    let period
+    if (isSameDate) {
+        /* translators: %1$s - a date. The sentence ends a report chart tooltip. */
+        period = translate('on %1$s.', startDate)
+    } else {
+        /* translators: %1$s - the first date, %2$s - the last date of the range. The sentence ends a report chart tooltip. */
+        period = translate('between %1$s and %2$s.', startDate, endDate)
+    }
+
+    return period + ' ' + storeTimeNote()
 }
 
 export function prepareLabel(item) {

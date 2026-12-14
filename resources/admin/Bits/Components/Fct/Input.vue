@@ -56,6 +56,7 @@
         :maxlength="maxlength"
         :minlength="minlength"
         :show-word-limit="showWordLimit"
+        :count-graphemes="countGraphemes"
         :min="min"
         :max="max"
         :step="step"
@@ -113,6 +114,7 @@ defineProps({
   maxlength: {type: [Number, String], default: undefined},
   minlength: {type: [Number, String], default: undefined},
   showWordLimit: {type: Boolean, default: false},
+  countGraphemes: {type: Function, default: undefined},
   ariaDescribedby: {type: String, default: undefined},
   ariaInvalid: {type: [Boolean, String], default: undefined},
   ariaControls: {type: String, default: undefined},

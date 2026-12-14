@@ -2,7 +2,6 @@
 
 namespace FluentCart\App\Hooks\Handlers\BlockEditors;
 
-use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\App\Vite;
 use FluentCart\Framework\Support\Arr;
@@ -111,7 +110,7 @@ class SoldOutBadgeBlockEditor extends BlockEditor
         // Get product — explicit product_id takes priority, then current context
         $productId = absint(Arr::get($shortCodeAttribute, 'product_id', 0));
         if ($productId) {
-            $product = Product::query()->where('post_status', 'publish')->with(['detail'])->find($productId);
+            $product = Product::query()->where('post_status', 'publish')->with(['detail', 'variants'])->find($productId);
         } else {
             $product = fluent_cart_get_current_product();
         }
@@ -120,11 +119,8 @@ class SoldOutBadgeBlockEditor extends BlockEditor
             return '';
         }
 
-        // Check if product is out of stock
-        $isOutOfStock = $product->detail->stock_availability === Helper::OUT_OF_STOCK;
-
-        // If in stock, render nothing
-        if (!$isOutOfStock) {
+        // Sold out only when no variant can be bought.
+        if ($product->stockAllowsSale()) {
             return '';
         }
 

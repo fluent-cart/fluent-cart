@@ -259,7 +259,6 @@ class ProductVariationResource extends BaseResourceApi
     public static function update($variant, $variantId, $params = [])
     {
         $variant ??= [];
-        $variantId = Arr::get($variant, 'id');
         $otherInfo = Arr::get($variant, 'other_info');
 
 
@@ -337,7 +336,7 @@ class ProductVariationResource extends BaseResourceApi
             'compare_price'    => ($comparePrice !== '' && $comparePrice >= $itemPrice) ? Helper::roundCent($comparePrice) : 0,
             'item_cost'        => Helper::roundCent(Arr::get($variant, 'item_cost', 0)),
             'manage_cost'      => Arr::get($variant, 'manage_cost', 'false'),
-            'fulfillment_type' => Arr::get($variant, 'fulfillment_type', 'physical'),
+            'fulfillment_type' => Arr::get($variant, 'fulfillment_type') ?: ($existingVariation->fulfillment_type ?? 'physical'),
             'variation_title'  => Arr::get($variant, 'variation_title', ''),
             'sku'              => Arr::get($variant, 'sku') ?: null,
             'other_info'       => $otherInfo,

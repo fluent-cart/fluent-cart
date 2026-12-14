@@ -14,6 +14,7 @@ use FluentCart\App\Models\ProductVariation;
 use FluentCart\App\Modules\Templating\AssetLoader;
 use FluentCart\App\Services\Renderer\ModalCheckoutRenderer;
 use FluentCart\App\Services\Renderer\ProductRenderer;
+use FluentCart\App\Services\Theme\FrontendTheme;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Support\Arr;
 
@@ -57,11 +58,17 @@ class BuyNowButtonBlockEditor extends BlockEditor
         ];
     }
 
+    // The preview is the storefront button, so it needs the storefront styles (under their storefront handle).
     public function getStyles(): array
     {
-        return [
-            'admin/BlockEditor/Buttons/style/button-block-editor.scss'
-        ];
+        $styles = ['admin/BlockEditor/Buttons/style/button-block-editor.scss'];
+
+        // The editor canvas never gets the fluent-cart-no-colors body class, so leave the colour rules out instead.
+        if (!FrontendTheme::suppliesNoColors()) {
+            $styles[] = ['source' => 'public/buttons/direct-checkout/style/style.scss', 'handle' => 'fluentcart-direct-checkout-btn-css'];
+        }
+
+        return $styles;
     }
 
 
@@ -85,6 +92,20 @@ class BuyNowButtonBlockEditor extends BlockEditor
     public function render(array $shortCodeAttribute, $block = null)
     {
         AssetLoader::loadSingleProductAssetsWithoutReviews();
+
+        if (static::insideBuySection($block)) {
+            $product = fluent_cart_get_current_product();
+            if (!$product) {
+                return '';
+            }
+            ob_start();
+            // The default section's own button, so it keeps every state the section's JS switches.
+            (new ProductRenderer($product))->renderBuyNowButton([
+                'buy_now_text'          => Arr::get($shortCodeAttribute, 'text', __('Buy Now', 'fluent-cart')),
+                'enable_modal_checkout' => Arr::get($shortCodeAttribute, 'enable_modal_checkout', false),
+            ]);
+            return ob_get_clean();
+        }
 
         $variantIds = Arr::get($shortCodeAttribute, 'variant_ids', []);
         $variantId  = Arr::get($variantIds, 0);
@@ -117,7 +138,8 @@ class BuyNowButtonBlockEditor extends BlockEditor
         }
 
         ob_start();
-        (new ProductRenderer($product))->renderBuyNowButtonBlock($shortCodeAttribute);
+        // Its stock and gate describe the block's variant, as Add To Cart's do.
+        (new ProductRenderer($product, ['default_variation_id' => $variant->id]))->renderBuyNowButtonBlock($shortCodeAttribute);
         return ob_get_clean();
     }
 

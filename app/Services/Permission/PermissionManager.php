@@ -302,9 +302,7 @@ class PermissionManager
             return new \WP_Error('super_admin', __('The user already has all the accesses as part of Administrator Role', 'fluent-cart'));
         }
 
-        if (!$wpUser->has_cap(static::ADMIN_CAP)) {
-            $wpUser->remove_cap(static::ADMIN_CAP);
-        }
+        $wpUser->remove_cap(static::ADMIN_CAP);
 
         return delete_user_meta($userId, static::$metaKey);
     }

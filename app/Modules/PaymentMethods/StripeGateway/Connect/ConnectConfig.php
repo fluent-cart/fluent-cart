@@ -5,7 +5,6 @@ namespace FluentCart\App\Modules\PaymentMethods\StripeGateway\Connect;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Modules\PaymentMethods\Core\GatewayManager;
 use FluentCart\App\Modules\PaymentMethods\StripeGateway\API\Account;
-use FluentCart\App\Modules\PaymentMethods\StripeGateway\Stripe;
 use FluentCart\App\Modules\PaymentMethods\StripeGateway\StripeSettingsBase;
 use FluentCart\App\Modules\PaymentMethods\StripeGateway\Webhook\Webhook;
 use FluentCart\App\Vite;
@@ -44,13 +43,11 @@ class ConnectConfig
             if ($stripeSettings->getApiKey($mode)) {
                 // already connected
                 wp_redirect(admin_url('admin.php?page=fluent-cart#/settings/payments/stripe'));
-                exit;
+                return;
             }
 
             $connectHash = md5('stripe_connect_' . $mode . '_' . wp_generate_uuid4());
-            $prevSettings = $stripeSettings->get();
-            $prevSettings[$mode . '_connect_hash'] = $connectHash;
-            $stripeSettings->updateSettings($prevSettings);
+            set_transient(self::pendingConnectKey($mode), $connectHash, HOUR_IN_SECONDS);
 
             $redirectUrl = add_query_arg([
                 'mode'     => $mode,
@@ -58,13 +55,21 @@ class ConnectConfig
                 'url_base' => home_url('?fluent-cart=stripe_connect')
             ], self::$connectBase);
             wp_redirect($redirectUrl);
-            exit;
+            return;
         }
         if ($intent == 'success') {
+            // The return URL carries no nonce, so the only proof this admin started the
+            // connect is the hash stored when they clicked Connect. It is spent only by a
+            // successful exchange, so a stray or failed callback cannot block the real one.
+            $connectHash = get_transient(self::pendingConnectKey($mode));
+            if (!$connectHash) {
+                wp_die(esc_html__('This Stripe connection was not started from this site or has expired. Please click Connect again.', 'fluent-cart'), esc_html__('Security Check Failed', 'fluent-cart'), ['response' => 403]);
+            }
+
             $apiUrl = self::$connectBase . 'stripe_tokens';
 
             $paypload = [
-                'hash'        => $stripeSettings->get($mode . '_connect_hash'),
+                'hash'        => $connectHash,
                 'state'       => Arr::get($data, 'state', ''),
                 'mode'        => Arr::get($data, 'mode', '') === 'live' ? 'live' : 'test',
                 'set_webhook' => Webhook::getURL(),
@@ -84,7 +89,8 @@ class ConnectConfig
                 $responseBody = json_decode(wp_remote_retrieve_body($response), true);
                 $tokens = Arr::get($responseBody, 'tokens', []);
                 $prevSettings = $stripeSettings->get();
-                if ($tokens) {
+                if (Arr::get($tokens, 'stripe_user_id') && Arr::get($tokens, 'access_token')) {
+                    delete_transient(self::pendingConnectKey($mode));
                     $updateData = [
                         'is_active'                => 'yes',
                         $mode . '_account_id'      => Arr::get($tokens, 'stripe_user_id', ''),
@@ -131,55 +137,9 @@ class ConnectConfig
         ];
     }
 
-    public static function verifyAuthorizeSuccess($data)
+    private static function pendingConnectKey($mode)
     {
-        $response = wp_remote_post(self::$connectBase . 'stripe-verify-code', [
-            'method'      => 'POST',
-            'timeout'     => 45,
-            'redirection' => 5,
-            'httpversion' => '1.0',
-            'blocking'    => true,
-            'headers'     => array(),
-            'body'        => $data,
-            'cookies'     => array()
-        ]);
-
-        if (is_wp_error($response)) {
-            $message = $response->get_error_message();
-            echo '<div class="fct_message fct_message_error">' . esc_html($message) . '</div>';
-            return;
-        }
-
-        $response = json_decode(wp_remote_retrieve_body($response), true);
-
-        if (empty($response['stripe_user_id'])) {
-            $message = Arr::get($response, 'message');
-            if (!$message) {
-                $message = __('Invalid Stripe Request. Please configure stripe payment gateway again', 'fluent-cart');
-            }
-            echo '<div class="fct_message fct_message_error">' . esc_html($message) . '</div>';
-            return;
-        }
-
-        $settings = (new StripeSettingsBase())->get();
-
-        $settings['provider'] = 'connect';
-
-        $settings['is_active'] = 'yes';
-
-        if (!empty($response['livemode'])) {
-            $settings['payment_mode'] = 'live';
-            $settings['live_account_id'] = $response['stripe_user_id'];
-            $settings['live_publishable_key'] = $response['stripe_publishable_key'];
-            $settings['live_secret_key'] = $response['access_token'];
-        } else {
-            $settings['payment_mode'] = 'test';
-            $settings['test_account_id'] = $response['stripe_user_id'];
-            $settings['test_publishable_key'] = $response['stripe_publishable_key'];
-            $settings['test_secret_key'] = $response['access_token'];
-        }
-
-        (new Stripe())->updateSettings($settings);
+        return 'fluent_cart_stripe_connect_' . $mode . '_' . get_current_user_id();
     }
 
     private static function getAccountInfo($settings, $mode)

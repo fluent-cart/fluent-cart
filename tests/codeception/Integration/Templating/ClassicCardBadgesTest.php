@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\Templating;
 
+use FluentCart\Api\ModuleSettings;
 use FluentCart\App\Hooks\Handlers\BlockEditors\SoldOutBadgeBlockEditor;
 use FluentCart\App\Models\Product;
 use FluentCart\App\Services\Renderer\ProductCardLayoutPresets;
@@ -46,9 +47,18 @@ class ClassicCardBadgesTest extends WPTestCase
             ->create(['post_title' => 'Sale And Sold Out', 'post_status' => 'publish']);
         $product = Product::query()->with(['detail', 'variants'])->find($product->ID);
 
-        ob_start();
-        (new ProductCardRender($product, ['card_layout' => 'classic']))->render();
-        $html = (string) ob_get_clean();
+        // The badge exists only with Stock Management on; it judges stock by that module too.
+        $savedModules = get_option(ModuleSettings::MODULE_SETTINGS_OPTION, []);
+        ModuleSettings::saveSettings(array_merge((array) $savedModules, ['stock_management' => ['active' => 'yes']]));
+        ModuleSettings::getAllSettings(false);
+        try {
+            ob_start();
+            (new ProductCardRender($product, ['card_layout' => 'classic']))->render();
+            $html = (string) ob_get_clean();
+        } finally {
+            update_option(ModuleSettings::MODULE_SETTINGS_OPTION, $savedModules, true);
+            ModuleSettings::getAllSettings(false);
+        }
         if (getenv('FCT_DUMP_CARD')) {
             file_put_contents(getenv('FCT_DUMP_CARD'), $html);
         }

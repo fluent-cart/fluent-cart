@@ -346,6 +346,9 @@ export default class FluentCartReviewForm {
         this.#triggerElement = document.activeElement;
         drawer.style.display = 'flex';
         document.body.style.overflow = 'hidden';
+        // Read layout so the closed state is computed before the open class lands;
+        // otherwise a form shown and opened in one task (My Reviews) skips the transition.
+        void drawer.offsetHeight;
         requestAnimationFrame(() => {
             drawer.classList.add('fct-drawer-open');
             const panel = drawer.querySelector('[data-review-drawer-panel]');

@@ -82,8 +82,8 @@ class S3Driver extends BaseDriver
 
     protected function generatePresignedDownloadUrlOld(string $filePath, $expirationMinutes = 15, $bucket = null, $fileName = null): string
     {
-        $this->bucket = $bucket ?? $this->bucket;
-        $this->region = S3::getBucketRegion($this->bucket);
+        $bucket = $bucket ?? $this->bucket;
+        $region = S3::getBucketRegion($bucket);
 
 
         if (empty($fileName)) {
@@ -96,7 +96,7 @@ class S3Driver extends BaseDriver
         $expirationMinutes = is_numeric($expirationMinutes) ? (int)$expirationMinutes : 15;
         $expires = time() + ($expirationMinutes * 60);
 
-        $stringToSign = "GET\n\n\n{$expires}\n/{$this->bucket}/{$filePath}";
+        $stringToSign = "GET\n\n\n{$expires}\n/{$bucket}/{$filePath}";
 
         $queryParams = [
             'AWSAccessKeyId' => $this->accessKey,
@@ -114,7 +114,7 @@ class S3Driver extends BaseDriver
         $signature = base64_encode(hash_hmac('sha1', $stringToSign, $this->secretKey, true));
         $queryParams['Signature'] = $signature;
 
-        $url = "https://{$this->bucket}.s3.{$this->region}.amazonaws.com/{$filePath}"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
+        $url = "https://{$bucket}.s3.{$region}.amazonaws.com/{$filePath}"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
         $queryString = http_build_query($queryParams);
 
         return $url . '?' . $queryString;
@@ -122,8 +122,8 @@ class S3Driver extends BaseDriver
 
     protected function generatePresignedDownloadUrl(string $filePath, $expirationMinutes = 15, $bucket = null, $fileName = null): string
     {
-        $this->bucket = $bucket ?? $this->bucket;
-        $this->region = S3::getBucketRegion($this->bucket);
+        $bucket = $bucket ?? $this->bucket;
+        $region = S3::getBucketRegion($bucket);
 
         if (empty($fileName)) {
             $fileName = basename($filePath);
@@ -140,9 +140,9 @@ class S3Driver extends BaseDriver
         $dateStamp = gmdate('Ymd');
 
         // Credential scope
-        $credentialScope = "{$dateStamp}/{$this->region}/s3/aws4_request";
+        $credentialScope = "{$dateStamp}/{$region}/s3/aws4_request";
 
-        $hasDot = strpos($this->bucket, '.') !== false;
+        $hasDot = strpos($bucket, '.') !== false;
 
         // Canonical request components. Deliberately does not ltrim() leading
         // slashes: "foo", "/foo", and "//foo" are distinct S3 keys, and
@@ -154,11 +154,11 @@ class S3Driver extends BaseDriver
 
         // For dotted buckets, use path-style: include bucket in canonical URI
         if ($hasDot) {
-            $canonicalUri = '/' . $this->bucket . $encodedFilePath;
-            $host = "s3.{$this->region}.amazonaws.com"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
+            $canonicalUri = '/' . $bucket . $encodedFilePath;
+            $host = "s3.{$region}.amazonaws.com"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
         } else {
             $canonicalUri = $encodedFilePath;
-            $host = "{$this->bucket}.s3.{$this->region}.amazonaws.com"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
+            $host = "{$bucket}.s3.{$region}.amazonaws.com"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
         }
 
         $canonicalQueryString = [
@@ -194,7 +194,7 @@ class S3Driver extends BaseDriver
 
         // Calculate signature
         $kDate = hash_hmac('sha256', $dateStamp, 'AWS4' . $this->secretKey, true);
-        $kRegion = hash_hmac('sha256', $this->region, $kDate, true);
+        $kRegion = hash_hmac('sha256', $region, $kDate, true);
         $kService = hash_hmac('sha256', 's3', $kRegion, true);
         $kSigning = hash_hmac('sha256', 'aws4_request', $kService, true);
         $signature = hash_hmac('sha256', $stringToSign, $kSigning);
@@ -275,18 +275,18 @@ class S3Driver extends BaseDriver
 
     protected function retrieveFileForDownload(string $downloadableFilePath, $bucket = null)
     {
-        $this->bucket = $bucket;
-        $this->region = S3::getBucketRegion($this->bucket);
-        $hasDot = strpos($this->bucket, '.') !== false;
+        $bucket = $bucket ?? $this->bucket;
+        $region = S3::getBucketRegion($bucket);
+        $hasDot = strpos($bucket, '.') !== false;
 
         if ($hasDot) {
-            $url = "https://s3.{$this->region}.amazonaws.com/{$this->bucket}/{$downloadableFilePath}"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
+            $url = "https://s3.{$region}.amazonaws.com/{$bucket}/{$downloadableFilePath}"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
         } else {
-            $url = "https://{$this->bucket}.s3.{$this->region}.amazonaws.com/{$downloadableFilePath}"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
+            $url = "https://{$bucket}.s3.{$region}.amazonaws.com/{$downloadableFilePath}"; // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- S3 API endpoint for the configured bucket, called server-side
         }
 
         $date = gmdate('D, d M Y H:i:s T');
-        $signature = base64_encode(hash_hmac('sha1', "GET\n\n\n{$date}\n/{$this->bucket}/{$downloadableFilePath}", $this->secretKey, true));
+        $signature = base64_encode(hash_hmac('sha1', "GET\n\n\n{$date}\n/{$bucket}/{$downloadableFilePath}", $this->secretKey, true));
         $response = wp_remote_get($url, [
             'headers' => [
                 "Date"          => $date,
@@ -343,11 +343,16 @@ class S3Driver extends BaseDriver
 
     public function deleteFile($filePath, $bucket = null)
     {
-        $bucket = $bucket ?: $this->bucket;
+        // Always the configured bucket: the store credentials may reach buckets
+        // the store never configured. A different bucket is refused, not redirected.
+        if ($bucket !== null && $bucket !== '' && $bucket !== $this->bucket) {
+            return new \WP_Error('fluent_cart_storage_bucket_mismatch', __('Invalid bucket', 'fluent-cart'));
+        }
+
         return S3FileDeleter::delete(
             $this->secretKey,
             $this->accessKey,
-            $bucket,
+            $this->bucket,
             $this->region,
             $filePath
         );

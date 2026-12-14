@@ -1,0 +1,224 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:developer.squareup.com)",
+      "Bash(git status*)",
+      "Bash(git log*)",
+      "Bash(git diff*)",
+      "Bash(git add*)",
+      "Bash(git branch*)",
+      "Bash(git checkout*)",
+      "Bash(git fetch*)",
+      "Bash(git merge*)",
+      "Bash(git rebase*)",
+      "Bash(git stash*)",
+      "Bash(git tag*)",
+      "Bash(git show*)",
+      "Bash(git reset*)",
+      "Bash(git restore*)",
+      "Bash(npm *)",
+      "Bash(node *)",
+      "Bash(composer *)",
+      "Bash(php *)",
+      "Bash(wp *)",
+      "Bash(cat *)",
+      "Bash(ls*)",
+      "Bash(find *)",
+      "Bash(grep *)",
+      "Bash(mkdir *)",
+      "Bash(cp *)",
+      "Bash(mv *)",
+      "Bash(curl *)",
+      "Bash(open *)"
+    ],
+    "deny": [
+      "Bash(passwd*)",
+      "Bash(chpasswd*)",
+      "Bash(mysql* -e*ALTER USER*)",
+      "Bash(mysql* -e*UPDATE*password*)",
+      "Bash(psql* -c*ALTER USER*)",
+      "Bash(psql* -c*UPDATE*password*)"
+    ],
+    "additionalDirectories": [
+
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/enforce-models.js"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/enforce-admin-design.js"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .claude/hooks/enforce-coding-rules.js"
+          }
+        ]
+      }
+    ]
+  },
+  "skills": [
+    {
+      "name": "testing",
+      "path": ".claude/skills/testing/SKILL.md",
+      "when": "writing, planning, implementing, running, fixing, or reviewing ANY PHP test — unit, integration, or functional/REST; Cest files, tests/codeception/Cases specs, test coverage, wp-browser, codecept, factories under tests/codeception/Support, permission matrix tests, SUSPECTED-BUG triage"
+    },
+    {
+      "name": "architecture",
+      "path": ".claude/skills/architecture.md",
+      "when": "understanding plugin structure, models, routes, modules, payment gateways"
+    },
+    {
+      "name": "build-commands",
+      "path": ".claude/skills/build-commands.md",
+      "when": "running build, dev server, packaging, zipping, translating, npm run, vite, composer install, or any command that produces or transforms project assets"
+    },
+    {
+      "name": "global-helpers",
+      "path": ".claude/skills/global-helpers.md",
+      "when": "writing PHP that uses fluentCart(), fluentCartUtil(), fluent_cart_get_option, fluent_cart_update_option, fluent_cart_add_log, fluent_cart_success_log, fluent_cart_error_log, fluent_cart_warning_log, fluent_cart_api, fluent_cart_get_current_product, or any global helper from boot/globals.php"
+    },
+    {
+      "name": "coding-patterns",
+      "path": ".claude/skills/coding-patterns.md",
+      "when": "writing new controllers, policies, models, services, events, Vue components"
+    },
+    {
+      "name": "workflow-orders",
+      "path": ".claude/skills/workflow-orders.md",
+      "when": "working on orders, transactions, refunds, order statuses"
+    },
+    {
+      "name": "workflow-products",
+      "path": ".claude/skills/workflow-products.md",
+      "when": "working on products, variations, attributes, stock management, bundles"
+    },
+    {
+      "name": "workflow-subscriptions",
+      "path": ".claude/skills/workflow-subscriptions.md",
+      "when": "working on subscriptions, renewals, billing intervals"
+    },
+    {
+      "name": "workflow-checkout",
+      "path": ".claude/skills/workflow-checkout.md",
+      "when": "working on cart, checkout, coupons, tax, shipping"
+    },
+    {
+      "name": "workflow-frontend",
+      "path": ".claude/skills/workflow-frontend.md",
+      "when": "working on admin SPA, public storefront, Gutenberg blocks, Vite build"
+    },
+    {
+      "name": "admin-design",
+      "path": ".claude/skills/admin-design.md",
+      "when": "building or modifying admin UI components, pages, styles, SCSS, design tokens, Vue templates with Tailwind classes, Element Plus overrides, dark mode, responsive layout"
+    },
+    {
+      "name": "coding-rules-migrations",
+      "path": ".claude/skills/coding-rules/migrations.md",
+      "when": "editing database/Migrations, Migrator classes, getSqlSchema, migrated, maybeMigrateDBChanges, dbDelta, Schema::hasColumn, addColumn, addIndex, addIndexIfNotExists, renameColumnIfExists, ALTER TABLE, or any DDL/schema change"
+    },
+    {
+      "name": "coding-rules-models",
+      "path": ".claude/skills/coding-rules/models.md",
+      "when": "editing app/Models, defining $fillable, $casts, $table, model accessors, relations, scopes, mass-assignment fields, or any Eloquent-style model class"
+    },
+    {
+      "name": "coding-rules-controllers",
+      "path": ".claude/skills/coding-rules/controllers.md",
+      "when": "editing app/Http/Controllers, controller methods, applyScopes, sendSuccess, sendError, controller-level validation, FormRequest"
+    },
+    {
+      "name": "coding-rules-routes",
+      "path": ".claude/skills/coding-rules/routes.md",
+      "when": "editing app/Http/Routes (api.php, frontend_routes.php, reports.php), Route::get post put delete, route meta permissions, route param constraints, REST route registration"
+    },
+    {
+      "name": "coding-rules-requests",
+      "path": ".claude/skills/coding-rules/requests.md",
+      "when": "editing FormRequest classes, app/Http/Requests, FluentMetaRequest, request rules and sanitize methods, sanitize_text_field, intval, sanitize_email, user input handling"
+    },
+    {
+      "name": "coding-rules-database-queries",
+      "path": ".claude/skills/coding-rules/database-queries.md",
+      "when": "writing SQL — raw $wpdb queries, prepared statements, ORM where, whereIn, with, join, groupBy, orderBy, paginate, builder chains, EXISTS, IN, indexes, GROUP BY"
+    },
+    {
+      "name": "coding-rules-services",
+      "path": ".claude/skills/coding-rules/services.md",
+      "when": "editing app/Services, business logic services, calculators (TaxCalculator, ShippingCalculator), api/Resource, event listeners, hook handlers, domain operations"
+    },
+    {
+      "name": "coding-rules-vue-components",
+      "path": ".claude/skills/coding-rules/vue-components.md",
+      "when": "editing .vue files, resources/admin Vue components, ref reactive computed watch watchEffect, props, emits, v-model, Element Plus components, composables"
+    },
+    {
+      "name": "coding-rules-frontend-fetch",
+      "path": ".claude/skills/coding-rules/frontend-fetch.md",
+      "when": "calling backend APIs from frontend — fetch, axios, jQuery ajax, FormData submission, X-WP-Nonce headers, POST GET to /wp-json, REST request handling in JS"
+    },
+    {
+      "name": "coding-rules-gutenberg-blocks",
+      "path": ".claude/skills/coding-rules/gutenberg-blocks.md",
+      "when": "editing resources/admin/BlockEditor, app/Hooks/Handlers/BlockEditors, registerBlockType, useBlockProps, render callbacks, block.json, save edit functions, InnerBlocks, Gutenberg block code"
+    },
+    {
+      "name": "coding-rules-css-styling",
+      "path": ".claude/skills/coding-rules/css-styling.md",
+      "when": "editing .scss, .css, .vue style blocks, Tailwind classes, color tokens, !important, dark mode, hover focus states, contrast-sensitive UI"
+    },
+    {
+      "name": "coding-rules-accessibility",
+      "path": ".claude/skills/coding-rules/accessibility.md",
+      "when": "building interactive UI — dialogs, modals, dropdowns, toggles, filter chips, vote buttons, star ratings, icon-only buttons, sidebars, expandable panels, ARIA, keyboard nav, focus-visible"
+    },
+    {
+      "name": "coding-rules-name-address",
+      "path": ".claude/skills/coding-rules/name-address.md",
+      "when": "editing customer name fields, billing/shipping addresses, address book, OrderAddress, CustomerAddresses, address forms, name modes, wp_update_user, address autosave, profile edit"
+    },
+    {
+      "name": "coding-rules-file-uploads",
+      "path": ".claude/skills/coding-rules/file-uploads.md",
+      "when": "handling file uploads — wp_handle_upload, finfo_open, MIME validation, $_FILES, FormData, media library entries, photo galleries, allowed_photo_types, orphaned media cleanup"
+    },
+    {
+      "name": "coding-rules-backward-compat",
+      "path": ".claude/skills/coding-rules/backward-compat.md",
+      "when": "removing code, renaming methods columns hooks filters, refactoring large commits, changing method signatures, removing apply_filters do_action static methods, modifying API response shape, changing storage formats"
+    },
+    {
+      "name": "coding-rules-traceability",
+      "path": ".claude/skills/coding-rules/traceability.md",
+      "when": "wiring features that span layers — adding route + controller + service + DB, frontend form hitting new endpoint, fetch URL to route to controller chain, integrating new components into existing flows"
+    },
+    {
+      "name": "coding-rules-intent",
+      "path": ".claude/skills/coding-rules/intent.md",
+      "when": "implementing a new feature, fixing a bug, refactoring user-visible behavior, wiring buttons, forms, actions to backend handlers, or whenever the question is whether the code does what the user actually asked, not whether it compiles"
+    },
+    {
+      "name": "coding-rules-hooks-filters",
+      "path": ".claude/skills/coding-rules/hooks-filters.md",
+      "when": "calling apply_filters, do_action, add_filter, add_action, apply_filters_deprecated, defining a new hook, naming a filter or action, or working with WordPress hooks in this codebase"
+    }
+  ]
+}

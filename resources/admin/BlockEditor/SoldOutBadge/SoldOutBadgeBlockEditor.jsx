@@ -2,6 +2,7 @@ import InspectorSettings from "@/BlockEditor/SoldOutBadge/Components/InspectorSe
 import {useSingleProductData} from "@/BlockEditor/ShopApp/Context/SingleProductContext";
 import {SoldOutBadge} from "@/BlockEditor/Icons";
 import ErrorBoundary from "@/BlockEditor/Components/ErrorBoundary";
+import {isSoldOut} from "@/BlockEditor/ShopApp/InnerBlocks/cardButtonState";
 
 const {useBlockProps} = wp.blockEditor;
 const {registerBlockType} = wp.blocks;
@@ -51,10 +52,7 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
             }
         }, [singleProductData?.product]);
 
-        // Check stock status
-        const isOutOfStock = useMemo(() => {
-            return selectedProduct?.detail?.stock_availability === 'out-of-stock';
-        }, [selectedProduct]);
+        const isOutOfStock = useMemo(() => isSoldOut(selectedProduct), [selectedProduct]);
 
         const badgeClasses = [
             'fct-sold-out-badge',

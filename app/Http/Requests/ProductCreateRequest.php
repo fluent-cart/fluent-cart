@@ -6,6 +6,7 @@ use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Models\ShippingClass;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\Framework\Foundation\RequestGuard;
+use FluentCart\Database\Migrations\ProductVariationMigrator;
 use FluentCart\Framework\Support\Arr;
 
 class ProductCreateRequest extends RequestGuard
@@ -34,7 +35,7 @@ class ProductCreateRequest extends RequestGuard
     public function rules(): array
     {
         return [
-            'post_title'              => 'required|sanitizeText|maxLength:200',
+            'post_title'              => 'required|sanitizeText|' . ProductVariationMigrator::titleLengthRule(),
             'post_status'             => ['nullable', 'string'],
             'detail.fulfillment_type' => ['sanitizeText', function ($attribute, $value) {
                 if (!in_array($value, ['physical', 'digital'])) {
@@ -59,7 +60,7 @@ class ProductCreateRequest extends RequestGuard
     {
         return [
             'post_title.required'              => esc_html__('Title is required.', 'fluent-cart'),
-            'post_title.max'                   => esc_html__('Title may not be greater than 200 characters.', 'fluent-cart'),
+            'post_title.max'                   => esc_html__('Title may not be greater than 255 characters.', 'fluent-cart'),
             'detail.fulfillment_type.required' => esc_html__('Fulfilment Type is required.', 'fluent-cart'),
         ];
     }

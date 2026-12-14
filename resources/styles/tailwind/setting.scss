@@ -698,50 +698,138 @@
 
 
 // checkout fields
+.fct-checkout-overview {
+    @apply flex flex-wrap items-center gap-x-2 gap-y-1 mb-3 text-xs text-system-mid dark:text-gray-400;
+    > span:first-child {
+        @apply me-auto;
+    }
+}
+
+// Cards sit inside SortableList, so Page's gap can't space them.
+.fct-checkout-cards {
+    @apply flex flex-col gap-4;
+}
+.fct-checkout-card {
+    @apply mb-0 border border-solid border-gray-divider dark:border-dark-400;
+}
+.fct-checkout-card__head {
+    @apply flex flex-wrap items-center gap-2 py-2.5 pe-3 ps-2;
+}
+.fct-checkout-card:not(.is-collapsed) .fct-checkout-card__head {
+    @apply border-0 border-b border-solid border-gray-divider dark:border-dark-400;
+}
+.fct-checkout-card__toggle {
+    @apply inline-flex items-center justify-center w-6 h-6 p-0 border-0 rounded bg-transparent cursor-pointer text-system-mid dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-dark-500;
+    transition: transform .15s;
+    svg {
+        @apply w-3 h-3;
+    }
+    .fct-checkout-card.is-collapsed & {
+        transform: rotate(-90deg);
+    }
+    // Collapsed points to the reading direction's end.
+    [dir="rtl"] .fct-checkout-card.is-collapsed & {
+        transform: rotate(90deg);
+    }
+    &:focus-visible {
+        @apply [outline-width:2px] outline-primary-500;
+    }
+}
+.fct-checkout-card .fct-checkout-card__title {
+    @apply m-0 text-[15px] font-semibold text-system-dark dark:text-gray-50;
+}
+.fct-checkout-card__count {
+    @apply text-xs text-system-mid dark:text-gray-400;
+}
+.fct-checkout-card__actions {
+    @apply flex items-center gap-2 ms-auto;
+}
+.fct-checkout-card__foot {
+    @apply flex flex-wrap items-center gap-3 px-3 py-2.5;
+}
+.fct-checkout-card__terms-text {
+    @apply w-full;
+}
+.fct-checkout-card .fct-checkout-card__note {
+    @apply m-0 px-3 py-2.5 text-xs text-system-mid border-0 border-t border-solid border-gray-divider dark:border-dark-400 dark:text-gray-400;
+}
+
 .fct-checkout-field-section {
-    @apply mb-7.5 last:mb-0;
     .field-heading {
-        @apply text-base font-medium mb-3 capitalize text-system-dark dark:text-gray-50;
+        @apply m-0 px-3 pt-2.5 pb-1 text-xs font-medium uppercase tracking-wide text-system-mid dark:text-gray-400;
+    }
+}
+.fct-checkout-card-columns {
+    @apply grid lg:grid-cols-2;
+    .fct-checkout-field-section + .fct-checkout-field-section {
+        @apply border-0 border-t border-solid border-gray-divider lg:border-t-0 lg:border-s dark:border-dark-400;
     }
 }
 
-.fct-checkout-fields {
-    @apply rounded border border-solid border-gray-divider dark:border-dark-400;
-}
-
+// Built-in and add-on rows share these classes; the toggle is last before the chevron slot (empty on built-in rows), so toggles line up.
 .fct-checkout-field {
-    @apply flex items-center justify-between p-3 border border-solid border-gray-divider border-x-0 border-t-0 last:border-0 dark:border-dark-400;
+    @apply relative flex items-center gap-2.5 py-2 pe-9 ps-2 border-0 border-t border-solid border-gray-divider dark:border-dark-400;
+    &:hover {
+        @apply bg-gray-25 dark:bg-dark-600;
+    }
 }
-// Same box as the switch it replaces in rearrange mode.
+.fct-checkout-fields > .fct-checkout-field:first-child,
+.fct-checkout-fields > .fct-checkout-field-row:first-child > .fct-checkout-field:first-child {
+    @apply border-t-0;
+}
+// An add-on row is clickable itself; this wrapper only holds the handle.
+.fct-checkout-field--addon {
+    @apply py-0 cursor-auto;
+}
 .fct-checkout-field-handle {
-    @apply flex items-center justify-center shrink-0 w-9 h-8;
+    @apply flex items-center justify-center shrink-0 w-6;
 }
-.fct-checkout-fields-wrapp {
-    .fct-checkout-field {
-        @apply flex-wrap;
-        .fct-checkout-field-input {
-            @apply w-full mt-2;
-        }
+.fct-checkout-field-edit {
+    @apply flex flex-1 items-center gap-2.5 min-w-0 p-0 border-0 bg-transparent text-start cursor-pointer [font:inherit] text-inherit;
+    &:focus-visible {
+        @apply [outline-width:2px] outline-offset-2 outline-primary-500;
     }
 }
-
+.fct-checkout-field-type {
+    @apply inline-flex items-center justify-center shrink-0 w-6 h-6 rounded text-xs font-bold bg-gray-50 text-system-mid dark:bg-dark-500 dark:text-gray-300;
+}
 .fct-checkout-field-info {
-    .fct-checkout-field-label {
-        @apply font-semibold text-sm text-system-dark dark:text-gray-50;
+    @apply flex flex-1 flex-col gap-1 min-w-0;
+}
+.fct-checkout-field-info-desc {
+    @apply text-xs text-system-mid dark:text-gray-400;
+}
+.fct-checkout-field-label-wrap {
+    @apply flex flex-1 flex-wrap items-center gap-1.5 min-w-0;
+}
+.fct-checkout-field-label {
+    @apply text-sm text-system-dark dark:text-gray-50;
+    &.is-off {
+        @apply line-through text-system-mid dark:text-gray-400;
     }
-  .fct-checkout-field-label-wrap {
-    @apply flex gap-2 items-center;
-  }
-  .fct-checkout-field-info-desc {
-    @apply text-xs text-system-mid mt-1.5 dark:text-gray-400;
-  }
+}
+.fct-checkout-field-switch {
+    @apply inline-flex shrink-0;
+}
+// Add-on rows: inside the edit button (so it opens the modal), drawn after the switch at the row's end.
+.fct-checkout-field-chevron {
+    @apply absolute end-3 top-1/2 -translate-y-1/2 text-system-mid dark:text-gray-400;
+    svg {
+        @apply w-1.5 h-2.5;
+    }
+    [dir="rtl"] & svg {
+        transform: scaleX(-1);
+    }
 }
 
-.fct-checkout-field-tags {
-     @apply flex gap-1.5 items-center;
+.fct-checkout-modal {
+    @apply flex flex-col gap-4;
 }
-.fct-checkout-field-action {
-     @apply flex gap-1.5 items-center;
+.fct-checkout-modal__head {
+    @apply flex items-center gap-2;
+}
+.fct-checkout-modal .fct-checkout-modal__note {
+    @apply m-0 text-sm text-system-mid dark:text-gray-400;
 }
 
 /* ── Email Body Type Segmented Control ── */

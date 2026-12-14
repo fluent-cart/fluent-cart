@@ -7,6 +7,7 @@ use FluentCart\Api\StorageDrivers;
 use FluentCart\App\Hooks\Handlers\GlobalStorageHandler;
 use FluentCart\App\Http\Requests\UserRequest;
 use FluentCart\App\Services\FileSystem\FileManager;
+use FluentCart\App\Services\FileSystem\StorageBucketResolver;
 use FluentCart\App\Services\FileSystem\StoragePath;
 use FluentCart\Framework\Http\Request\File;
 use FluentCart\Framework\Http\Request\Request;
@@ -35,6 +36,12 @@ class FileUploadController extends Controller
 
     public function getBucketList(Request $request)
     {
+        // Lists every bucket the store credentials can see, which is storage
+        // configuration and therefore admin-only like the storage settings.
+        if ($error = $this->notAdminResponse()) {
+            return $error;
+        }
+
         $driver = sanitize_text_field($request->get('driver', 'local')) ?: 'local';
 
         if ($error = $this->invalidDriverResponse($driver)) {
@@ -56,6 +63,17 @@ class FileUploadController extends Controller
             "default_bucket" => Arr::get($buckets, '0.value', ''),
             "buckets"        => $buckets
         ];
+    }
+
+    private function notAdminResponse()
+    {
+        if (current_user_can('manage_options')) {
+            return null;
+        }
+
+        return $this->sendError([
+            'message' => __('You are not allowed to manage storage files', 'fluent-cart')
+        ], 403);
     }
 
     private function invalidDriverResponse($driver)
@@ -145,7 +163,7 @@ class FileUploadController extends Controller
 
         $filePath = sanitize_text_field($request->get('file_path'));
         $driver = sanitize_text_field($request->get('driver'));
-        $bucket = sanitize_text_field($request->get('bucket'));
+        $requestedBucket = sanitize_text_field((string)$request->get('bucket', ''));
 
         // `..` survives sanitize_text_field(). The local driver contains the
         // path itself, but no driver has a use for a relative segment, so it is
@@ -153,6 +171,25 @@ class FileUploadController extends Controller
         if (!StoragePath::isSafe($filePath)) {
             return $this->sendError([
                 'message' => __('Invalid file path', 'fluent-cart')
+            ], 422);
+        }
+
+        $bucket = StorageBucketResolver::resolve($driver);
+        if (is_wp_error($bucket) && $bucket->get_error_code() !== 'fluent_cart_storage_bucket_missing') {
+            return $this->sendError([
+                'message' => $bucket->get_error_message()
+            ], 422);
+        }
+
+        // Add-on drivers that predate getEffectiveBucket() resolve no bucket. Like the
+        // download path, they get null and use their own configured bucket, never the request's.
+        $bucket = is_string($bucket) && $bucket !== '' ? $bucket : null;
+
+        // Only the configured bucket is ever touched, so a different bucket in the
+        // request would delete the same path in the wrong bucket: refuse it.
+        if ($bucket !== null && $requestedBucket !== '' && $requestedBucket !== $bucket) {
+            return $this->sendError([
+                'message' => __('Invalid bucket', 'fluent-cart')
             ], 422);
         }
 

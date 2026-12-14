@@ -424,6 +424,10 @@ class Confirmations
             return;
         }
 
+        if (Arr::get($session, 'status') !== 'complete') {
+            return;
+        }
+
         $paymentStatus = Arr::get($session, 'payment_status');
         $mode = Arr::get($session, 'mode');
 
@@ -586,40 +590,56 @@ class Confirmations
         */
     public function confirmStripePayment()
     {
-        $intentId = App::request()->get('intentId');
+        $result = $this->confirmIntent(App::request()->get('intentId'), App::request()->get('trx_hash'));
+
+        wp_send_json($result['body'], $result['code']);
+    }
+
+    /**
+     * The confirmation behind the AJAX action, as data. Other callers
+     * confirm through it too, so all run the same checks.
+     *
+     * @param string|null $intentId pi_ or seti_ id from Stripe.js
+     * @param string|null $trxHash  the transaction hash handed to the buyer
+     * @return array{code: int, body: array} HTTP status and JSON body
+     */
+    public function confirmIntent($intentId, $trxHash)
+    {
         if (empty($intentId)) {
-            wp_send_json(
-                [
+            return [
+                'code' => 400,
+                'body' => [
                     'message' => __('Intent ID is required to confirm the payment.', 'fluent-cart'),
                 ],
-                400
-            );
+            ];
         }
 
         $intentId = sanitize_text_field($intentId);
 
         // in case of plan change, and first payment is 0, then setup intent will be created
         if (strpos($intentId, 'seti_') === 0) {
-            $trxHash = sanitize_text_field(App::request()->get('trx_hash'));
+            $trxHash = sanitize_text_field($trxHash);
             if (empty($trxHash)) {
-                wp_send_json(['message' => __('Invalid request.', 'fluent-cart')], 400);
+                return ['code' => 400, 'body' => ['message' => __('Invalid request.', 'fluent-cart')]];
             }
             $result = $this->confirmSetupIntent($intentId, $trxHash);
             if (is_wp_error($result)) {
-                wp_send_json(
-                    [
+                return [
+                    'code' => 400,
+                    'body' => [
                         'message'            => $result->get_error_message(),
                         'transaction_status' => $this->reportedTransactionStatus(
                             OrderTransaction::query()->where('uuid', $trxHash)->first()
                         ),
-                    ], 400
-                );
+                    ],
+                ];
             }
-            wp_send_json(
-                [
+            return [
+                'code' => 200,
+                'body' => [
                     'message' => __('Setup intent confirmed successfully. Please check your subscriptions.', 'fluent-cart'),
-                ], 200
-            );
+                ],
+            ];
         }
 
         $api = new API();
@@ -628,47 +648,48 @@ class Confirmations
         ]);
 
         if (is_wp_error($response)) {
-            wp_send_json(
-                [
+            return [
+                'code' => 500,
+                'body' => [
                     'message' => $response->get_error_message(),
                 ],
-                500
-            );
+            ];
         }
 
         $transaction = OrderTransaction::query()->where('vendor_charge_id', $intentId)->first();
 
         if (!$transaction) {
-            wp_send_json(
-                [
+            return [
+                'code' => 404,
+                'body' => [
                     'message' => __('Order not found for the provided intent ID.', 'fluent-cart'),
                 ],
-                404
-            );
+            ];
         }
 
         // This action is nopriv and carries no nonce, so a reporter may only
         // move the transaction to `failed` when it also produced the hash we
         // handed the buyer. Confirming a success is safe either way — Stripe's
         // own status is the authority there.
-        $reportedHash = sanitize_text_field((string) App::request()->get('trx_hash'));
+        $reportedHash = sanitize_text_field((string) $trxHash);
         $ownsTransaction = $reportedHash !== '' && $reportedHash === (string) $transaction->uuid;
 
         if (!$this->applyIntentOutcome($transaction, $intentId, $response, $ownsTransaction)) {
             // An in-flight charge is not a decline. Telling the buyer to try again
             // invites a resubmit for money Stripe is already taking.
             if (in_array(Arr::get($response, 'status'), ['processing', 'requires_capture'], true)) {
-                wp_send_json(
-                    [
+                return [
+                    'code' => 400,
+                    'body' => [
                         'message'            => __('Your payment is still being processed by Stripe. Please do not submit it again — we will confirm your order as soon as it settles.', 'fluent-cart'),
                         'transaction_status' => $this->reportedTransactionStatus($transaction),
                     ],
-                    400
-                );
+                ];
             }
 
-            wp_send_json(
-                [
+            return [
+                'code' => 400,
+                'body' => [
                     'message'            => Arr::get(
                         $response,
                         'last_payment_error.message',
@@ -676,19 +697,19 @@ class Confirmations
                     ),
                     'transaction_status' => $this->reportedTransactionStatus($transaction),
                 ],
-                400
-            );
+            ];
         }
 
-        wp_send_json(
-            [
+        return [
+            'code' => 200,
+            'body' => [
                 'redirect_url' => $transaction->getSuccessUrl(),
                 'order'        => [
                     'uuid' => $transaction->order->uuid,
                 ],
                 'message'      => __('Payment confirmed successfully. Redirecting...!', 'fluent-cart')
-            ], 200
-        );
+            ],
+        ];
     }
 
     // make sure customer given the acknowledgement for saving the payment methods
@@ -1034,7 +1055,7 @@ class Confirmations
                 SubscriptionManagementMode::completeAutomaticConversion($transaction, 'stripe', 'Stripe');
                 $subscription = Subscription::query()->where('id', $transaction->subscription_id)->first();
                 // Only automatic subs have a remote to resync; store-managed (system/manual) have none.
-                if ($subscription && $subscription->vendor_subscription_id) {
+                if ($subscription && $subscription->isAutomatic() && $subscription->vendor_subscription_id) {
                     $subscription->reSyncFromRemote();
                 }
             }
@@ -1208,7 +1229,7 @@ class Confirmations
 
             // Only automatic subs expose a Stripe subscription to read the period end from;
             // store-managed (system/manual) advance next_billing_date via handleRenewalPaid.
-            if ($subscription->vendor_subscription_id) {
+            if ($subscription->isAutomatic() && $subscription->vendor_subscription_id) {
                 $response = (new API())->getStripeObject('subscriptions/' . $subscription->vendor_subscription_id, [], $transaction->payment_mode);
                 if (!is_wp_error($response)) {
                     $nextBillingDate = Arr::get($response, 'current_period_end') ?? null;

@@ -135,12 +135,36 @@ class InnerBlocks
     {
         return [
             [
-                'title'     => __('Checkout Name Fields', 'fluent-cart'),
+                'title'     => __('Checkout Fields', 'fluent-cart'),
+                'slug'      => 'fluent-cart/checkout-fields',
+                'callback'  => [$this, 'renderCheckoutFields'],
+                'component' => 'CheckoutFieldsBlock',
+                'icon'      => 'editor-code',
+                'supports'  => [
+                    'html'    => false,
+                    'spacing' => [
+                        'margin'  => true,
+                        'padding' => true
+                    ],
+                    'color'   => [
+                        'text'       => false,
+                        'background' => true,
+                    ],
+                ],
+                'parent'    => [
+                    'fluent-cart/checkout',
+                    'core/column',
+                    'core/group'
+                ],
+            ],
+            [
+                'title'     => __('Checkout Name Fields (Deprecated)', 'fluent-cart'),
                 'slug'      => 'fluent-cart/checkout-name-fields',
                 'callback'  => [$this, 'renderCheckoutNameFields'],
                 'component' => 'CheckoutNameFieldsBlock',
                 'icon'      => 'editor-code',
                 'supports'  => [
+                    'inserter'   => false,
                     'html'       => false,
                     'typography' => [
                         'fontSize'   => false,
@@ -162,12 +186,12 @@ class InnerBlocks
                 ],
             ],
             [
-                'title'     => __('Checkout Create Account Field', 'fluent-cart'),
+                'title'     => __('Checkout Create Account Field (Deprecated)', 'fluent-cart'),
                 'slug'      => 'fluent-cart/checkout-create-account-field',
                 'callback'  => [$this, 'renderCheckoutCreateAccountField'],
                 'component' => 'CheckoutCreateAccountFieldBlock',
                 'icon'      => 'editor-code',
-                'supports'  => static::textBlockSupport(),
+                'supports'  => array_merge(static::textBlockSupport(), ['inserter' => false]),
                 'parent'    => [
                     'fluent-cart/checkout',
                     'core/column',
@@ -175,12 +199,13 @@ class InnerBlocks
                 ],
             ],
             [
-                'title'     => __('Checkout Address Fields', 'fluent-cart'),
+                'title'     => __('Checkout Address Fields (Deprecated)', 'fluent-cart'),
                 'slug'      => 'fluent-cart/checkout-address-fields',
                 'callback'  => [$this, 'renderCheckoutAddressFields'],
                 'component' => 'CheckoutAddressFieldsBlock',
                 'icon'      => 'editor-code',
                 'supports'  => [
+                    'inserter'   => false,
                     'html'       => false,
                     'typography' => [
                         'fontSize'   => false,
@@ -208,12 +233,13 @@ class InnerBlocks
                 ],
             ],
             [
-                'title'     => __('Billing Address Field', 'fluent-cart'),
+                'title'     => __('Billing Address Field (Deprecated)', 'fluent-cart'),
                 'slug'      => 'fluent-cart/checkout-billing-address-field',
                 'callback'  => [$this, 'renderCheckoutBillingAddressField'],
                 'component' => 'CheckoutBillingAddressFieldBlock',
                 'icon'      => 'editor-code',
                 'supports'  => [
+                    'inserter'   => false,
                     'html'       => false,
                     'typography' => [
                         'fontSize'   => false,
@@ -239,12 +265,13 @@ class InnerBlocks
                 ],
             ],
             [
-                'title'     => __('Shipping Address Field', 'fluent-cart'),
+                'title'     => __('Shipping Address Field (Deprecated)', 'fluent-cart'),
                 'slug'      => 'fluent-cart/checkout-shipping-address-field',
                 'callback'  => [$this, 'renderCheckoutShippingAddressField'],
                 'component' => 'CheckoutShippingAddressFieldBlock',
                 'icon'      => 'editor-code',
                 'supports'  => [
+                    'inserter'   => false,
                     'html'       => false,
                     'typography' => [
                         'fontSize'   => false,
@@ -270,12 +297,13 @@ class InnerBlocks
                 ],
             ],
             [
-                'title' => __('Ship to Different Field', 'fluent-cart'),
+                'title' => __('Ship to Different Field (Deprecated)', 'fluent-cart'),
                 'slug'  => 'fluent-cart/checkout-ship-to-different-field',
                 'callback'  => [$this, 'renderCheckoutShipToDifferentField'],
                 'component' => 'CheckoutShipToDifferentFieldBlock',
                 'icon'      => 'editor-code',
                 'supports'  => [
+                    'inserter'   => false,
                     'html'       => false,
                     'align'      => ['left', 'center', 'right'],
                     'typography' => [
@@ -301,12 +329,12 @@ class InnerBlocks
                 ],
             ],
             [
-                'title'     => __('Checkout Shipping Methods', 'fluent-cart'),
+                'title'     => __('Checkout Shipping Methods (Deprecated)', 'fluent-cart'),
                 'slug'      => 'fluent-cart/checkout-shipping-methods',
                 'callback'  => [$this, 'renderCheckoutShippingMethods'],
                 'component' => 'CheckoutShippingMethodsBlock',
                 'icon'      => 'editor-code',
-                'supports'  => static::textBlockSupport(),
+                'supports'  => array_merge(static::textBlockSupport(), ['inserter' => false]),
                 'parent'    => [
                     'fluent-cart/checkout',
                     'core/column',
@@ -327,12 +355,13 @@ class InnerBlocks
                 ],
             ],
             [
-                'title'     => __('Checkout Agree Terms Field', 'fluent-cart'),
+                'title'     => __('Checkout Agree Terms Field (Deprecated)', 'fluent-cart'),
                 'slug'      => 'fluent-cart/checkout-agree-terms-field',
                 'callback'  => [$this, 'renderCheckoutAgreeTermsField'],
                 'component' => 'CheckoutAgreeTermsFieldBlock',
                 'icon'      => 'editor-code',
                 'supports'  => [
+                    'inserter'   => false,
                     'html'       => false,
                     'align'      => ['left', 'center', 'right'],
                     'typography' => [
@@ -536,12 +565,13 @@ class InnerBlocks
                 ],
             ],
             [
-                'title'     => __('Checkout EU VAT', 'fluent-cart'),
+                'title'     => __('Checkout EU VAT (Deprecated)', 'fluent-cart'),
                 'slug'      => 'fluent-cart/checkout-eu-vat',
                 'callback'  => [$this, 'renderCheckoutEuVat'],
                 'component' => 'CheckoutEuVatBlock',
                 'icon'      => 'editor-code',
                 'supports'  => [
+                    'inserter'   => false,
                     'html'       => false,
                     'spacing'    => [
                         'margin'  => true,
@@ -563,28 +593,39 @@ class InnerBlocks
         ];
     }
 
-    public function renderCheckoutNameFields($attributes, $content, $block)
+    // Every card in the saved order, like the shortcode checkout. Renders once per pass, so a page
+    // with both this block and the old name block gets one form.
+    public function renderCheckoutFields($attributes, $content, $block)
     {
-        $atts = get_block_wrapper_attributes();
         $cart = $this->getCart();
-        if (empty(Arr::get($cart, 'cart_data', []))) {
+        if (empty(Arr::get($cart, 'cart_data', [])) || !CheckoutRenderContext::claimOnce('checkout_fields')) {
             return '';
         }
 
+        $withCustomFields = CheckoutRenderContext::claimOnce('custom_fields') || $this->fieldsBlockOwnsSections();
+        // A Shipping Methods block above the form already rendered them.
+        $withShippingOptions = CheckoutRenderContext::claimOnce('shipping_methods');
+        $titles = (array) Arr::get(CheckoutRenderContext::meta(), 'field_titles', []);
+
         ob_start();
         ?>
-        <div <?php echo $atts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
-            <?php
-            do_action('fluent_cart/before_customer_details', ['cart' => $cart]);
-            $renderer = new CheckoutRenderer($cart);
-            $renderer->renderNameFields();
-            $renderer->renderB2BToggle();
-            $renderer->renderCreateAccountField();
-            do_action('fluent_cart/after_customer_details', ['cart' => $cart]);
-            ?>
+        <div <?php echo get_block_wrapper_attributes(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
+            <?php (new CheckoutRenderer($cart, ['titles' => $titles]))->renderFormSections($withCustomFields, $withShippingOptions); ?>
         </div>
         <?php
         return ob_get_clean();
+    }
+
+    private function fieldsBlockOwnsSections()
+    {
+        $meta = CheckoutRenderContext::meta();
+        return Arr::get($meta, 'has_fields_block') || Arr::get($meta, 'has_legacy_form_block');
+    }
+
+    // Deprecated: renders the whole form so pages built with the old blocks follow the card order.
+    public function renderCheckoutNameFields($attributes, $content, $block)
+    {
+        return $this->renderCheckoutFields($attributes, $content, $block);
     }
 
     public function renderCheckoutCreateAccountField($attributes, $content, $block)
@@ -592,102 +633,48 @@ class InnerBlocks
         return '';
     }
 
+    // Deprecated, with its billing/shipping/ship-to-different children: the fields block renders the address.
+    // Merchant headings or paragraphs inside it still render; the address children render ''.
     public function renderCheckoutAddressFields($attributes, $content, $block)
     {
-        $atts = get_block_wrapper_attributes();
+        $form = $this->renderFormWithoutFieldsBlock($attributes, $content, $block);
 
-        $cart = $this->getCart();
-        if (empty(Arr::get($cart, 'cart_data', []))) {
-            return '';
-        }
+        // $content is WordPress's render of the children, where the address children are already ''.
+        $children = $block instanceof \WP_Block ? (array) Arr::get($block->parsed_block, 'innerBlocks', []) : [];
+        $addressChildren = ['fluent-cart/checkout-billing-address-field', 'fluent-cart/checkout-shipping-address-field', 'fluent-cart/checkout-ship-to-different-field'];
+        $merchantChildren = array_filter($children, function ($child) use ($addressChildren) {
+            return !empty($child['blockName']) && !in_array($child['blockName'], $addressChildren, true);
+        });
 
-        $innerBlocksContent = '';
-        if ($block instanceof \WP_Block && !empty($block->inner_blocks)) {
-            ob_start();
-            ?>
-            <div <?php echo $atts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
-            <?php
-            foreach ($block->inner_blocks as $inner_block) {
-                if (isset($inner_block->parsed_block)) {
-                    echo $inner_block->render(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- WP_Block::render() output
-                }
-            } ?>
-            </div>
-            <?php
-            $innerBlocksContent = ob_get_clean();
-        }
-        return $innerBlocksContent;
+        return ($merchantChildren ? $content : '') . $form;
+    }
+
+    // No fields or name block in this checkout: the first old address or terms block renders the form.
+    private function renderFormWithoutFieldsBlock($attributes, $content, $block)
+    {
+        return Arr::get(CheckoutRenderContext::meta(), 'has_fields_block') ? '' : $this->renderCheckoutFields($attributes, $content, $block);
     }
 
     public function renderCheckoutBillingAddressField($attributes, $content, $block)
     {
-        $atts = get_block_wrapper_attributes();
-        $cart = $this->getCart();
-
-        $addressTitle = Arr::get($attributes, 'addressTitle');
-
-        if (empty(Arr::get($cart, 'cart_data', []))) {
-            return '';
-        }
-
-        ob_start();
-        ?>
-        <div <?php echo $atts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
-            <?php
-            (new CheckoutRenderer($cart))->renderBillingAddressFields($addressTitle);
-            ?>
-        </div>
-        <?php
-        return ob_get_clean();
-
+        return '';
     }
 
     public function renderCheckoutShippingAddressField($attributes, $content, $block)
     {
-        $atts = get_block_wrapper_attributes();
-        $cart = $this->getCart();
-        $addressTitle = Arr::get($attributes, 'addressTitle');
-        if (empty(Arr::get($cart, 'cart_data', [])) || !$cart->requireShipping()) {
-            return '';
-        }
-        ob_start();
-        ?>
-        <div <?php echo $atts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
-            <?php
-            (new CheckoutRenderer($cart))->renderShippingAddressFields($addressTitle);
-            ?>
-        </div>
-        <?php
-        return ob_get_clean();
+        return '';
     }
 
     public function renderCheckoutShipToDifferentField($attributes, $content, $block)
     {
-        $atts = get_block_wrapper_attributes();
-        $cart = $this->getCart();
-        $title = Arr::get($attributes, 'ship_to_different_title');
-        if (empty(Arr::get($cart, 'cart_data', [])) || !$cart->requireShipping()) {
-            return '';
-        }
-        ob_start();
-        ?>
-        <div <?php echo $atts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
-            <?php
-            (new CheckoutRenderer($cart))->renderShipToDifferentField([
-                    'title'       => $title,
-                    'wrapper_atts'=> $atts,
-            ]);
-            ?>
-        </div>
-        <?php
-        return ob_get_clean();
-
+        return '';
     }
 
+    // Deprecated: the fields block renders shipping options under the address; this renders only if placed first.
     public function renderCheckoutShippingMethods($attributes, $content, $block)
     {
         $cart = $this->getCart();
-        if (empty(Arr::get($cart, 'cart_data', []))) {
+        if (empty(Arr::get($cart, 'cart_data', [])) || !CheckoutRenderContext::claimOnce('shipping_methods')) {
             return '';
         }
         $class = $cart->requireShipping() ? '' : 'is-hidden';
@@ -705,6 +692,16 @@ class InnerBlocks
         return ob_get_clean();
     }
 
+    // The payment block may be removed from the layout; the submit block then renders the section instead.
+    private function renderCustomFieldsOnce($cart)
+    {
+        // Per render pass: this instance is reused across passes in one request.
+        if ($this->fieldsBlockOwnsSections() || !CheckoutRenderContext::claimOnce('custom_fields')) {
+            return;
+        }
+        (new CheckoutRenderer($cart))->renderCustomFields();
+    }
+
     public function renderCheckoutPaymentMethods($attributes, $content, $block)
     {
         $cart = $this->getCart();
@@ -716,6 +713,7 @@ class InnerBlocks
             'data-fluent-cart-checkout-payment-methods' => ''
         ]);
         ob_start(); ?>
+        <?php $this->renderCustomFieldsOnce($cart); ?>
         <?php do_action('fluent_cart/before_payment_methods', ['cart' => $cart]); ?>
         <div <?php echo $atts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
             <?php
@@ -736,26 +734,10 @@ class InnerBlocks
         return '';
     }
 
+    // Deprecated: the fields block renders the terms card.
     public function renderCheckoutAgreeTermsField($attributes, $content, $block)
     {
-        $cart = $this->getCart();
-        if (empty(Arr::get($cart, 'cart_data', []))) {
-            return '';
-        }
-        $title = Arr::get($attributes, 'terms_title');
-        $atts = get_block_wrapper_attributes();
-        ob_start();
-        ?>
-        <div <?php echo $atts; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() output, escaped per attribute ?>>
-            <?php
-                (new CheckoutRenderer($cart))->agreeTerms([
-                    'title'       => $title,
-                    'wrapper_atts'=> $atts,
-                ]);
-            ?>
-        </div>
-        <?php
-        return ob_get_clean();
+        return $this->renderFormWithoutFieldsBlock($attributes, $content, $block);
     }
 
     public function renderCheckoutSubmitButton($attributes, $content, $block)
@@ -767,6 +749,7 @@ class InnerBlocks
 
         $atts = get_block_wrapper_attributes();
         ob_start();
+        $this->renderCustomFieldsOnce($cart);
         (new CheckoutRenderer($cart))->renderCheckoutButton($atts);
         return ob_get_clean();
     }

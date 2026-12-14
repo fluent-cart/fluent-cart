@@ -421,4 +421,31 @@ class UpdateCouponCest
         Assert::assertSame('Keep Notes', (string) $row->title, 'the rest of the update must still apply');
         Assert::assertSame('Internal: partner promo', (string) $row->notes, 'omitted notes must leave the stored notes untouched');
     }
+
+    /**
+     * "Updating a coupon without a conditions field keeps its existing conditions."
+     */
+    public function updatingCouponWithoutConditionsKeepsExistingConditions(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $conditions = [
+            'min_purchase_amount' => 2000,
+            'max_discount_amount' => 700,
+            'max_purchase_amount' => 50,
+            'max_uses'            => 9,
+        ];
+        $coupon = (new CouponFactory())->create(['code' => 'KEEP-CONDITIONS', 'conditions' => $conditions]);
+        $stored = Coupon::query()->find((int) $coupon->id)->conditions;
+
+        $payload = $this->payload(['title' => 'Keep Conditions', 'code' => 'KEEP-CONDITIONS']);
+        unset($payload['conditions']);
+
+        [$status, $body] = $I->put('/fluent-cart/v2/coupons/' . (int) $coupon->id, $payload);
+
+        Assert::assertSame(200, $status, 'update without conditions must return 200. Body: ' . wp_json_encode($body));
+        $row = Coupon::query()->find((int) $coupon->id);
+        Assert::assertSame('Keep Conditions', (string) $row->title, 'the rest of the update must still apply');
+        Assert::assertEquals($stored, $row->conditions, 'omitted conditions must leave the stored conditions untouched');
+        Assert::assertEquals(9, $row->conditions['max_uses'], 'the stored usage limit must survive the update');
+    }
 }

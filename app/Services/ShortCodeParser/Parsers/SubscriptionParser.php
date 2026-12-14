@@ -3,6 +3,7 @@
 namespace FluentCart\App\Services\ShortCodeParser\Parsers;
 
 use FluentCart\App\Helpers\Helper;
+use FluentCart\App\Helpers\Status;
 use FluentCart\App\Services\DateTime\DateFormatter;
 use FluentCart\App\Services\Payments\PaymentHelper;
 use FluentCart\Framework\Support\Arr;
@@ -52,7 +53,7 @@ class SubscriptionParser extends BaseParser
                 return wp_kses_post($subscription->payment_info);
             case 'next_billing_date':
                 return $subscription->next_billing_date
-                    ? esc_html(DateFormatter::format($subscription->next_billing_date, false, $this->order))
+                    ? esc_html(DateFormatter::format($subscription->next_billing_date, false, $this->dateContext($subscription)))
                     : __('N/A', 'fluent-cart');
             case 'bill_times':
                 return $subscription->bill_times
@@ -64,10 +65,23 @@ class SubscriptionParser extends BaseParser
                 return esc_html($subscription->trial_days ?: '0');
             case 'expire_at':
                 return $subscription->expire_at
-                    ? esc_html(DateFormatter::format($subscription->expire_at, false, $this->order))
+                    ? esc_html(DateFormatter::format($subscription->expire_at, false, $this->dateContext($subscription)))
                     : __('Never', 'fluent-cart');
             default:
                 return Arr::get((array) $subscription, $accessor, '');
         }
+    }
+
+    /**
+     * A renewal order has no checkout timezone; the order that started the
+     * subscription has it. empty(): a preview sample subscription may have no order.
+     */
+    private function dateContext($subscription)
+    {
+        if (Arr::get($this->order, 'type') === Status::ORDER_TYPE_RENEWAL && !empty($subscription->order)) {
+            return $subscription->order;
+        }
+
+        return $this->order;
     }
 }

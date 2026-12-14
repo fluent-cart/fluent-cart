@@ -345,8 +345,9 @@ class ProductCardRender
         } else {
             // Render as plain text (no link)
             echo sprintf(
-                '<h3 class="fct-product-card-title" %1$s>%2$s</h3>',
-                $atts, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+                '<h3 %1$s>%2$s</h3>',
+                // Block callers bring their own class; a second class attribute is dropped by the browser.
+                $atts ?: 'class="fct-product-card-title"', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
                 esc_html($titleText)
             );
         }
@@ -521,7 +522,7 @@ class ProductCardRender
 
     protected function renderBuyButtonMarkup($atts, array $gateContext)
     {
-        $isOutOfStock = ModuleSettings::isActive('stock_management') && !$this->product->isStock();
+        $isOutOfStock = !$this->product->stockAllowsSale();
 
         if ($isOutOfStock) {
             $soldOutText = __('Not Available', 'fluent-cart');

@@ -48,9 +48,13 @@ exactly as the web route does. Legacy item 7 pins the single fixed coupon.
 - [x] 20. A fixed coupon spread over several lines is split in proportion to each line and the line shares add up to the coupon amount exactly.
 - [x] 21. Two stackable coupons applied to one cart one after the other are both kept on the cart, both recorded on the order, each counted as used once, and their discounts add up on the order total.
 - [x] 22. When a non-stackable coupon is already stored on the cart, a later attempt to add a second coupon is refused, leaves the stored cart and its discount untouched, and checkout records only the first.
-- [x] 23. A coupon that expires between carting and checkout is dropped at checkout: the order is charged full price and the coupon is not recorded or counted.
+- [x] 23. A coupon that expires between carting and checkout is dropped at checkout: the first submission is refused with no order and the coupon removed, and the resubmission is charged full price with the coupon not recorded or counted.
 - [x] 24. A coupon that is deactivated between carting and checkout is dropped at checkout the same way.
 - [x] 25. A coupon whose usage limit is reached between carting and checkout is dropped at checkout the same way.
+- [x] 25a. A signed-in shopper cannot unlock an email-restricted coupon by typing a matching billing email.
+- [x] 25b. A cart applied under one account and checked out by another is judged against the per-customer usage of the account placing the order.
+- [x] 25c. A guest's email-restricted coupon is judged against the billing email posted with the order, not the email the coupon was applied with.
+- [x] 25d. A signed-in account with an unverified email is judged against the per-customer usage of the unlinked customer record holding the account email, whatever email the cart carries.
 
 ## Placing an order — stock (Functional) — TC-104 `CheckoutStockCest`
 Legacy `Cases/Functional/checkout.md` item 5 pins the bare decrement; `Cases/Functional/stock.md`
@@ -149,3 +153,11 @@ address the shopper submitted. A saved address is used only when the shopper pic
 - [x] 82. A signed-in customer who typed an address keeps it on the order after a failed payment and a retry, even with a complete saved address in another country on their profile.
 - [x] 83. A signed-in customer who picked a saved address keeps that saved address on the order after a failed payment and a retry.
 - [x] 84. A guest using a saved customer's email keeps the address they typed after a failed payment and a retry; the saved customer's street and phone never reach the order.
+
+## Instant checkout cart reuse (Integration) — `InstantCheckoutCartTest`
+- [x] 85. Each guest opening an instant checkout link gets a fresh cart without the previous guest's answers, and the previous guest keeps their cart.
+- [x] 86. A guest reloading the link with their own cart cookie reuses that cart with the same hash and keeps their answers, while the items are refreshed from the variation.
+- [x] 87. A guest cookie never reaches a signed-in user's cart, and never matches a cart for another quantity or variation.
+- [x] 88. A signed-in user reuses only their own cart, never another user's.
+- [x] 89. A cart that is no longer a draft is not reused, even when the guest cookie names it; the visitor gets a new cart and the completed cart is untouched.
+- [x] 90. A signed-in user carrying a guest cart cookie does not get that guest cart; they get a new cart with their user, and the guest cart keeps no user and its answers.

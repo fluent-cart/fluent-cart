@@ -2,6 +2,7 @@
 
 namespace FluentCart\App\Models;
 
+use FluentCart\Api\ModuleSettings;
 use FluentCart\App\CPT\FluentProducts;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Helpers\Status;
@@ -419,7 +420,60 @@ class Product extends Model
         return false;
     }
 
-    public function isStock(): bool
+    /**
+     * Whether stock and status let the storefront offer the variation: never "buy" where add-to-cart or Place Order
+     * refuses for stock. Inactive never sells. With the stock module on: a variation that tracks stock needs some
+     * (Place Order checks it whatever the product says), a product that tracks stock must be in stock, and a bundle
+     * needs every child. With no variation: whether any active variation sells.
+     *
+     * Sold out on purpose where checkout would sell: a product that tracks stock with a non-in-stock column while the
+     * variation does not track; a bundle child that is sold out under an untracked product, inactive or deleted (the
+     * cart's bundle check is looser). A stored default that is sold out is still the variation a
+     * page starts on (ProductRenderer::startingVariant()), so that page starts sold out.
+     *
+     * Not a purchase check: canPurchase() also refuses unpublished products and, without Pro, every bundle.
+     *
+     * @param ProductVariation|null $variation
+     * @param array|null $bundleChildren From ProductVariation::loadBundleChildren(), when checking several variations.
+     */
+    public function stockAllowsSale($variation = null, $bundleChildren = null): bool
+    {
+        $stockOn = ModuleSettings::isActive('stock_management');
+        if (!$variation) {
+            $variations = $this->variants->where('item_status', 'active');
+            $children = $bundleChildren !== null || !$stockOn || !$this->isBundleProduct() ? $bundleChildren : ProductVariation::loadBundleChildren($variations);
+            foreach ($variations as $active) {
+                if ($this->stockAllowsSale($active, $children)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        if ($variation->item_status !== 'active') {
+            return false;
+        }
+
+        if (!$stockOn) {
+            return true;
+        }
+
+        if ($this->detail && $this->detail->manage_stock && $this->detail->stock_availability !== Helper::IN_STOCK) {
+            return false;
+        }
+
+        if ($variation->manage_stock && ((int) $variation->available <= 0 || $variation->stock_status !== Helper::IN_STOCK)) {
+            return false;
+        }
+
+        return !$this->isBundleProduct() || $variation->isBundleChildrenInStock($bundleChildren);
+    }
+
+    /**
+     * The product's own stock column, plus a bundle's children. A bundle's children belong to a variation: the one
+     * given, else the default. To decide whether the storefront may offer a variation, use stockAllowsSale().
+     */
+    public function isStock($variation = null): bool
     {
         $detail = $this->detail;
         if (!$detail) {
@@ -430,9 +484,7 @@ class Product extends Model
 
         if (!$detail->manage_stock) {
             if ($isBundle) {
-                $variation = $detail->default_variation_id
-                    ? $this->variants->firstWhere('id', $detail->default_variation_id)
-                    : $this->variants->first();
+                $variation = $variation ?: $this->defaultVariationForStock();
 
                 $childIds = $variation ? Arr::get($variation->other_info, 'bundle_child_ids', []) : [];
                 if (!empty($childIds)) {
@@ -460,9 +512,7 @@ class Product extends Model
             return false;
         }
 
-        $variation = $detail->default_variation_id
-            ? $this->variants->firstWhere('id', $detail->default_variation_id)
-            : $this->variants->first();
+        $variation = $variation ?: $this->defaultVariationForStock();
 
         if (!$variation) {
             return $parentInStock;
@@ -488,6 +538,13 @@ class Product extends Model
         return true;
     }
 
+
+    private function defaultVariationForStock()
+    {
+        $defaultId = $this->detail->default_variation_id;
+
+        return $defaultId ? $this->variants->firstWhere('id', $defaultId) : $this->variants->first();
+    }
 
     public function images(): array
     {

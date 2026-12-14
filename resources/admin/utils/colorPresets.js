@@ -1,3 +1,5 @@
+import translate from "@/utils/translator/Translator";
+
 export const COLOR_NAME_MAP = {
     'dark navy':    '#1A2332',
     'dark slate':   '#374151',
@@ -60,4 +62,43 @@ export function getSuggestedColor(title) {
 export function getColorName(hex) {
     if (!hex) return null;
     return COLOR_HEX_TO_NAME[hex.trim().toLowerCase()] || null;
+}
+
+// The name a swatch shows in its tooltip. One literal call per name, so the translation scan finds each.
+// The title a term saves, and the keys above, stay English.
+const COLOR_LABELS = {
+    'dark navy':    () => translate('Dark Navy'),
+    'dark slate':   () => translate('Dark Slate'),
+    'slate gray':   () => translate('Slate Gray'),
+    'light gray':   () => translate('Light Gray'),
+    'pearl':        () => translate('Pearl'),
+    'white':        () => translate('White'),
+    'red':          () => translate('Red'),
+    'orange':       () => translate('Orange'),
+    'yellow':       () => translate('Yellow'),
+    'amber':        () => translate('Amber'),
+    'green':        () => translate('Green'),
+    'dark green':   () => translate('Dark Green'),
+    'teal':         () => translate('Teal'),
+    'blue':         () => translate('Blue'),
+    'navy':         () => translate('Navy'),
+    'purple':       () => translate('Purple'),
+    'pink':         () => translate('Pink'),
+    'dark red':     () => translate('Dark Red'),
+    'brown':        () => translate('Brown'),
+    'cream':        () => translate('Cream'),
+    'mint':         () => translate('Mint'),
+    'steel':        () => translate('Steel'),
+    'burnt orange': () => translate('Burnt Orange'),
+    'forest':       () => translate('Forest'),
+    'black':        () => translate('Black'),
+    'gold':         () => translate('Gold'),
+    'silver':       () => translate('Silver'),
+    'beige':        () => translate('Beige'),
+};
+
+export function getColorLabel(hex) {
+    const name = getColorName(hex);
+    if (!name) return hex;
+    return COLOR_LABELS[name] ? COLOR_LABELS[name]() : name;
 }

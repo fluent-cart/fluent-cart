@@ -149,6 +149,19 @@
                 @media (min-width: 768px) {
                     grid-template-columns: repeat(5,minmax(0,1fr));
                 }
+                > .wp-block-fluent-cart-shopapp-product-loop {
+                    @apply mx-0;
+                }
+                /* Classic themes put aligned blocks inside a separate grid item. */
+                > .wp-block:is([data-align="wide"], [data-align="full"]):has(> .wp-block-fluent-cart-shopapp-product-loop) {
+                    @apply w-full col-span-4;
+                    &:has(> .wp-block-fluent-cart-shopapp-product-loop.not-enable-filter) {
+                        @apply col-span-5;
+                    }
+                    &:has(> .wp-block-fluent-cart-shopapp-product-loop.hide) {
+                        @apply hidden;
+                    }
+                }
                 .wp-block-fluent-cart-shopapp-product-filter {
                     grid-column: span 1 / span 1;
                     @apply w-full;
