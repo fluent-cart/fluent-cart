@@ -5,7 +5,7 @@ import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
 import NiceSelect from "../components/select/NiceSelect";
 import LocalizationService from "./LocalizationService";
-import {saveResponseSequence, startCheckoutSave} from "./shippingDestination";
+import {checkoutSaveQueue, needsCheckoutHold, saveResponseSequence, startCheckoutSave} from "./shippingDestination";
 import {ownPickSave, savedByPick} from "./selectPickSave";
 
 export default class AddressService {
@@ -315,7 +315,7 @@ export default class AddressService {
         if (response?.states) {
             let formattedData = [
                 {
-                    text: 'Select an option',
+                    text: this.translate('Select an option'),
                     value: ''
                 }
             ];
@@ -561,6 +561,12 @@ export default class AddressService {
 
 
     saveCustomerData(column, value) {
+        checkoutSaveQueue().run(column, (heldOwner, signal) => this.#sendCustomerData(column, value, heldOwner, signal),
+            () => needsCheckoutHold(this.checkoutHandler.prepareFormData(), column, value, !!this.formWrapper.querySelector('input[name="ship_to_different"]')?.checked),
+            window.fluent_cart_checkout_ui_service);
+    }
+
+    #sendCustomerData(column, value, heldOwner, signal) {
 
 
         const formData = this.checkoutHandler.prepareFormData();
@@ -588,10 +594,10 @@ export default class AddressService {
 
         window.fluent_cart_checkout_ui_service.setLoading('shippingMethodsWrapper');
         const shipToDifferent = !!this.formWrapper.querySelector('input[name="ship_to_different"]')?.checked;
-        const save = startCheckoutSave(params, column, value, shipToDifferent, window.fluent_cart_checkout_ui_service);
+        const save = startCheckoutSave(params, column, value, shipToDifferent, window.fluent_cart_checkout_ui_service, heldOwner);
         let stored = false;
 
-        fetch(url, {
+        return fetch(url, {
             method: "POST",
             headers: {
                 //"Content-Type": "application/json",
@@ -599,7 +605,8 @@ export default class AddressService {
                 "X-WP-Nonce": this.#nonce,
             },
             credentials: 'include',
-            body: params
+            body: params,
+            signal
         }).then((response) => {
             stored = response.ok;
             return response.json();
@@ -609,7 +616,7 @@ export default class AddressService {
                 return;
             }
             if (data?.fragments) {
-                CheckoutHelper.handleFragments(data.fragments);
+                CheckoutHelper.handleFragments(saveResponseSequence.freshFragments(save.sequence, data.fragments));
             }
             if (data?.shipping_charge_changes || data?.tax_total_Changes) {
                 this.checkoutHandler.handleCheckoutAmountChanges();

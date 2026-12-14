@@ -1,0 +1,746 @@
+{
+    "ajax_completed_cart": {
+        "status": 200,
+        "body": {
+            "status": "failed",
+            "message": "Cart is empty or already completed"
+        }
+    },
+    "ajax_invalid_email": {
+        "status": 200,
+        "body": {
+            "status": "failed",
+            "errors": {
+                "billing_email": {
+                    "invalid": "Email must be a valid email address."
+                }
+            }
+        }
+    },
+    "ajax_stub_success": {
+        "status": 200,
+        "body": {
+            "status": "success",
+            "message": "Order placed through wp-browser checkout stub",
+            "redirect_to": "{home}?method=wp_browser_stub&trx_hash={hash}&fct_redirect=yes"
+        }
+    },
+    "cart_locked": {
+        "status": 429,
+        "body": {
+            "status": "failed",
+            "message": "This order is already being processed. Please wait a moment \u2014 do not refresh or resubmit.",
+            "data": []
+        }
+    },
+    "cod_success": {
+        "status": 200,
+        "body": {
+            "status": "success",
+            "message": "Order has been placed successfully",
+            "redirect_to": "{home}?method=offline_payment&trx_hash={hash}&fct_redirect=yes"
+        }
+    },
+    "completed_cart": {
+        "status": 200,
+        "body": {
+            "status": "failed",
+            "message": "Cart is empty or already completed"
+        }
+    },
+    "currency_changed": {
+        "status": 423,
+        "body": {
+            "status": "failed",
+            "message": "Your currency changed to USD. Please review your order total before paying.",
+            "reload": true
+        }
+    },
+    "draft_order_refused": {
+        "status": 423,
+        "body": {
+            "status": "failed",
+            "message": "The order total is too large to process. Please reduce the quantity.",
+            "data": null
+        }
+    },
+    "gateway_decline": {
+        "status": 422,
+        "body": {
+            "status": "failed",
+            "message": "Declined for the snapshot",
+            "data": null
+        }
+    },
+    "gateway_not_found": {
+        "status": 404,
+        "body": {
+            "status": "failed",
+            "message": "Payment method not found!",
+            "data": []
+        }
+    },
+    "gateway_sends_json": {
+        "status": 200,
+        "body": {
+            "status": "success",
+            "sent_by": "gateway",
+            "order_total": 4200
+        }
+    },
+    "held_rate_changed": {
+        "status": 423,
+        "body": {
+            "status": "failed",
+            "message": "Prices were updated to today's exchange rate. Please review your order total before paying.",
+            "reload": true
+        }
+    },
+    "hook_order": {
+        "status": 200,
+        "body": {
+            "hooks": [
+                {
+                    "hook": "fluent_cart/checkout/validate_before_process",
+                    "args": [
+                        true,
+                        {
+                            "fct_cart_hash": "{hash}",
+                            "_fct_pay_method": "wp_browser_stub",
+                            "billing_full_name": "Happy Buyer",
+                            "billing_first_name": "Happy",
+                            "billing_last_name": "Buyer",
+                            "billing_email": "happy-buyer@example.test",
+                            "billing_address_1": "20 Checkout Way",
+                            "billing_city": "New York",
+                            "billing_state": "NY",
+                            "billing_postcode": "10001",
+                            "billing_country": "US",
+                            "ship_to_different": "no",
+                            "agree_terms": "yes"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/checkout/validate_data",
+                    "args": [
+                        [],
+                        {
+                            "data": {
+                                "fct_cart_hash": "{hash}",
+                                "_fct_pay_method": "wp_browser_stub",
+                                "billing_full_name": "Happy Buyer",
+                                "billing_first_name": "Happy",
+                                "billing_last_name": "Buyer",
+                                "billing_email": "happy-buyer@example.test",
+                                "billing_address_1": "20 Checkout Way",
+                                "billing_city": "New York",
+                                "billing_state": "NY",
+                                "billing_postcode": "10001",
+                                "billing_country": "US",
+                                "ship_to_different": "no",
+                                "agree_terms": "yes",
+                                "billing_company_name": "",
+                                "billing_legal_registration_id": "",
+                                "shipping_country": "US",
+                                "shipping_address_1": "20 Checkout Way",
+                                "shipping_address_2": "",
+                                "shipping_city": "New York",
+                                "shipping_state": "NY",
+                                "shipping_postcode": "10001",
+                                "shipping_phone": "",
+                                "shipping_label": "",
+                                "shipping_company_name": "",
+                                "shipping_vat_number": "",
+                                "shipping_legal_registration_id": "",
+                                "shipping_full_name": "Happy Buyer"
+                            },
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/checkout/order_shipping_charge",
+                    "args": [
+                        0,
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/cart/cart_data_items_updated",
+                    "args": [
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart",
+                            "scope": "payment_method_fee_recalculate"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/cart/tax_behavior",
+                    "args": [
+                        0,
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/cart/shipping_total",
+                    "args": [
+                        0,
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/checkout/before_order_processing",
+                    "args": [
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/order/after_items_calculated",
+                    "args": [
+                        {
+                            "order": "FluentCart\\App\\Models\\Order",
+                            "cart": "FluentCart\\App\\Models\\Cart",
+                            "cart_items": [
+                                {
+                                    "id": "{id}",
+                                    "post_id": "{id}",
+                                    "fulfillment_type": "digital",
+                                    "other_info": {
+                                        "payment_type": "onetime",
+                                        "item_attributes": []
+                                    },
+                                    "quantity": 1,
+                                    "price": 1800,
+                                    "unit_price": 1800,
+                                    "line_total": 1800,
+                                    "subtotal": 1800,
+                                    "line_total_formatted": "&#36;18.00",
+                                    "object_id": "{id}",
+                                    "title": "Default",
+                                    "post_title": "{post_title}",
+                                    "coupon_discount": 0,
+                                    "cost": 0,
+                                    "featured_media": "{home}/wp-content/plugins/fluent-cart/assets/images/product-placeholder.webp",
+                                    "view_url": "{view_url}",
+                                    "variation_type": "simple",
+                                    "is_custom": false,
+                                    "bundle_child_ids": [],
+                                    "child_variants": [],
+                                    "variation_display_title": "Default"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/checkout/prepare_other_data",
+                    "args": [
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart",
+                            "order": "FluentCart\\App\\Models\\Order",
+                            "prev_order": null,
+                            "request_data": {
+                                "fct_cart_hash": "{hash}",
+                                "_fct_pay_method": "wp_browser_stub",
+                                "billing_full_name": "Happy Buyer",
+                                "billing_first_name": "Happy",
+                                "billing_last_name": "Buyer",
+                                "billing_email": "happy-buyer@example.test",
+                                "billing_address_1": "20 Checkout Way",
+                                "billing_city": "New York",
+                                "billing_state": "NY",
+                                "billing_postcode": "10001",
+                                "billing_country": "US",
+                                "ship_to_different": "no",
+                                "agree_terms": "yes",
+                                "billing_company_name": "",
+                                "billing_legal_registration_id": "",
+                                "shipping_country": "US",
+                                "shipping_address_1": "20 Checkout Way",
+                                "shipping_address_2": "",
+                                "shipping_city": "New York",
+                                "shipping_state": "NY",
+                                "shipping_postcode": "10001",
+                                "shipping_phone": "",
+                                "shipping_label": "",
+                                "shipping_company_name": "",
+                                "shipping_vat_number": "",
+                                "shipping_legal_registration_id": "",
+                                "shipping_full_name": "Happy Buyer"
+                            },
+                            "validated_data": {
+                                "fct_cart_hash": "{hash}",
+                                "_fct_pay_method": "wp_browser_stub",
+                                "billing_full_name": "Happy Buyer",
+                                "billing_first_name": "Happy",
+                                "billing_last_name": "Buyer",
+                                "billing_email": "happy-buyer@example.test",
+                                "billing_address_1": "20 Checkout Way",
+                                "billing_city": "New York",
+                                "billing_state": "NY",
+                                "billing_postcode": "10001",
+                                "billing_country": "US",
+                                "ship_to_different": "no",
+                                "agree_terms": "yes",
+                                "billing_company_name": "",
+                                "billing_legal_registration_id": "",
+                                "shipping_country": "US",
+                                "shipping_address_1": "20 Checkout Way",
+                                "shipping_address_2": "",
+                                "shipping_city": "New York",
+                                "shipping_state": "NY",
+                                "shipping_postcode": "10001",
+                                "shipping_phone": "",
+                                "shipping_label": "",
+                                "shipping_company_name": "",
+                                "shipping_vat_number": "",
+                                "shipping_legal_registration_id": "",
+                                "shipping_full_name": "Happy Buyer"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/order_created",
+                    "args": [
+                        {
+                            "order": "FluentCart\\App\\Models\\Order",
+                            "prev_order": null,
+                            "customer": "FluentCart\\App\\Models\\Customer",
+                            "transaction": "FluentCart\\App\\Models\\OrderTransaction"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/product_stock_changed",
+                    "args": [
+                        {
+                            "post_ids": [
+                                "{id}"
+                            ],
+                            "other_info": null
+                        }
+                    ]
+                }
+            ],
+            "response": {
+                "status": "success",
+                "message": "Order placed through wp-browser checkout stub",
+                "redirect_to": "{home}?method=wp_browser_stub&trx_hash={hash}&fct_redirect=yes"
+            }
+        }
+    },
+    "hook_order_free": {
+        "status": 200,
+        "body": {
+            "hooks": [
+                {
+                    "hook": "fluent_cart/checkout/validate_before_process",
+                    "args": [
+                        true,
+                        {
+                            "fct_cart_hash": "{hash}",
+                            "billing_full_name": "Happy Buyer",
+                            "billing_first_name": "Happy",
+                            "billing_last_name": "Buyer",
+                            "billing_email": "happy-buyer@example.test",
+                            "billing_address_1": "20 Checkout Way",
+                            "billing_city": "New York",
+                            "billing_state": "NY",
+                            "billing_postcode": "10001",
+                            "billing_country": "US",
+                            "ship_to_different": "no",
+                            "agree_terms": "yes"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/checkout/validate_data",
+                    "args": [
+                        [],
+                        {
+                            "data": {
+                                "fct_cart_hash": "{hash}",
+                                "billing_full_name": "Happy Buyer",
+                                "billing_first_name": "Happy",
+                                "billing_last_name": "Buyer",
+                                "billing_email": "happy-buyer@example.test",
+                                "billing_address_1": "20 Checkout Way",
+                                "billing_city": "New York",
+                                "billing_state": "NY",
+                                "billing_postcode": "10001",
+                                "billing_country": "US",
+                                "ship_to_different": "no",
+                                "agree_terms": "yes",
+                                "billing_company_name": "",
+                                "billing_legal_registration_id": "",
+                                "shipping_country": "US",
+                                "shipping_address_1": "20 Checkout Way",
+                                "shipping_address_2": "",
+                                "shipping_city": "New York",
+                                "shipping_state": "NY",
+                                "shipping_postcode": "10001",
+                                "shipping_phone": "",
+                                "shipping_label": "",
+                                "shipping_company_name": "",
+                                "shipping_vat_number": "",
+                                "shipping_legal_registration_id": "",
+                                "shipping_full_name": "Happy Buyer"
+                            },
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/default_payment_method_for_zero_payment",
+                    "args": [
+                        "offline_payment",
+                        []
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/checkout/order_shipping_charge",
+                    "args": [
+                        0,
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/cart/cart_data_items_updated",
+                    "args": [
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart",
+                            "scope": "payment_method_fee_recalculate"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/cart/tax_behavior",
+                    "args": [
+                        0,
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/cart/shipping_total",
+                    "args": [
+                        0,
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/checkout/before_order_processing",
+                    "args": [
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/order/after_items_calculated",
+                    "args": [
+                        {
+                            "order": "FluentCart\\App\\Models\\Order",
+                            "cart": "FluentCart\\App\\Models\\Cart",
+                            "cart_items": [
+                                {
+                                    "id": "{id}",
+                                    "post_id": "{id}",
+                                    "fulfillment_type": "digital",
+                                    "other_info": {
+                                        "payment_type": "onetime",
+                                        "item_attributes": []
+                                    },
+                                    "quantity": 1,
+                                    "price": 0,
+                                    "unit_price": 0,
+                                    "line_total": 0,
+                                    "subtotal": 0,
+                                    "line_total_formatted": "&#36;0.00",
+                                    "object_id": "{id}",
+                                    "title": "Default",
+                                    "post_title": "{post_title}",
+                                    "coupon_discount": 0,
+                                    "cost": 0,
+                                    "featured_media": "{home}/wp-content/plugins/fluent-cart/assets/images/product-placeholder.webp",
+                                    "view_url": "{view_url}",
+                                    "variation_type": "simple",
+                                    "is_custom": false,
+                                    "bundle_child_ids": [],
+                                    "child_variants": [],
+                                    "variation_display_title": "Default"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/checkout/prepare_other_data",
+                    "args": [
+                        {
+                            "cart": "FluentCart\\App\\Models\\Cart",
+                            "order": "FluentCart\\App\\Models\\Order",
+                            "prev_order": null,
+                            "request_data": {
+                                "fct_cart_hash": "{hash}",
+                                "billing_full_name": "Happy Buyer",
+                                "billing_first_name": "Happy",
+                                "billing_last_name": "Buyer",
+                                "billing_email": "happy-buyer@example.test",
+                                "billing_address_1": "20 Checkout Way",
+                                "billing_city": "New York",
+                                "billing_state": "NY",
+                                "billing_postcode": "10001",
+                                "billing_country": "US",
+                                "ship_to_different": "no",
+                                "agree_terms": "yes",
+                                "billing_company_name": "",
+                                "billing_legal_registration_id": "",
+                                "shipping_country": "US",
+                                "shipping_address_1": "20 Checkout Way",
+                                "shipping_address_2": "",
+                                "shipping_city": "New York",
+                                "shipping_state": "NY",
+                                "shipping_postcode": "10001",
+                                "shipping_phone": "",
+                                "shipping_label": "",
+                                "shipping_company_name": "",
+                                "shipping_vat_number": "",
+                                "shipping_legal_registration_id": "",
+                                "shipping_full_name": "Happy Buyer"
+                            },
+                            "validated_data": {
+                                "fct_cart_hash": "{hash}",
+                                "billing_full_name": "Happy Buyer",
+                                "billing_first_name": "Happy",
+                                "billing_last_name": "Buyer",
+                                "billing_email": "happy-buyer@example.test",
+                                "billing_address_1": "20 Checkout Way",
+                                "billing_city": "New York",
+                                "billing_state": "NY",
+                                "billing_postcode": "10001",
+                                "billing_country": "US",
+                                "ship_to_different": "no",
+                                "agree_terms": "yes",
+                                "billing_company_name": "",
+                                "billing_legal_registration_id": "",
+                                "shipping_country": "US",
+                                "shipping_address_1": "20 Checkout Way",
+                                "shipping_address_2": "",
+                                "shipping_city": "New York",
+                                "shipping_state": "NY",
+                                "shipping_postcode": "10001",
+                                "shipping_phone": "",
+                                "shipping_label": "",
+                                "shipping_company_name": "",
+                                "shipping_vat_number": "",
+                                "shipping_legal_registration_id": "",
+                                "shipping_full_name": "Happy Buyer"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/order_created",
+                    "args": [
+                        {
+                            "order": "FluentCart\\App\\Models\\Order",
+                            "prev_order": null,
+                            "customer": "FluentCart\\App\\Models\\Customer",
+                            "transaction": "FluentCart\\App\\Models\\OrderTransaction"
+                        }
+                    ]
+                },
+                {
+                    "hook": "fluent_cart/product_stock_changed",
+                    "args": [
+                        {
+                            "post_ids": [
+                                "{id}"
+                            ],
+                            "other_info": null
+                        }
+                    ]
+                }
+            ],
+            "response": {
+                "status": "success",
+                "message": "Order has been placed successfully",
+                "redirect_to": "{home}?method=offline_payment&trx_hash={hash}&fct_redirect=yes"
+            }
+        }
+    },
+    "inactive_pay_method": {
+        "status": 423,
+        "body": {
+            "status": "failed",
+            "message": "Selected payment method Cash is not active!",
+            "data": []
+        }
+    },
+    "invalid_email": {
+        "status": 200,
+        "body": {
+            "status": "failed",
+            "errors": {
+                "billing_email": {
+                    "invalid": "Email must be a valid email address."
+                }
+            }
+        }
+    },
+    "invoice_already_paid": {
+        "status": 200,
+        "body": {
+            "status": "failed",
+            "message": "This invoice is already paid by another order."
+        }
+    },
+    "locked_cart_paid_order": {
+        "status": 200,
+        "body": {
+            "status": "failed",
+            "message": "You have already completed this order."
+        }
+    },
+    "pay_method_hidden": {
+        "status": 423,
+        "body": {
+            "status": "failed",
+            "message": "This payment method is not available for this order. Please choose another payment method!",
+            "data": []
+        }
+    },
+    "payable_without_pay_method": {
+        "status": 423,
+        "body": {
+            "status": "failed",
+            "message": "Some prices in your cart have changed. Please review your order and place it again.",
+            "reload": true
+        }
+    },
+    "paypal": {
+        "status": 200,
+        "body": {
+            "nextAction": "paypal",
+            "actionName": "custom",
+            "status": "success",
+            "data": {
+                "order": {
+                    "uuid": "{order_uuid}"
+                },
+                "transaction": {
+                    "uuid": "{hash}"
+                }
+            },
+            "message": "Order has been placed successfully",
+            "custom_payment_url": "{home}/?fluent-cart=custom_checkout&order_hash={order_uuid}",
+            "response": {
+                "paypalOrderId": "PPSNAPSHOT"
+            }
+        }
+    },
+    "prices_changed": {
+        "status": 423,
+        "body": {
+            "status": "failed",
+            "message": "Some prices in your cart have changed. Please review your order and place it again.",
+            "reload": true
+        }
+    },
+    "quantity_overflow": {
+        "status": 422,
+        "body": {
+            "status": "failed",
+            "message": "Please enter a product quantity between 1 and 100000."
+        }
+    },
+    "rate_limited": {
+        "status": 429,
+        "body": {
+            "message": "Too many requests. Please try again after some time."
+        }
+    },
+    "stripe_onsite": {
+        "status": 200,
+        "body": {
+            "status": "success",
+            "nextAction": "stripe",
+            "actionName": "custom",
+            "message": "Order has been placed successfully",
+            "response": {
+                "id": "pi_snapshot",
+                "object": "payment_intent",
+                "status": "requires_payment_method",
+                "client_secret": "pi_snapshot_secret"
+            },
+            "payment_args": {
+                "client_reference_id": "{order_uuid}",
+                "amount": 3100,
+                "currency": "usd",
+                "description": "FluentCart Functional Tests #",
+                "customer_email": null,
+                "success_url": "{home}?method=stripe&trx_hash={hash}&fct_redirect=yes",
+                "gateway_return_url": "{home}/?fluent-cart=fct_stripe_onsite_return&trx_hash={hash}",
+                "trx_hash": "{hash}",
+                "custom_payment_url": "{home}/?fluent-cart=custom_checkout&order_hash={order_uuid}",
+                "public_key": ""
+            },
+            "fc_customer": {
+                "name": "Happy Buyer",
+                "email": "happy-buyer@example.test",
+                "address_1": "20 Checkout Way",
+                "address_2": null,
+                "city": "New York",
+                "state": "NY",
+                "postcode": "10001",
+                "country": "US"
+            }
+        }
+    },
+    "stub_success": {
+        "status": 200,
+        "body": {
+            "status": "success",
+            "message": "Order placed through wp-browser checkout stub",
+            "redirect_to": "{home}?method=wp_browser_stub&trx_hash={hash}&fct_redirect=yes"
+        }
+    },
+    "unavailable_product": {
+        "status": 422,
+        "body": {
+            "message": "[Default] is not available."
+        }
+    },
+    "unknown_pay_method": {
+        "status": 423,
+        "body": {
+            "status": "failed",
+            "message": "No valid payment method found!",
+            "data": []
+        }
+    },
+    "validate_before_process": {
+        "status": 403,
+        "body": {
+            "status": "failed",
+            "code": "snapshot_refused",
+            "message": "Refused by snapshot filter"
+        }
+    }
+}

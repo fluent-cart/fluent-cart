@@ -173,7 +173,7 @@ class ShopAppRenderer
                 "is_meta"     => false,
                 "label"       => is_array($priceRange) && !empty($priceRange['label'])
                     ? $priceRange['label']
-                    : "Price",
+                    : __('Price', 'fluent-cart'),
                 "enabled"     => true,
             ];
         }
@@ -717,11 +717,12 @@ class ShopAppRenderer
             </div>
 
             <div class="fct-shop-per-page-selector">
-                <label for="fct-per-page-select" class="screen-reader-text">
+                <?php $perPageId = RenderHelper::uniqueId('fct-per-page-select'); ?>
+                <label for="<?php echo esc_attr($perPageId); ?>" class="screen-reader-text">
                     <?php echo esc_html__('Items per page', 'fluent-cart'); ?>
                 </label>
                 <select
-                        id="fct-per-page-select"
+                        id="<?php echo esc_attr($perPageId); ?>"
                         name="per_page"
                         data-fluent-cart-shop-app-paginator-per-page-selector=""
                         aria-label="<?php echo esc_attr__('Select number of items per page', 'fluent-cart'); ?>">

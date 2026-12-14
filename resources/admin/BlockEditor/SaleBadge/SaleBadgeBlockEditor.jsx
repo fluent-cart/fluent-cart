@@ -26,10 +26,9 @@ const computeSaleInfo = (product, priceSource) => {
     }
 
     if (priceSource === 'default_variant') {
-        const defaultVariantId = product?.detail?.default_variation_id;
-        const variant = defaultVariantId
-            ? (product.variants.find(v => v.id === defaultVariantId) || product.variants[0])
-            : product.variants[0];
+        // The variant the product page starts on, as the server names it in every editor payload.
+        const startId = String(product.starting_variation_id || product.detail?.default_variation_id || '');
+        const variant = product.variants.find(v => String(v.id) === startId) || product.variants[0];
 
         if (variant && variant.compare_price > variant.item_price && variant.compare_price > 0) {
             return {

@@ -3,9 +3,9 @@
 namespace FluentCart\App\Modules\Templating\Bricks;
 
 use Bricks\Frontend;
-use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Modules\Templating\AssetLoader;
 use FluentCart\App\Services\Renderer\ProductCardLayoutPresets;
+use FluentCart\App\Services\Renderer\ProductRenderer;
 use FluentCart\Framework\Support\Arr;
 
 class BricksHelper
@@ -134,11 +134,8 @@ class BricksHelper
         $discountPercent = 0;
 
         if ($priceSource === 'default_variant') {
-            $defaultVariantId = $product->detail->default_variation_id ?? null;
-
-            $variant = $defaultVariantId
-                ? ($product->variants->firstWhere('id', $defaultVariantId) ?? $product->variants->first())
-                : $product->variants->first();
+            // The variant the product page starts on.
+            $variant = ProductRenderer::startingVariant($product);
 
             if ($variant && $variant->compare_price > $variant->item_price && $variant->compare_price > 0) {
                 $isOnSale = true;
@@ -195,8 +192,7 @@ class BricksHelper
             return '';
         }
 
-        $isOutOfStock = $product->detail->stock_availability === Helper::OUT_OF_STOCK;
-        if (!$isOutOfStock) {
+        if ($product->stockAllowsSale()) {
             return '';
         }
 

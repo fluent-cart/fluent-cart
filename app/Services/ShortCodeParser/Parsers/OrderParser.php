@@ -10,6 +10,7 @@ use FluentCart\App\Models\Order;
 use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\PaymentMethods\Core\GatewayManager;
 use FluentCart\App\Modules\Tax\TaxModule;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Services\DateTime\DateFormatter;
 use FluentCart\App\Services\Email\EmailDirection;
@@ -166,6 +167,10 @@ class OrderParser extends BaseParser
             return (string) ($amount / 100);
         }
 
+        if ($accessor === 'custom_fields' || Str::startsWith($accessor, 'custom_field.')) {
+            return $this->getCustomFieldAnswers($accessor);
+        }
+
         // $html parsers
         $htmlParsers = [
             'order.download_details',
@@ -191,9 +196,17 @@ class OrderParser extends BaseParser
             }
 
             if ($code === 'order.subscription_details') {
-                if ($order->subscriptions && $order->subscriptions->count() > 0) {
+                $subscriptions = $order->subscriptions;
+                // A renewal order has neither the subscription nor the checkout timezone
+                // for its dates; the order it renews has both. empty(): the email
+                // preview's sample order has no parentOrder.
+                if ((!$subscriptions || $subscriptions->isEmpty()) && !empty($order->parentOrder)) {
+                    $order = $order->parentOrder;
+                    $subscriptions = $order->subscriptions;
+                }
+                if ($subscriptions && $subscriptions->count() > 0) {
                     return \FluentCart\App\App::make('view')->make('invoice.parts.subscription_items', [
-                        'subscriptions' => $order->subscriptions,
+                        'subscriptions' => $subscriptions,
                         'order'         => $order
                     ]);
                 }
@@ -251,6 +264,30 @@ class OrderParser extends BaseParser
 
 
         return $this->get($accessor, $code);
+    }
+
+    /**
+     * custom_fields: the public answers as an email table. custom_field.<name>: one answer as escaped text,
+     * hidden ones included because the admin placed that code on purpose; file answers never.
+     */
+    private function getCustomFieldAnswers(string $accessor): string
+    {
+        $answers = $this->order instanceof Order ? $this->order->getMeta('custom_fields_data') : [];
+        $answers = is_array($answers) ? $answers : [];
+
+        if ($accessor === 'custom_fields') {
+            $public = CheckoutCustomFieldService::getCustomerAnswers($answers);
+
+            return $public ? (string) \FluentCart\App\App::make('view')->make('emails.parts.custom_fields', [
+                'answers' => $public,
+            ]) : '';
+        }
+
+        $answer = $answers[substr($accessor, strlen('custom_field.'))] ?? null;
+
+        // Templates render as HTML (body, PDF, Pro email blocks), so long text keeps its lines as <br>, like the table.
+        // Uploaded files are for the store only.
+        return is_array($answer) && ($answer['type'] ?? '') !== 'file' ? nl2br(esc_html(CheckoutCustomFieldService::getAnswerText($answer))) : '';
     }
 
     public function shouldParseAddress($accessor): bool

@@ -6,20 +6,21 @@ use FluentCart\Api\StoreSettings;
 use FluentCart\App\Listeners\Order\OrderPaid;
 use FluentCart\App\Models\Customer;
 use FluentCart\App\Services\AuthService;
+use FluentCart\App\Services\CustomerIdentity\CustomerMerger;
 use lucatume\WPBrowser\TestCase\WPTestCase;
 use Tests\Support\Factory\CustomerFactory;
 use Tests\Support\Factory\OrderFactory;
 use Tests\Support\Factory\WPUserFactory;
 use Tests\Support\Traits\RequiresEmailVerification;
+use Tests\Support\Traits\SimulatesRecoveryStorage;
 
 /**
- * Accounts created from a customer are registered the same way whatever the
- * verification setting or database engine. With verification not required,
- * the new account is also linked to that customer.
+ * Registration reports success only when the customer is linked safely.
  */
 class CheckoutAccountLinkingTest extends WPTestCase
 {
     use RequiresEmailVerification;
+    use SimulatesRecoveryStorage;
 
     private $engineFilter;
 
@@ -32,6 +33,7 @@ class CheckoutAccountLinkingTest extends WPTestCase
 
     protected function tearDown(): void
     {
+        $this->restoreRecoveryEngine();
         if ($this->engineFilter) {
             remove_filter('query', $this->engineFilter);
             $this->engineFilter = null;
@@ -57,29 +59,56 @@ class CheckoutAccountLinkingTest extends WPTestCase
 
     public function storageWithoutTransactions(): array
     {
-        return ['MyISAM users table' => ['myisam'], 'unreadable engine metadata' => ['unreadable']];
+        return [
+            'MyISAM users table' => ['users'],
+            'MyISAM customer table' => ['fct_customers'],
+            'MyISAM alias table' => ['fct_meta'],
+            'unreadable engine metadata' => ['unreadable'],
+        ];
     }
 
     /** @dataProvider storageWithoutTransactions */
-    public function test_account_creation_does_not_depend_on_the_database_engine(string $storage): void
+    public function test_account_creation_refuses_unsafe_linking_storage_before_creating_a_user(string $storage): void
     {
         global $wpdb;
-        $users = $wpdb->users;
-        $this->engineFilter = function ($query) use ($storage, $users) {
+        $table = $storage === 'users' ? $wpdb->users : $wpdb->prefix . $storage;
+        $this->engineFilter = function ($query) use ($storage, $table) {
             if (stripos($query, 'information_schema.TABLES') === false) {
                 return $query;
             }
             return $storage === 'unreadable'
                 ? $query . ' AND 1 = 0'
-                : str_replace('SELECT ENGINE FROM', "SELECT CASE WHEN TABLE_NAME = '" . esc_sql($users) . "' THEN 'MyISAM' ELSE ENGINE END FROM", $query);
+                : str_replace('SELECT TABLE_NAME, ENGINE FROM', "SELECT TABLE_NAME, CASE WHEN TABLE_NAME = '" . esc_sql($table) . "' THEN 'MyISAM' ELSE ENGINE END AS ENGINE FROM", $query);
         };
         add_filter('query', $this->engineFilter);
         $customer = (new CustomerFactory())->create(['email' => 'engine-' . $storage . '@example.test']);
 
         $userId = AuthService::createUserFromCustomer($customer, false);
 
-        $this->assertIsInt($userId, is_wp_error($userId) ? $userId->get_error_message() : 'Registration must return the new user ID.');
-        $this->assertSame($userId, (int) $customer->fresh()->user_id, 'The account must be linked on any storage engine.');
+        $this->assertWPError($userId, 'Registration must report unsupported linking storage.');
+        $this->assertFalse(email_exists($customer->email), 'Known unsafe storage must not leave a new unlinked account.');
+        $this->assertEmpty($customer->fresh()->user_id, 'Rejected registration leaves the customer unchanged.');
+    }
+
+    /** @dataProvider recoveryOnlyTables */
+    public function test_registration_links_customers_when_only_recovery_storage_is_unsupported(string $suffix): void
+    {
+        global $wpdb;
+        $customer = (new CustomerFactory())->create();
+        $order = (new OrderFactory())->create(['customer_id' => $customer->id]);
+        $this->reportRecoveryEngine($wpdb->prefix . $suffix);
+        $this->assertFalse(CustomerMerger::supportsTransactions(), 'The fixture blocks full history recovery.');
+
+        $userId = AuthService::createUserFromCustomer($customer, false);
+
+        $this->assertIsInt($userId, 'An unrelated recovery table must not block ordinary registration.');
+        $this->assertSame($userId, (int) $customer->fresh()->user_id, 'Registration links the buyer to the purchased profile.');
+        $this->assertSame((int) $customer->id, (int) $order->fresh()->customer_id, 'The purchase stays on its original customer.');
+    }
+
+    public function recoveryOnlyTables(): array
+    {
+        return [['fct_orders'], ['fct_subscriptions'], ['fct_activity'], ['usermeta'], ['options']];
     }
 
     public function test_registration_listeners_see_the_linked_customer(): void
@@ -112,7 +141,7 @@ class CheckoutAccountLinkingTest extends WPTestCase
 
         $userId = AuthService::createUserFromCustomer($customer, false);
 
-        $this->assertIsInt($userId, 'The account must still be created.');
+        $this->assertWPError($userId, 'Registration must not report success when the customer belongs to another account.');
         $this->assertSame($otherId, (int) $customer->fresh()->user_id, 'Another account\'s customer must keep its owner.');
     }
 
@@ -130,8 +159,25 @@ class CheckoutAccountLinkingTest extends WPTestCase
             remove_filter('wp_pre_insert_user_data', $editEmail);
         }
 
-        $this->assertIsInt($userId, 'The account for the old address must still be created.');
+        $this->assertWPError($userId, 'Registration must report the rejected customer link.');
+        $this->assertSame('customer_link_failed', $userId->get_error_code(), 'The caller receives a linking failure, not a registration success.');
+        $this->assertNotFalse(email_exists('before-edit@example.test'), 'The error must not silently delete an account whose registration hooks already ran.');
         $this->assertEmpty($customer->fresh()->user_id, 'A customer now identified by another email must not be linked.');
+    }
+
+    public function test_paid_checkout_reports_blocked_linking_instead_of_logging_success(): void
+    {
+        global $wpdb;
+        $customer = (new CustomerFactory())->create();
+        $order = (new OrderFactory())->create(['customer_id' => $customer->id, 'config' => ['create_account_after_paid' => 'yes']]);
+        $this->reportRecoveryEngine($wpdb->users);
+
+        OrderPaid::maybeCreateUser($order);
+
+        $this->assertFalse(email_exists($customer->email), 'Checkout must not create an account it cannot safely link.');
+        $this->assertEmpty($customer->fresh()->user_id, 'Failed registration preserves the purchased profile.');
+        $this->assertSame(1, $order->activities()->where('title', 'User creation failed')->count(), 'Checkout records the registration failure.');
+        $this->assertSame(0, $order->activities()->where('title', 'User created successfully')->count(), 'Checkout must not log a false success.');
     }
 
     public function test_the_stored_email_is_compared_case_insensitively(): void

@@ -151,6 +151,12 @@ class RenewalController extends Controller
             ], 400);
         }
 
+        if ((int) $order->total_amount <= 0) {
+            return $this->sendError([
+                'message' => __('Nothing is due on this invoice.', 'fluent-cart')
+            ], 400);
+        }
+
         $subscription = $order->parentOrder ? $order->parentOrder->subscriptions()->first() : null;
 
         // A system invoice flips to PENDING on its first failed auto-charge attempt

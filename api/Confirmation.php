@@ -2,10 +2,8 @@
 
 namespace FluentCart\Api;
 
-use FluentCart\App\App;
 use FluentCart\App\CPT\Pages;
 use FluentCart\App\Helpers\Helper as HelperService;
-use FluentCart\App\Vite;
 use FluentCart\Framework\Support\Arr;
 
 class Confirmation
@@ -28,19 +26,9 @@ class Confirmation
     {
         $defaults = static::fields();
 
-        $template = "fluent_cart_order_created_template";
-        ob_start();
-        $defaultBannerImage = Vite::getAssetUrl('images/email-template/email-banner.png');
-
-        App::make('view')->render('emails.' . $template, [
-            'default_banner_image' => $defaultBannerImage,
-        ]);
-        $view = ob_get_clean();
-
-
         $defaultSettings = [
             'confirmation_type' => 'same_page',
-            'message_to_show' => $view
+            'message_to_show' => ''
         ];
 
         foreach (array_keys($defaults) as $index => $key) {
@@ -107,9 +95,15 @@ class Confirmation
             $settings['message_to_show'] = wp_kses_post($settings['message_to_show']);
         }
         $settings = Helper::sanitize($settings, static::fields());
-        (new StoreSettings())->set('receipt_page_id', Arr::get($settings,'confirmation_page_id'));
-        unset($settings['confirmation_page_id']);
-        return fluent_cart_update_option($this->confirmationHandler, $settings);
+
+        // Only a sent page changes the receipt page; an explicit empty value still clears it
+        if (array_key_exists('confirmation_page_id', $settings)) {
+            (new StoreSettings())->set('receipt_page_id', $settings['confirmation_page_id']);
+            unset($settings['confirmation_page_id']);
+        }
+
+        $saved = fluent_cart_get_option($this->confirmationHandler, []);
+        return fluent_cart_update_option($this->confirmationHandler, array_merge(is_array($saved) ? $saved : [], $settings));
     }
 
     public function getContent()

@@ -1,20 +1,15 @@
 import blocktranslate from "@/BlockEditor/BlockEditorTranslator";
-import apiFetch from "@wordpress/api-fetch";
-import {addQueryArgs} from "@wordpress/url";
 import InspectorSettings from "@/BlockEditor/ProductSku/Components/InspectorSettings";
-import ErrorBoundary from "@/BlockEditor/Components/ErrorBoundary";
-import {useSingleProductData} from "@/BlockEditor/ShopApp/Context/SingleProductContext";
+import {useInsideProductReviews, useReviewBlockProduct} from "@/BlockEditor/ProductReviews/Components/reviewBlockShared";
 import {Sku} from "@/BlockEditor/Icons";
-import safeProductId from '../Components/safeProductId.js';
+import PartStyleSettings from "@/BlockEditor/Components/PartStyleSettings";
 
 const {useBlockProps} = wp.blockEditor;
 const {registerBlockType} = wp.blocks;
-const {useEffect, useState, useMemo} = wp.element;
-const {useSelect} = wp.data;
-const {store: blockEditorStore} = wp.blockEditor;
+const {useEffect, useState} = wp.element;
+const ServerSideRender = wp.serverSideRender;
 
 const blockEditorData = window.fluent_cart_product_sku_data;
-const rest = window['fluentCartRestVars'].rest;
 
 registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
     apiVersion: 3,
@@ -55,128 +50,82 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
             type: 'string',
             default: '-',
         },
+        label_color: {type: 'string', default: ''},
+        label_font_size: {type: 'string', default: ''},
+        value_color: {type: 'string', default: ''},
+        value_font_size: {type: 'string', default: ''},
     },
     edit: ({attributes, setAttributes, clientId}) => {
-        const blockProps = useBlockProps({
-            className: 'fct-product-sku',
-        });
+        const blockProps = useBlockProps();
+        const insideParent = useInsideProductReviews(clientId);
+        const {selectedProduct, setSelectedProduct} = useReviewBlockProduct(attributes, insideParent);
 
-        const [selectedProduct, setSelectedProduct] = useState({});
         const [selectedVariations, setSelectedVariations] = useState({});
 
-        const singleProductData = useSingleProductData();
-
-        const isInsideProductInfo = useSelect((select) => {
-            const {getBlockParents, getBlockName} = select(blockEditorStore);
-            const parents = getBlockParents(clientId);
-            return parents.some((parentId) => {
-                const name = getBlockName(parentId);
-                return [
-                    'fluent-cart/product-info',
-                    'fluent-cart/products',
-                    'fluent-cart/shopapp-product-container',
-                    'fluent-cart/shopapp-product-loop',
-                    'fluent-cart/product-carousel',
-                ].includes(name);
-            });
-        }, [clientId]);
-
+        // Records placement only, so no Undo step.
         useEffect(() => {
-            setAttributes({
-                inside_product_info: isInsideProductInfo ? 'yes' : 'no',
-                ...(!isInsideProductInfo ? {query_type: 'custom'} : {})
-            });
-        }, [isInsideProductInfo]);
+            const inside = insideParent ? 'yes' : 'no';
+            const custom = !insideParent && attributes.query_type !== 'custom';
+            if (attributes.inside_product_info !== inside || custom) {
+                wp.data.dispatch('core/block-editor').__unstableMarkNextChangeAsNotPersistent?.();
+                setAttributes({inside_product_info: inside, ...(custom ? {query_type: 'custom'} : {})});
+            }
+        }, [insideParent, attributes.inside_product_info, attributes.query_type]);
 
-        // Fetch product for standalone mode (restores state on page reload)
+        // A block moved into a parent takes the parent's product; the hidden picker could not clear these.
         useEffect(() => {
-            if (isInsideProductInfo) return;
-            if (!attributes.product_id) return;
+            if (insideParent && (attributes.variant_id || attributes.product_id)) {
+                setAttributes({variant_id: '', product_id: ''});
+            }
+        }, [insideParent, attributes.variant_id, attributes.product_id]);
 
-            apiFetch({
-                path: addQueryArgs(rest.url + '/products/' + safeProductId(attributes.product_id), {
-                    // Screen key, not a relation name — ProductController::allowedWiths()
-                    // owns what it resolves to (detail + variants).
-                    with: ['block_product_detail']
-                }),
-                headers: {
-                    'X-WP-Nonce': rest.nonce
-                },
-            }).then((response) => {
-                const product = response.product || {};
-                setSelectedProduct(product);
-
-                // Restore selectedVariations state from saved variant_id
-                if (attributes.variant_id && product.variants?.length) {
-                    const variantId = String(attributes.variant_id);
-                    const variant = product.variants.find(v => String(v.id) === variantId);
-                    if (variant) {
-                        setSelectedVariations({[variantId]: variant});
-                    }
-                }
-            });
-        }, [attributes.product_id]);
-
-        // Inside product info: use context product
+        // Restores the picker's chip from the saved variation once the product has loaded.
         useEffect(() => {
-            if (singleProductData?.product) {
-                setSelectedProduct(singleProductData.product);
-            }
-        }, [singleProductData?.product]);
+            const saved = attributes.variant_id
+                ? selectedProduct?.variants?.find((variant) => String(variant.id) === String(attributes.variant_id))
+                : null;
+            setSelectedVariations(saved ? {[saved.id]: saved} : {});
+        }, [selectedProduct, attributes.variant_id]);
 
-        // Compute SKU for editor preview
-        const sku = useMemo(() => {
-            // Standalone mode: use the specific selected variation
-            if (!isInsideProductInfo && attributes.variant_id) {
-                const variantId = String(attributes.variant_id);
-                const variant = Object.values(selectedVariations).find(v => String(v.id) === variantId);
-                if (variant?.sku) return variant.sku;
-
-                // Fallback: look in product variants
-                const product = selectedProduct?.variants ? selectedProduct : null;
-                if (product?.variants?.length) {
-                    const found = product.variants.find(v => String(v.id) === variantId);
-                    if (found?.sku) return found.sku;
-                }
-            }
-
-            // Inside product info: use default variant from product context
-            const product = selectedProduct?.variants ? selectedProduct : singleProductData?.product;
-            if (product?.variants?.length) {
-                const defaultVariantId = product?.detail?.default_variation_id;
-                const variant = defaultVariantId
-                    ? (product.variants.find(v => v.id === defaultVariantId) || product.variants[0])
-                    : product.variants[0];
-                return variant?.sku || '';
-            }
-            return '';
-        }, [selectedProduct, selectedVariations, singleProductData?.product, attributes.variant_id, isInsideProductInfo]);
+        // The preview request has no parent block around it, so ask for the product the editor already knows.
+        const previewAttributes = selectedProduct?.ID
+            ? {...attributes, query_type: 'custom', product_id: selectedProduct.ID, inside_product_info: 'no'}
+            : attributes;
 
         return (
             <div {...blockProps}>
-                <ErrorBoundary>
-                    <InspectorSettings
-                        attributes={attributes}
-                        setAttributes={setAttributes}
-                        selectedProduct={selectedProduct}
-                        setSelectedProduct={setSelectedProduct}
-                        selectedVariations={selectedVariations}
-                        setSelectedVariations={setSelectedVariations}
-                        sku={sku}
-                        isInsideProductInfo={isInsideProductInfo}
-                    />
+                <PartStyleSettings
+                    attributes={attributes}
+                    setAttributes={setAttributes}
+                    clientId={clientId}
+                    colors={[
+                        [blocktranslate('Label'), 'label_color'],
+                        [blocktranslate('Value'), 'value_color'],
+                    ]}
+                    sizes={[
+                        [blocktranslate('Label'), 'label_font_size'],
+                        [blocktranslate('Value'), 'value_font_size'],
+                    ]}
+                />
+                <InspectorSettings
+                    attributes={attributes}
+                    setAttributes={setAttributes}
+                    selectedProduct={selectedProduct}
+                    setSelectedProduct={setSelectedProduct}
+                    selectedVariations={selectedVariations}
+                    setSelectedVariations={setSelectedVariations}
+                    isInsideProductInfo={insideParent}
+                />
 
-                    <div className="fct-product-sku__preview">
-                        {attributes.show_label && (
-                            <span className="fct-product-sku__label">
-                                {attributes.label || blocktranslate('SKU:')}{' '}
-                            </span>
-                        )}
-                        <span className="fct-product-sku__value">
-                            {sku || blocktranslate('N/A')}
-                        </span>
-                    </div>
-                </ErrorBoundary>
+                {/* Design styles already sit on blockProps; skip them in the markup so they are not applied twice. */}
+                <ServerSideRender
+                    block={blockEditorData.slug + '/' + blockEditorData.name}
+                    attributes={previewAttributes}
+                    skipBlockSupportAttributes
+                    EmptyResponsePlaceholder={() => (
+                        <div>{blocktranslate('Pick a product with a SKU to show it here.')}</div>
+                    )}
+                />
             </div>
         );
     },

@@ -1,0 +1,169 @@
+// Child combinators keep a Tabs block nested in a tab from reacting to its parent's open tab.
+.fct-tabs {
+  // The block's own width picks tabs or accordion, so a narrow column on a wide screen gets the accordion.
+  container: fct-tabs / inline-size;
+  // Size containment drops the content width, so a flex parent could shrink the block to 0.
+  // Basis 0 keeps it beside its neighbour in a Row; width: 100% fills a Stack and normal flow.
+  flex: 1 1 0;
+  width: 100%;
+
+  // Tabs: all titles in one row that scrolls sideways when they do not fit.
+  > .fct-tabs__nav {
+    // The titles' offsetLeft (for the sliding bar) is from this row.
+    position: relative;
+    display: flex;
+    column-gap: 16px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    // An inset shadow, not a border, so the open title's underline paints over it and is not clipped by the scroll.
+    box-shadow: inset 0 -1px 0 color-mix(in srgb, currentColor 20%, transparent);
+  }
+
+  > .fct-tabs__nav > .fct-tabs__nav-item {
+    flex: none;
+    // A title of several blocks (an icon and text) sits on one line.
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    // Side padding keeps the focus ring (drawn inside, so the scroll does not clip it) off the text.
+    padding: 10px 4px;
+    white-space: nowrap;
+    border-bottom: 2px solid transparent;
+
+    :is(p, h1, h2, h3, h4, h5, h6, figure) {
+      margin: 0;
+    }
+
+    &.is-active {
+      border-bottom-color: currentColor;
+    }
+  }
+
+  // The script adds role="button"; without it a title does nothing, so it should not look clickable.
+  > .fct-tabs__nav > .fct-tabs__nav-item[role="button"],
+  > .fct-tab > .fct-tab__header[role="button"] {
+    cursor: pointer;
+  }
+
+  // The open title's underline as one bar: the script shows it and slides it to the title opened.
+  // Without the script it stays hidden and each title keeps its own underline.
+  > .fct-tabs__nav > .fct-tabs__nav-bar {
+    display: none;
+  }
+
+  > .fct-tabs__nav.fct-tabs__nav--slide {
+    > .fct-tabs__nav-item.is-active {
+      border-bottom-color: transparent;
+    }
+
+    > .fct-tabs__nav-bar {
+      display: block;
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      // A border, not a background, so it still shows in Windows High Contrast.
+      border-top: 2px solid;
+      transition: transform 0.25s ease, width 0.25s ease;
+      pointer-events: none;
+    }
+
+    // A row that was hidden (accordion, a closed outer tab) gets its bar in place, not sliding.
+    > .fct-tabs__nav-bar.is-still {
+      transition: none;
+    }
+  }
+
+  > .fct-tabs__nav > .fct-tabs__nav-item:focus-visible,
+  > .fct-tab > .fct-tab__header:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+  }
+
+  > .fct-tab > .fct-tab__header {
+    padding: 10px 0;
+
+    :is(p, h1, h2, h3, h4, h5, h6, figure) {
+      margin: 0;
+    }
+  }
+
+  > .fct-tab > .fct-tab__content {
+    display: none;
+    padding-top: 16px;
+
+    > :first-child {
+      margin-top: 0;
+    }
+
+    > :last-child {
+      margin-bottom: 0;
+    }
+  }
+
+  > .fct-tab.is-active > .fct-tab__content {
+    display: block;
+  }
+}
+
+// A wide block: the title row replaces each tab's own title, which is kept for the accordion.
+// Only in this width range, so it cannot outrank the accordion rules below. Without a row
+// (the script removes it if it does not match the tabs) the titles stay usable.
+@container fct-tabs (width > 600px) {
+  .fct-tabs > .fct-tabs__nav ~ .fct-tab > .fct-tab__header {
+    display: none;
+  }
+}
+
+// A narrow block: the same markup becomes an accordion, each title above its own content.
+@container fct-tabs (max-width: 600px) {
+  .fct-tabs {
+    > .fct-tabs__nav {
+      display: none;
+    }
+
+    > .fct-tab {
+      border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    }
+
+    > .fct-tabs__nav + .fct-tab,
+    > .fct-tab:first-child {
+      border-top: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    }
+
+    > .fct-tab > .fct-tab__header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0;
+
+      // A drawn chevron, so screen readers have no extra text to read.
+      &::after {
+        content: "";
+        flex: none;
+        // At the end, after however many blocks the title has.
+        margin-inline-start: auto;
+        width: 8px;
+        height: 8px;
+        border-right: 2px solid currentColor;
+        border-bottom: 2px solid currentColor;
+        transform: translateY(-2px) rotate(45deg);
+        transition: transform 0.15s ease;
+      }
+    }
+
+    > .fct-tab.is-active > .fct-tab__header::after {
+      transform: translateY(2px) rotate(-135deg);
+    }
+
+    > .fct-tab > .fct-tab__content {
+      padding: 0 0 16px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fct-tabs > .fct-tab > .fct-tab__header::after,
+  .fct-tabs > .fct-tabs__nav.fct-tabs__nav--slide > .fct-tabs__nav-bar {
+    transition: none;
+  }
+}

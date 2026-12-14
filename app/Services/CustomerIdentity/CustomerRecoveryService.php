@@ -14,7 +14,7 @@ class CustomerRecoveryService
     const FOREGROUND_SOURCES = 5;
     const MAX_ATTEMPTS = 3;
 
-    public static function start(int $userId, Customer $target, string $email): void
+    public static function start(int $userId, Customer $target, string $email, array $linkedSourceIds = []): void
     {
         if (!CustomerMerger::supportsTransactions()) {
             throw new \RuntimeException('Customer recovery requires transactional storage.');
@@ -26,6 +26,7 @@ class CustomerRecoveryService
             'email' => $email,
             'cursor' => 0,
             'upper_id' => (int) static::sources($email, (int) $target->id)->max('id'),
+            'linked_source_ids' => $linkedSourceIds,
             'processed' => 0,
             'attempts' => 0,
             'incomplete' => false,
@@ -43,9 +44,22 @@ class CustomerRecoveryService
         return is_array($state) ? $state : [];
     }
 
-    protected static function sources(string $email, int $targetId): Builder
+    public static function hasRecoverableSources(string $email, int $targetId): bool
     {
-        return Customer::query()->where('email', $email)->where('id', '!=', $targetId)->unclaimed();
+        return CustomerMerger::hasRecoverableCustomers(static::sources($email, $targetId));
+    }
+
+    public static function sources(string $email, int $targetId): Builder
+    {
+        return Customer::query()->where(function ($query) use ($email, $targetId) {
+            $query->where(function ($guests) use ($email) {
+                CustomerMergeState::unmapped($guests)->where('email', $email);
+            })->orWhereExists(function ($aliases) use ($targetId) {
+                $aliases->selectRaw('1')->from('fct_meta')->where('object_type', CustomerMergeState::TYPE)
+                    ->where('meta_key', 'target')->where('meta_value', (string) $targetId)
+                    ->whereColumn('object_id', 'fct_customers.id');
+            });
+        })->where('id', '!=', $targetId)->unclaimed()->orderBy('id');
     }
 
     /** One customer and at most BATCH_SIZE rows per resource table per invocation. */
@@ -120,12 +134,20 @@ class CustomerRecoveryService
                         update_user_meta($userId, static::META_KEY, $state);
                         return;
                     }
+                    $linkedSourceIds = $state['linked_source_ids'] ?? [];
+                    if ($linkedSourceIds && static::sources($state['email'], (int) $target->id)
+                        ->whereIn('id', $linkedSourceIds)->count() !== count($linkedSourceIds)) {
+                        $state['status'] = 'cancelled';
+                        update_user_meta($userId, static::META_KEY, $state);
+                        return;
+                    }
                     $source = static::sources($state['email'], (int) $target->id)
                         ->where('id', '>', $state['cursor'])->where('id', '<=', $state['upper_id'])
                         ->orderBy('id')->lockForUpdate()->first();
                     if ($source) {
                         $needsAnotherBatch = false;
                         $complete = CustomerMerger::absorb($source, $target, $needsAnotherBatch);
+                        $target->recountStat();
                         if (!$needsAnotherBatch) {
                             $state['cursor'] = (int) $source->id;
                             $state['processed']++;
@@ -133,6 +155,10 @@ class CustomerRecoveryService
                         }
                     } else {
                         $target->recountStat();
+                        $remaining = CustomerMerger::hasRecoverableCustomers(
+                            static::sources($state['email'], (int) $target->id)->where('id', '<=', $state['upper_id'])
+                        );
+                        $state['incomplete'] = $state['incomplete'] || $remaining;
                         $state['status'] = $state['incomplete'] ? 'incomplete' : 'completed';
                     }
                     $state['attempts'] = 0;

@@ -66,7 +66,7 @@ export default {
     DynamicIcon,
   },
   props: ['order', 'trigger_action', 'isEditingItem', 'mode', 'triggerMode', 'shouldShowRefund', 'warningMessage'],
-  emits: ['reload', 'addItem', 'addProduct', 'enableItemEditing', 'disableItemEditing', 'handlePaymentActions'],
+  emits: ['reload', 'refresh', 'addItem', 'addProduct', 'enableItemEditing', 'disableItemEditing', 'handlePaymentActions'],
   data() {
     return {
       selected_action: '',
@@ -76,6 +76,7 @@ export default {
         shipping_status: this.order.shipping_status,
       },
       doing_actions: false,
+      resendingReceipt: false,
       manage_stock: true,
       shouldDisableEditing: ["completed", "archived", "canceled"].includes(this.order.status),
       isCancelled: ['canceled'].includes(this.order.status),
@@ -91,13 +92,13 @@ export default {
       const editDisabled = !this.isEditingItem && this.shouldDisableEditing;
       return [
         !this.isCancelled && this.isPhysicalOrder && {command: 'shipping_status', icon: 'ShipmentStatus', label: translate('Change Shipping Status')},
-        (this.order.mode === 'test' || this.isCancelled) && {command: 'delete_order', icon: 'Delete', label: translate('Delete order'), danger: true},
         this.order.status === 'processing' && {command: 'order_complete', icon: 'Check', label: translate('Mark As Complete')},
         !this.isCancelled && {command: 'order_cancel', icon: 'Cross', label: translate('Cancel Order')},
         this.order.status === 'completed' && {command: 'order_processing', icon: 'Refresh', label: translate('Back to processing')},
         !this.isCompleted && !this.isCancelled && {command: 'sync_order_statuses', icon: 'Refresh', label: translate('Sync Order Statuses')},
         {command: 'order_receipt', icon: 'External', label: translate('Receipt'), href: this.order.receipt_url},
-        this.order?.has_missing_licenses && {command: 'generate_missing_licenses', icon: 'Files', label: translate('Generate missing licenses')},
+        this.canResendReceipt && {command: 'resend_receipt', icon: 'Message', label: translate('Resend receipt to customer'), disabled: this.resendingReceipt},
+        this.order?.has_licensed_items && {command: 'generate_missing_licenses', icon: 'Files', label: translate('Generate missing licenses')},
         this.shouldShowRefund && {command: 'refund_order', icon: 'Money', label: translate('Refund'), class: 'bulk-action-only-mobile'},
         {
           command: {action: 'order_edit', isEditingItem: this.isEditingItem},
@@ -107,7 +108,14 @@ export default {
           class: 'bulk-action-only-mobile',
           disabled: this.shouldDisableEditing,
         },
+        (this.order.mode === 'test' || this.isCancelled) && {command: 'delete_order', icon: 'Delete', label: translate('Delete order'), danger: true},
       ].filter(Boolean);
+    },
+    canResendReceipt() {
+      return this.order.type !== 'renewal'
+          && ['paid', 'partially_refunded'].includes(this.order.payment_status)
+          && !['canceled', 'failed'].includes(this.order.status)
+          && !!this.order.customer?.email;
     },
     isPhysicalOrder() {
       return this.order?.fulfillment_type === FULFILLMENT_TYPE_PHYSICAL;
@@ -143,6 +151,8 @@ export default {
         this.backToProcessing();
       } else if (status === 'order_receipt') {
         this.showModal = false;
+      } else if (status === 'resend_receipt') {
+        this.confirmResendReceipt();
       } else if(status === 'generate_missing_licenses') {
         this.generateMissingLicenses();
       } else if(status === 'refund_order') {
@@ -225,13 +235,41 @@ export default {
             this.generateLicenses();
           })
     },
+    confirmResendReceipt() {
+      this.$confirm(translate('Send the purchase receipt to %s again?', this.order.customer.email),
+          translate('Please confirm'),
+          {
+            confirmButtonText: translate('Yes, send receipt'),
+            cancelButtonText: translate('Cancel'),
+            type: 'info'
+          }
+      )
+          .then(() => {
+            this.resendReceipt();
+          })
+    },
+    resendReceipt() {
+      this.resendingReceipt = true;
+      this.$post('orders/' + this.order.id + '/resend-receipt')
+          .then(response => {
+            Notify.success(response.message);
+            this.$emit('refresh');
+          })
+          .catch((errors) => {
+            Notify.error(errors.data?.message);
+          })
+          .finally(() => {
+            this.resendingReceipt = false;
+          });
+    },
     generateLicenses() {
       this.doing_actions = true;
       this.$post('orders/' + this.order.id + '/generate-missing-licenses', {
       })
           .then(response => {
             Notify.success(response.message)
-            this.$emit('reload');
+            // Refresh in place: a full page reload would wipe the message.
+            this.$emit('refresh');
           })
           .catch((errors) => {
             if (errors.status_code == '422') {

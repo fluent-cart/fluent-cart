@@ -4,6 +4,7 @@ namespace FluentCart\App\Services;
 
 use FluentCart\App\Models\Customer;
 use FluentCart\Api\Resource\CustomerResource;
+use FluentCart\App\Services\CustomerIdentity\CustomerMergeState;
 use FluentCart\App\Services\CustomerIdentity\EmailVerificationService;
 
 class AuthService
@@ -11,18 +12,23 @@ class AuthService
 
     public static function createUserFromCustomer(Customer $customer, $sendUserEmail = true, $userRole = '')
     {
+        if (CustomerMergeState::targetId((int) $customer->id)) {
+            return new \WP_Error('customer_merged', __('Use the retained customer profile to create an account.', 'fluent-cart'));
+        }
+        if (!CustomerMergeState::supportsLinkingTransactions()) {
+            return new \WP_Error('customer_link_storage', __('The account cannot be linked safely. Please contact the store.', 'fluent-cart'));
+        }
         $userName = self::createUserNameFromStrings($customer->email, [$customer->first_name, $customer->last_name]);
 
         // Link the account to its customer before other registration listeners run.
         // Only the inbox owner can sign in to a new account, so this is safe in both
         // modes. The update never takes a customer another account owns, nor one
         // whose stored email changed meanwhile.
-        $link = function ($userId) use ($customer) {
+        $linked = false;
+        $link = function ($userId) use ($customer, &$linked) {
             $user = get_userdata($userId);
             if ($user && EmailVerificationService::isSame($user->user_email, $customer->email)) {
-                $linked = Customer::query()->where('id', $customer->id)->unclaimed()
-                    ->whereRaw('LOWER(TRIM(email)) = ?', [EmailVerificationService::normalize($user->user_email)])
-                    ->update(['user_id' => (int) $userId]);
+                $linked = CustomerMergeState::setUser((int) $customer->id, (int) $userId, $user->user_email);
                 if ($linked) {
                     $customer->refresh();
                 }
@@ -33,7 +39,7 @@ class AuthService
         add_action('user_register', $link, PHP_INT_MIN, 1);
 
         try {
-            return self::registerNewUser($userName, $customer->email, '', [
+            $userId = self::registerNewUser($userName, $customer->email, '', [
                 'first_name' => $customer->first_name,
                 'last_name'  => $customer->last_name,
                 'role'       => $userRole
@@ -41,6 +47,13 @@ class AuthService
         } finally {
             remove_action('user_register', $link, PHP_INT_MIN);
         }
+        if (is_wp_error($userId)) {
+            return $userId;
+        }
+        if (!$linked || !Customer::query()->where('id', $customer->id)->where('user_id', $userId)->exists()) {
+            return new \WP_Error('customer_link_failed', __('The account was created but could not be linked to the customer. Please contact the store.', 'fluent-cart'));
+        }
+        return $userId;
     }
 
     public static function registerNewUser($user_login, $user_email, $user_pass = '', $extraData = [])

@@ -45,9 +45,10 @@ class ProductFilterRender
 
     public function renderSearch()
     {
+        $searchId = RenderHelper::uniqueId('fct-shop-search-input');
         ?>
         <div class="fct-shop-product-search" role="searchbox">
-            <label for="fct-shop-search-input" class="sr-only">
+            <label for="<?php echo esc_attr($searchId); ?>" class="sr-only">
                 <?php esc_html_e('Search products', 'fluent-cart'); ?>
             </label>
 
@@ -62,7 +63,7 @@ class ProductFilterRender
             </div>
 
             <input
-                    id="fct-shop-search-input"
+                    id="<?php echo esc_attr($searchId); ?>"
                     class="fct-shop-input"
                     data-fluent-cart-search-bar
                     type="text"
@@ -93,7 +94,8 @@ class ProductFilterRender
     {
         foreach ($this->filters as $key => $filter): ?>
 
-            <?php if ($filter['filter_type'] === 'options' && $filter['options']): ?>
+            <?php if ($filter['filter_type'] === 'options' && $filter['options']):
+                $groupId = RenderHelper::uniqueId('filter-' . $key); ?>
                 <div class="fct-shop-filter-item">
                     <span class="sr-only"><?php echo esc_html($filter['label']); ?></span>
 
@@ -102,7 +104,7 @@ class ProductFilterRender
                             data-fluent-cart-shop-app-filter-form-item-collapse
                             role="button"
                             aria-expanded="false"
-                            aria-controls="filter-<?php echo esc_attr($key); ?>"
+                            aria-controls="<?php echo esc_attr($groupId); ?>"
                             tabindex="0"
                     >
                         <h3 class="item-heading"><?php echo esc_html($filter['label']); ?></h3>
@@ -118,7 +120,7 @@ class ProductFilterRender
                         </button>
                     </div>
 
-                    <div id="filter-<?php echo esc_attr($key); ?>" class="fct-shop-checkbox-group">
+                    <div id="<?php echo esc_attr($groupId); ?>" class="fct-shop-checkbox-group">
                         <div class="fct-shop-checkbox-group-inner">
                             <?php foreach ($filter['options'] as $option) : ?>
                                 <?php $this->renderOptionNode($option, $key); ?>
@@ -174,7 +176,7 @@ class ProductFilterRender
     {
 
         $key = Arr::get($option, 'parent_key', '');
-        $checkboxId = 'fct-filter-' . esc_attr($key . '-' . $option['value']);
+        $checkboxId = RenderHelper::uniqueId('fct-filter-' . $key . '-' . $option['value']);
         ?>
         <label class="fct-shop-checkbox">
             <input
@@ -281,6 +283,9 @@ class ProductFilterRender
         $toValue = Arr::get($filter, 'max_value', $maxPrice);
 
         $currencySign = (new CurrenciesHelper())->getCurrencySign($this->currency);
+        $fromId = RenderHelper::uniqueId('price-range-from');
+        $toId = RenderHelper::uniqueId('price-range-to');
+        $helpId = RenderHelper::uniqueId('price-range-help');
 
         ?>
         <div class="fct-shop-filter-item">
@@ -293,7 +298,7 @@ class ProductFilterRender
             <div class="fct-shop-price-range-container" data-filter-type="range" data-filter-name="price_range">
                 <div class="fct-shop-price-range-wrap">
                     <div class="fct-shop-price-range">
-                        <label for="price-range-from" class="sr-only">
+                        <label for="<?php echo esc_attr($fromId); ?>" class="sr-only">
                             <?php esc_html_e('Minimum price', 'fluent-cart'); ?>
                         </label>
 
@@ -302,7 +307,7 @@ class ProductFilterRender
                         </div>
 
                         <input
-                                id="price-range-from"
+                                id="<?php echo esc_attr($fromId); ?>"
                                 class="fc_price_range_input"
                                 type="text"
                                 value="<?php echo esc_attr($fromValue); ?>"
@@ -310,12 +315,12 @@ class ProductFilterRender
                                 placeholder="<?php echo esc_html__('e.g 100', 'fluent-cart'); ?>"
                                 data-range-slider-from-value
                                 data-value="<?php echo esc_attr($minPrice); ?>"
-                                aria-describedby="price-range-help"
+                                aria-describedby="<?php echo esc_attr($helpId); ?>"
                         >
                     </div>
 
                     <div class="fct-shop-price-range">
-                        <label for="price-range-to" class="sr-only">
+                        <label for="<?php echo esc_attr($toId); ?>" class="sr-only">
                             <?php esc_html_e('Maximum price', 'fluent-cart'); ?>
                         </label>
 
@@ -324,7 +329,7 @@ class ProductFilterRender
                         </div>
 
                         <input
-                                id="price-range-to"
+                                id="<?php echo esc_attr($toId); ?>"
                                 class="fc_price_range_input"
                                 type="text"
                                 value="<?php echo esc_attr($toValue); ?>"
@@ -332,13 +337,13 @@ class ProductFilterRender
                                 placeholder="<?php echo esc_html__('e.g 500', 'fluent-cart'); ?>"
                                 data-range-slider-to-value
                                 data-value="<?php echo esc_attr($maxPrice); ?>"
-                                aria-describedby="price-range-help"
+                                aria-describedby="<?php echo esc_attr($helpId); ?>"
                         >
                     </div>
 
                 </div>
                 <div class="fct-shop-range-slider" data-range-slider-wrapper></div>
-                <small id="price-range-help" class="sr-only">
+                <small id="<?php echo esc_attr($helpId); ?>" class="sr-only">
                     <?php
                     /* translators: %s is the currency symbol (e.g., $, €, £) */
                     printf(esc_html__('Price range in %s', 'fluent-cart'), esc_html($currencySign));

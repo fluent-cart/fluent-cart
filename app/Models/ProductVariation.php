@@ -346,10 +346,8 @@ class ProductVariation extends Model
             return new \WP_Error('unpublished', __('This product is not available for purchase', 'fluent-cart'));
         }
 
-        if (ModuleSettings::isActive('stock_management')) {
-            if (($productDetail->manage_stock && $this->manage_stock) && $quantity > $this->available) {
-                return new \WP_Error('insufficient_stock', __('Sorry, this product is currently out of stock.', 'fluent-cart'));
-            }
+        if ($this->limitsStock() && $quantity > $this->available) {
+            return new \WP_Error('insufficient_stock', __('Sorry, this product is currently out of stock.', 'fluent-cart'));
         }
 
 
@@ -369,6 +367,25 @@ class ProductVariation extends Model
         }
 
         return true;
+    }
+
+    /**
+     * Whether `available` caps the quantity: the stock module, the product and this variation all manage stock.
+     */
+    public function limitsStock(): bool
+    {
+        return $this->manage_stock
+            && ModuleSettings::isActive('stock_management')
+            && $this->product_detail
+            && $this->product_detail->manage_stock;
+    }
+
+    /**
+     * Sort key for display order: a variant never ordered (NULL serial_index) goes after numbered ones.
+     */
+    public static function serialSortKey($variant): int
+    {
+        return is_null($variant->serial_index) ? PHP_INT_MAX : (int) $variant->serial_index;
     }
 
     public function getSubscriptionTermsText($withComparePrice = false)
@@ -406,6 +423,9 @@ class ProductVariation extends Model
     }
 
     /**
+     * The variation's own stock, plus a bundle's children. To decide whether the storefront may offer it, use
+     * Product::stockAllowsSale(), which also follows the stock module and the product's stock.
+     *
      * @param array|null $bundleChildren Bundle child rows keyed by id, from
      *   loadBundleChildren(), when the caller has several bundle variations
      *   to ask about and wants one query for all their children instead of
@@ -473,6 +493,7 @@ class ProductVariation extends Model
 
         $children = static::query()
             ->whereIn('id', array_keys($childIds))
+            ->with('product_detail')
             ->get(['id', 'manage_stock', 'available', 'stock_status', 'item_status', 'post_id', 'other_info']);
 
         $byId = [];
@@ -488,7 +509,7 @@ class ProductVariation extends Model
      *
      * @return bool
      */
-    protected function isBundleChildrenInStock($preloadedChildren = null): bool
+    public function isBundleChildrenInStock($preloadedChildren = null): bool
     {
         $childIds = Arr::get($this->other_info, 'bundle_child_ids', []);
 
@@ -511,6 +532,7 @@ class ProductVariation extends Model
             // Get all bundle children variations
             $children = static::query()
                 ->whereIn('id', $childIds)
+                ->with('product_detail')
                 ->get(['id', 'manage_stock', 'available', 'stock_status', 'item_status', 'post_id', 'other_info'])
                 ->all();
         }
@@ -525,8 +547,8 @@ class ProductVariation extends Model
 
         // Check each child
         foreach ($children as $child) {
-            // Child must be active
-            if ($child->item_status !== 'active') {
+            // Child must be active, and have a product: the cart's bundle check refuses a child without one.
+            if ($child->item_status !== 'active' || !$child->product_detail) {
                 return false;
             }
 

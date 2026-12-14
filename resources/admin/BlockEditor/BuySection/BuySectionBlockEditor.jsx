@@ -2,24 +2,26 @@ import blocktranslate from "@/BlockEditor/BlockEditorTranslator";
 import apiFetch from "@wordpress/api-fetch";
 import {addQueryArgs} from "@wordpress/url";
 import InspectorSettings from "@/BlockEditor/BuySection/Components/InspectorSettings";
-import {useSingleProductData} from "@/BlockEditor/ShopApp/Context/SingleProductContext";
+import {useSingleProductData, SingleProductDataProvider} from "@/BlockEditor/ShopApp/Context/SingleProductContext";
 import {productLoadFailure} from "@/BlockEditor/Components/ProductPicker/productLoadFailure";
 import {BuySection} from "@/BlockEditor/Icons";
 import BuySectionPreview from "./BuySection.png";
 import safeProductId from '../Components/safeProductId.js';
+import {useInsideBuySection} from "@/BlockEditor/Components/insideProductInfo";
+import {buySectionWarnings, variantsUnknown} from "./buySectionWarnings";
 
 
-const {useBlockProps} = wp.blockEditor;
+const {useBlockProps, InnerBlocks} = wp.blockEditor;
 const {registerBlockType} = wp.blocks;
 const {useEffect, useState} = wp.element;
 const {useSelect} = wp.data;
+const {Notice} = wp.components;
 const {store: blockEditorStore} = wp.blockEditor;
 
 
 const blockEditorData = window.fluent_cart_buy_section_data;
 const placeholderImage = blockEditorData.placeholder_image;
 const rest = window['fluentCartRestVars'].rest;
-
 
 registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
     apiVersion: 3,
@@ -85,6 +87,13 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
         
         setAttributes({inside_product_info: isInsideProductInfo ? 'yes' : 'no'});
 
+        // The nearest Product Info fixes the product only with a chosen one; a carousel's are always chosen.
+        const parentPicksProduct = useSelect((select) => {
+            const {getBlockParents, getBlockName, getBlockAttributes} = select(blockEditorStore);
+            const parentId = getBlockParents(clientId, true).find((id) => ['fluent-cart/product-info', 'fluent-cart/product-carousel'].includes(getBlockName(id)));
+            return !!parentId && (getBlockName(parentId) === 'fluent-cart/product-carousel' || getBlockAttributes(parentId)?.query_type === 'custom');
+        }, [clientId]);
+
 
         const fetchProduct = (productId, isStale) => {
             apiFetch({
@@ -111,6 +120,8 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
         // Default: the product a card, loop or Product Info provides, else the product page's own.
         const providedProduct = singleProductData?.product?.ID ? singleProductData.product : null;
         const isCustom = attributes.query_type === 'custom';
+        // The page decides the product, so the warnings cannot trust the preview one.
+        const unknownProduct = (isInsideProductInfo ? !parentPicksProduct : !isCustom) || variantsUnknown(selectedProduct);
         const pageProductId = context.postType === 'fluent-products' ? context.postId : null;
         const productIdToLoad = isInsideProductInfo
             ? null
@@ -132,6 +143,28 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
         }, [productIdToLoad, isCustom, isInsideProductInfo, providedProduct]);
 
 
+        const isEmpty = useSelect((select) => select(blockEditorStore).getBlockCount(clientId) === 0, [clientId]);
+        const innerBlocks = useSelect((select) => select(blockEditorStore).getBlocks(clientId), [clientId]);
+        const warningText = {
+            button: blocktranslate('Shoppers cannot buy here: add a Buy Now or Add to Cart button.'),
+            picker: unknownProduct
+                ? blocktranslate('If this product has variations, shoppers cannot choose one: add a Variation Selector.')
+                : blocktranslate('Shoppers cannot choose a variation: add a Variation Selector, or the section sells only the default one.'),
+            buy_now: unknownProduct
+                ? blocktranslate('If this product is a subscription, shoppers cannot buy it: add a Buy Now button, because Add to Cart is hidden for subscriptions.')
+                : blocktranslate('Add a Buy Now button: this product sells as a subscription, and Add to Cart is hidden for subscriptions.'),
+        };
+        const insideBuySection = useInsideBuySection(clientId);
+
+        // The storefront renders nothing for it.
+        if (insideBuySection) {
+            return (
+                <div {...blockProps}>
+                    <p className="fct-admin-notice">{blocktranslate('A Buy Section cannot go inside another Buy Section.')}</p>
+                </div>
+            );
+        }
+
         return (
             <div {...blockProps}>
                 {!isInsideProductInfo ? (
@@ -143,6 +176,7 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
                     />
                 ) : ''}
 
+                {isEmpty && (
                 <div className="fct_buy_section">
                     {selectedProduct?.variants && new Set(selectedProduct.variants.map(v => v.other_info?.payment_type)).size > 1 && (
                         <div className="fct-product-tab-nav">
@@ -235,11 +269,23 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
                     </div>
 
               </div>
+                )}
+
+                <SingleProductDataProvider value={{
+                    // Not the missing / loadError markers: the inner blocks read product fields.
+                    product: selectedProduct?.ID ? selectedProduct : null
+                }}>
+                    {buySectionWarnings(innerBlocks, selectedProduct, unknownProduct).map((key) => (
+                        <Notice key={key} status="warning" isDismissible={false} className="fct-buy-section-warning">
+                            {warningText[key]}
+                        </Notice>
+                    ))}
+                    {isEmpty && <p className="fct-buy-section-hint">{blocktranslate('Add blocks to build your own layout. Leave it empty to show the default layout.')}</p>}
+                    <InnerBlocks templateLock={false} renderAppender={InnerBlocks.ButtonBlockAppender}/>
+                </SingleProductDataProvider>
         </div>
     );
     },
 
-    save: function (props) {
-        return null;
-    },
+    save: () => <InnerBlocks.Content/>,
     });

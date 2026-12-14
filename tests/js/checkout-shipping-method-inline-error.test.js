@@ -110,7 +110,7 @@ function setup(shipping = {}) {
         utc: {}, timezone: {},
         AddressField: function () { return {init: vi.fn()}; },
         CouponService: function () { return {init: vi.fn()}; },
-        CheckoutHelper: {buildUrl: url => url, getParams: () => ({})},
+        CheckoutHelper: {buildUrl: url => url, getParams: () => ({}), watchComposition: () => {}},
         Url: function () {},
         ShippingService: {init: vi.fn()},
         AddressService: {init: vi.fn()},
@@ -122,6 +122,9 @@ function setup(shipping = {}) {
             this.reset = vi.fn();
         },
         CheckoutUIService: {init: () => ui},
+        applyFieldConditions: () => {},
+        clearCustomFieldError: () => {},
+        initFileFields: () => {},
         ShippingMethodHold,
         shippingMethodMissing,
         showShippingMethodError,

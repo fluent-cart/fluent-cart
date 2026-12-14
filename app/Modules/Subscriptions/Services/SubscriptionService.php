@@ -89,6 +89,9 @@ class SubscriptionService
         $parentOrder = $subscriptionModel->order;
 
         if (!$parentOrder) {
+            if ($lockName) {
+                $wpdb->query($wpdb->prepare("SELECT RELEASE_LOCK(%s)", $lockName));
+            }
             return new \WP_Error('parent_order_not_found', __('Parent order not found for this subscription.', 'fluent-cart'));
         }
 
@@ -327,6 +330,12 @@ class SubscriptionService
             $parentTaxId = $parentOrder->getMeta('tax_id', '');
             if ($parentTaxId) {
                 $childOrder->updateMeta('tax_id', $parentTaxId);
+            }
+
+            // File answers point at the parent's uploads; cleanup keeps a file while any order lists it.
+            $parentAnswers = $parentOrder->getMeta('custom_fields_data');
+            if ($parentAnswers) {
+                $childOrder->updateMeta('custom_fields_data', $parentAnswers);
             }
 
             // The renewal's own tax per rate, built from the parent order

@@ -6,6 +6,7 @@ use FluentCart\App\Models\Activity;
 use FluentCart\App\Models\Customer;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Services\CustomerIdentity\EmailClaimService;
+use FluentCart\App\Services\CustomerIdentity\CustomerMergeState;
 use PHPUnit\Framework\Assert;
 use Tests\Support\Factory\CustomerFactory;
 use Tests\Support\Factory\OrderFactory;
@@ -46,6 +47,46 @@ class MarkEmailVerifiedCest
         Assert::assertSame(0, (clone $logged)->where('module_id', $sibling->id)->count());
         wp_set_current_user($userId);
         Assert::assertNull(EmailClaimService::getOffer(), 'The portal does not ask to confirm again');
+    }
+
+    public function adminCanRecoverLateHistoryFromAVerifiedMergedProfile(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $target = (new CustomerFactory())->createWithUser();
+        $source = (new CustomerFactory())->create(['user_id' => $target->user_id, 'email' => 'historical@example.test']);
+        (new OrderFactory())->create(['customer_id' => $source->id]);
+        $route = '/fluent-cart/v2/customers/' . (int) $target->id;
+        $I->post($route . '/mark-email-verified');
+        $I->seeResponseCodeIs(200);
+        Assert::assertEmpty($source->fresh()->user_id, 'The completed merge unlinks its source.');
+        $lateOrder = (new OrderFactory())->create(['customer_id' => $source->id]);
+
+        [, $before] = $I->get($route);
+        $I->seeResponseCodeIs(200);
+        $I->post($route . '/mark-email-verified');
+        $I->seeResponseCodeIs(200);
+        Assert::assertSame((int) $target->id, (int) $lateOrder->fresh()->customer_id, 'Staff can recover late history through the retained customer endpoint.');
+        Assert::assertTrue($before['customer']['merge']['has_recoverable_history'] ?? false, 'The profile response enables the recovery action.');
+
+        [, $after] = $I->get($route);
+        Assert::assertFalse($after['customer']['merge']['has_recoverable_history'], 'The action disappears after recovery drains the source.');
+        Assert::assertSame('completed', $after['customer']['merge']['status'], 'The retained profile reports completion.');
+    }
+
+    public function adminCannotRecoverAnAliasRelinkedToAnotherAccount(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $target = (new CustomerFactory())->createWithUser();
+        $source = (new CustomerFactory())->createWithUser();
+        CustomerMergeState::record((int) $source->id, (int) $target->id);
+        $order = (new OrderFactory())->create(['customer_id' => $source->id]);
+        $route = '/fluent-cart/v2/customers/' . (int) $target->id;
+
+        [, $before] = $I->get($route);
+        $I->post($route . '/mark-email-verified');
+        $I->seeResponseCodeIs(200);
+        Assert::assertSame((int) $source->id, (int) $order->fresh()->customer_id, 'A mapped source linked to another login must keep its orders.');
+        Assert::assertFalse($before['customer']['merge']['has_recoverable_history'], 'A foreign linked source must not enable recovery.');
     }
 
     public function adminCannotVerifyAnEmailLinkedToAnotherAccount(FunctionalTester $I): void

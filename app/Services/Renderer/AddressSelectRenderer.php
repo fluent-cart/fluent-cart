@@ -220,7 +220,7 @@ class AddressSelectRenderer
             <div id="<?php echo esc_attr($this->address_type); ?>_address_section_section"
                 data-fluent-cart-checkout-page-form-section="" class="fct_checkout_form_section additional-address-field">
                 <div class="fct_form_section_header">
-                    <h4 class="fct_form_section_header_label"><?php echo esc_html__('Address', 'fluent-cart'); ?></h4>
+                    <h2 class="fct_form_section_header_label"><?php echo esc_html__('Address', 'fluent-cart'); ?></h2>
                 </div>
 
                 <div class="fct_form_section_body">
@@ -595,7 +595,7 @@ class AddressSelectRenderer
             data-fluent-cart-checkout-page-form-section=""
             class="fct_checkout_form_section additional-address-field">
             <div class="fct_form_section_header">
-                <h4 class="fct_form_section_header_label"><?php echo esc_html__('Business Details', 'fluent-cart'); ?></h4>
+                <h2 class="fct_form_section_header_label"><?php echo esc_html__('Business Details', 'fluent-cart'); ?></h2>
             </div>
 
             <div class="fct_form_section_body">

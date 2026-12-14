@@ -74,7 +74,7 @@ Only WP users with `manage_options` are treated as super_admin at runtime (they 
 - [x] 38. Unknown `$userId` → `WP_Error user_not_found`
 - [x] 39. WP admin target → `WP_Error super_admin`
 - [x] 40. Valid non-admin target → deletes `_fluent_cart_admin_role` usermeta
-- [x] 41. **Known bug guard** — current source only calls `remove_cap` when the user does **not** have the cap (`if (!$wpUser->has_cap(ADMIN_CAP))`). Spec asserts observed behavior: cap is NOT removed by `detachRole` when user holds it. Mark as failing-expected or document in the test so a future fix is flagged
+- [x] 41. Valid non-admin target → removes the `fluent_cart_admin` cap, so a revoked user keeps no admin access
 
 ## Service: PermissionManager::getUsersWithShopRole()
 - [x] 42. Returns only users whose usermeta `_fluent_cart_admin_role` is set and non-null
@@ -225,7 +225,6 @@ Unchecked items in this file either:
   - `PermissionManagerTest::test_has_permission_unknown_key_locks_out_admin_known_bug`
   - `PermissionManagerTest::test_has_any_permission_unknown_keys_still_passes_for_admin` (contrast — `hasAnyPermission` uses the correct literal)
   - `PolicyTest::test_has_route_permissions_all_type_uses_strict_user_can` (distinguishes `any` vs `all` branch selection for admins on unknown meta)
-- **`detachRole` inverted `has_cap` check** — `if (!$has_cap) { remove_cap() }` is a no-op; `ADMIN_CAP` is never removed. Guard: `PermissionManagerTest::test_detach_role_does_not_remove_cap_known_bug`.
 
 ## Implementation Progress: permissions (core-only, Pro-off contract)
 
@@ -263,7 +262,7 @@ Unchecked items in this file either:
 1. **34 permissions in source**, not 32 as architecture.md states.
 2. **`manager` role** lacks `orders/create`, `labels/*`, `dashboard_stats/view`.
 3. **`hasPermission` dead branch** — admins locked out of addon-registered permissions.
-4. **`detachRole` inverted `has_cap` check** — cap never removed.
+4. **`detachRole` inverted `has_cap` check** — cap never removed. Fixed: `detachRole` now removes the cap (`test_detach_role_removes_cap`).
 5. **`GlobalPermissionsHandler::register` overwrites `$customCapabilities`** instead of merging — two addons can't both register module permissions.
 
 ### Remaining (core scope only)

@@ -4,6 +4,7 @@ namespace FluentCart\App\Modules\StockManagement;
 
 
 use FluentCart\Api\ModuleSettings;
+use FluentCart\App\Events\StockChanged;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\OrderItem;
@@ -129,8 +130,8 @@ class StockManagement
             return !in_array($item->payment_type, ['signup_fee', 'fee']);
         });
 
-        $pluckVariationIds = $orderItems->pluck('object_id')->toArray();
-        $orderItems = $orderItems->keyBy('object_id')->toArray();
+        $lines = static::linesByVariation($orderItems);
+        $pluckVariationIds = array_keys($lines);
 
         if (empty($pluckVariationIds)) {
             return;
@@ -159,8 +160,8 @@ class StockManagement
         $affectedProductIds = [];
 
         foreach ($variations as $item) {
-            $orderItemId = Arr::get($orderItems, $item->id . '.id');
-            $quantity = (int)Arr::get($orderItems, $item->id . '.quantity', 0);
+            $orderItemId = Arr::get($lines, $item->id . '.id');
+            $quantity = (int)Arr::get($lines, $item->id . '.quantity', 0);
 
             if ($quantity <= 0) {
                 continue;
@@ -245,6 +246,73 @@ class StockManagement
         }
 
         return $held;
+    }
+
+    /**
+     * An order's lines per variation. Stock is booked per variation, so lines that share
+     * one are counted together and keep one ledger entry under the first line, as on a retry.
+     *
+     * @param iterable $orderItems
+     * @return array<int, array> variation id => [id, item_ids, quantity, units_left]
+     */
+    private static function linesByVariation($orderItems): array
+    {
+        $lines = [];
+        foreach ($orderItems as $item) {
+            if (in_array($item->payment_type, ['signup_fee', 'fee'])) {
+                continue;
+            }
+            $variationId = (int)$item->object_id;
+            if (!isset($lines[$variationId])) {
+                $lines[$variationId] = ['id' => (int)$item->id, 'item_ids' => [], 'quantity' => 0, 'units_left' => 0];
+            }
+            $lines[$variationId]['item_ids'][] = (int)$item->id;
+            $lines[$variationId]['quantity'] += (int)$item->quantity;
+            $lines[$variationId]['units_left'] += (int)$item->unitsLeft();
+        }
+
+        return $lines;
+    }
+
+    /**
+     * A variation's ledger, summed over all its lines: orders held before lines were
+     * summed keep their entry under the last line.
+     *
+     * @return array [on_hold, committed, whether any line has an entry]
+     */
+    private static function ledgerOf($stockMovement, array $itemIds): array
+    {
+        $onHold = 0;
+        $committed = 0;
+        $recorded = false;
+        if (!is_array($stockMovement)) {
+            return [$onHold, $committed, $recorded];
+        }
+
+        foreach ($itemIds as $itemId) {
+            if (array_key_exists($itemId, $stockMovement)) {
+                $recorded = true;
+                $onHold += (int)Arr::get($stockMovement, $itemId . '.on_hold', 0);
+                $committed += (int)Arr::get($stockMovement, $itemId . '.committed', 0);
+            }
+        }
+
+        return [$onHold, $committed, $recorded];
+    }
+
+    /**
+     * Store a variation's ledger under its first line; the other lines' entries are dropped
+     * so their units are not counted twice.
+     */
+    private static function setLedger(&$stockMovement, array $itemIds, $orderItemId, array $entry)
+    {
+        if (!is_array($stockMovement)) {
+            $stockMovement = [];
+        }
+        foreach ($itemIds as $itemId) {
+            unset($stockMovement[$itemId]);
+        }
+        $stockMovement[$orderItemId] = $entry;
     }
 
     /**
@@ -391,8 +459,8 @@ class StockManagement
             return !in_array($item->payment_type, ['signup_fee', 'fee']);
         });
 
-        $pluckVariationIds = $orderItems->pluck('object_id')->toArray();
-        $orderItems = $orderItems->keyBy('object_id');
+        $lines = static::linesByVariation($orderItems);
+        $pluckVariationIds = array_keys($lines);
 
         if (empty($pluckVariationIds)) {
             return;
@@ -425,8 +493,15 @@ class StockManagement
         $wasDelivered = ($oldStatus === 'delivered');
 
         foreach ($variations as $variation) {
-            $orderItemId = $orderItems->get($variation->id)->id;
-            $quantity = (int) $orderItems->get($variation->id)->unitsLeft();
+            $line = $lines[$variation->id];
+            $orderItemId = $line['id'];
+            // Move only these units; the record may still hold refunded units the restock has yet to release.
+            [$recordedOnHold, $recordedCommitted, $recorded] = self::ledgerOf($stockMovement, $line['item_ids']);
+            $quantity = $line['units_left'];
+            // An order held before lines were summed recorded fewer units than its lines.
+            if ($recorded) {
+                $quantity = min($quantity, $isDelivered ? $recordedOnHold : $recordedCommitted);
+            }
 
             if ($quantity <= 0) {
                 continue;
@@ -456,10 +531,6 @@ class StockManagement
                 }
             }
 
-            // Move only these units; the record may still hold refunded units the restock has yet to release.
-            $recordedOnHold = (int) Arr::get($stockMovement, $orderItemId . '.on_hold', 0);
-            $recordedCommitted = (int) Arr::get($stockMovement, $orderItemId . '.committed', 0);
-
             $newDecreaseStock = ['-', $quantity];
             if ($isDelivered) {
                 // Order delivered: move stock from on_hold → committed
@@ -470,10 +541,10 @@ class StockManagement
                 ];
 
                 // Add to stock_movement array
-                $stockMovement[$orderItemId] = [
+                self::setLedger($stockMovement, $line['item_ids'], $orderItemId, [
                     'committed' => $recordedCommitted + $quantity,
                     'on_hold'   => max(0, $recordedOnHold - $quantity),
-                ];
+                ]);
             } elseif ($wasDelivered && !$isDelivered) {
                 // Status changed away from delivered: revert changes
                 $updatedVariants[] = [
@@ -483,10 +554,10 @@ class StockManagement
                 ];
 
                 // Add to stock_movement array
-                $stockMovement[$orderItemId] = [
+                self::setLedger($stockMovement, $line['item_ids'], $orderItemId, [
                     'committed' => max(0, $recordedCommitted - $quantity),
                     'on_hold'   => $recordedOnHold + $quantity,
-                ];
+                ]);
             }
         }
 
@@ -524,8 +595,8 @@ class StockManagement
             return !in_array($item->payment_type, ['signup_fee', 'fee']);
         });
 
-        $pluckVariationIds = $orderItems->pluck('object_id')->toArray();
-        $orderItems = $orderItems->keyBy('object_id');
+        $lines = static::linesByVariation($orderItems);
+        $pluckVariationIds = array_keys($lines);
         if (empty($pluckVariationIds)) {
             return;
         }
@@ -555,13 +626,13 @@ class StockManagement
         $shippingStatus = $order->shipping_status;
 
         foreach ($variations as $item) {
-            $orderItemId = $orderItems->get($item->id)->id;
-            $oldOnHold = (int)Arr::get($stockMovement, $orderItemId . '.on_hold', 0);
-            $oldCommitted = (int)Arr::get($stockMovement, $orderItemId . '.committed', 0);
+            $line = $lines[$item->id];
+            $orderItemId = $line['id'];
+            [$oldOnHold, $oldCommitted, $recorded] = self::ledgerOf($stockMovement, $line['item_ids']);
 
-            $quantity = (int) $orderItems->get($item->id)->unitsLeft();
+            $quantity = $line['units_left'];
             // Never return more than this order recorded taking off the shelf.
-            if (is_array($stockMovement) && array_key_exists($orderItemId, $stockMovement)) {
+            if ($recorded) {
                 $quantity = min($quantity, $oldOnHold + $oldCommitted);
             }
 
@@ -635,17 +706,20 @@ class StockManagement
                     $remove = min($oldOnHold, $remainingRefund);
                     $removedOnHold = $remove;
                     $remainingRefund -= $remove;
-
-                    $stockMovement[$orderItemId]['on_hold'] = $oldOnHold - $remove;
                 }
 
                 if ($place === 'committed' && $oldCommitted > 0) {
                     $remove = min($oldCommitted, $remainingRefund);
                     $removedCommitted = $remove;
                     $remainingRefund -= $remove;
-
-                    $stockMovement[$orderItemId]['committed'] = $oldCommitted - $remove;
                 }
+            }
+
+            if ($removedOnHold > 0 || $removedCommitted > 0) {
+                self::setLedger($stockMovement, $line['item_ids'], $orderItemId, [
+                    'on_hold'   => $oldOnHold - $removedOnHold,
+                    'committed' => $oldCommitted - $removedCommitted,
+                ]);
             }
 
             // Update stock back
@@ -712,6 +786,9 @@ class StockManagement
                 'meta_value' => json_encode($stockMovement),
             ]
         );
+
+        // The batch write fires no model event; a webhook or subscription cancel never passes through OrderResource
+        (new StockChanged(array_values($affectedProductIds)))->dispatch();
     }
 
     public function manageStockOnOrderRefunded($data)
@@ -725,6 +802,7 @@ class StockManagement
         }
 
         $refundedItems = Arr::get($data, 'new_refunded_items');
+        $lines = static::linesByVariation($order->order_items);
 
         $pluckVariationIds = [];
         $mappedRestockItems = [];
@@ -738,12 +816,25 @@ class StockManagement
                 continue;
             }
 
-            $pluckVariationIds[] = $orderItem['variation_id'];
-            $mappedRestockItems[$orderItem['variation_id']] = [
+            $variationId = $orderItem['variation_id'];
+            $shippedQty = Arr::get($orderItem, 'shipped_qty', null);
+
+            // Lines of one variation share a fulfillment type, so their refunds add up under one restock type.
+            if (isset($mappedRestockItems[$variationId])) {
+                $mappedRestockItems[$variationId]['quantity'] = (int) $mappedRestockItems[$variationId]['quantity'] + (int) $orderItem['restore_quantity'];
+                if ($shippedQty !== null) {
+                    $mappedRestockItems[$variationId]['shipped_qty'] = (int) $mappedRestockItems[$variationId]['shipped_qty'] + (int) $shippedQty;
+                }
+                continue;
+            }
+
+            $pluckVariationIds[] = $variationId;
+            $mappedRestockItems[$variationId] = [
                 'quantity'     => $orderItem['restore_quantity'],
-                'id'           => $orderItem['id'],
+                'id'           => Arr::get($lines, $variationId . '.id', $orderItem['id']),
+                'item_ids'     => Arr::get($lines, $variationId . '.item_ids', [$orderItem['id']]),
                 'restock_type' => Arr::get($orderItem, 'restock_type', null),
-                'shipped_qty' => Arr::get($orderItem, 'shipped_qty', null),
+                'shipped_qty' => $shippedQty,
             ];
         }
 
@@ -780,13 +871,13 @@ class StockManagement
 
         foreach ($variations as $item) {
             $orderItemId = Arr::get($mappedRestockItems, $item->id . '.id', 0);
+            $itemIds = Arr::get($mappedRestockItems, $item->id . '.item_ids', [$orderItemId]);
 
-            $oldOnHold = (int)Arr::get($stockMovement, $orderItemId . '.on_hold', 0);
-            $oldCommitted = (int)Arr::get($stockMovement, $orderItemId . '.committed', 0);
+            [$oldOnHold, $oldCommitted, $recorded] = self::ledgerOf($stockMovement, $itemIds);
 
             $quantity = (int)Arr::get($mappedRestockItems, $item->id . '.quantity', 0);
             // Never return more than this order recorded taking off the shelf.
-            if (is_array($stockMovement) && array_key_exists($orderItemId, $stockMovement)) {
+            if ($recorded) {
                 $quantity = min($quantity, $oldOnHold + $oldCommitted);
             }
 
@@ -819,11 +910,11 @@ class StockManagement
             // Shipped units have left the store, so the hold they still sit in becomes committed.
             $toCommit = $restockType === 'cancel' ? min(max(0, (int) $shippedQty), $oldOnHold - $removedOnHold) : 0;
 
-            if ($removedOnHold > 0 || $toCommit > 0) {
-                $stockMovement[$orderItemId]['on_hold'] = $oldOnHold - $removedOnHold - $toCommit;
-            }
-            if ($removedCommitted > 0 || $toCommit > 0) {
-                $stockMovement[$orderItemId]['committed'] = $oldCommitted - $removedCommitted + $toCommit;
+            if ($removedOnHold > 0 || $removedCommitted > 0 || $toCommit > 0) {
+                self::setLedger($stockMovement, $itemIds, $orderItemId, [
+                    'on_hold'   => $oldOnHold - $removedOnHold - $toCommit,
+                    'committed' => $oldCommitted - $removedCommitted + $toCommit,
+                ]);
             }
 
             $restock = $manageStock && $quantity > 0;
@@ -933,6 +1024,11 @@ class StockManagement
         if (!empty($updatedProducts)) {
             ProductDetail::query()->batchUpdate($updatedProducts);
         }
+
+        // The batch write fires no model event; a webhook-first refund also skips fluent_cart/order_refunded
+        if ($manageStock) {
+            (new StockChanged(array_values($affectedProductIds)))->dispatch();
+        }
     }
 
     /**
@@ -954,37 +1050,43 @@ class StockManagement
             return;
         }
 
+        // All lines: the ledger of a variation sits under its first line.
         $orderItems = OrderItem::query()
             ->where('order_id', $order->id)
-            ->whereIn('id', array_keys($unshippedRefunds))
             ->get();
 
         $updatedVariants = [];
-        foreach ($orderItems as $orderItem) {
-            if (!array_key_exists($orderItem->id, $stockMovement)) {
+        foreach (static::linesByVariation($orderItems) as $variationId => $line) {
+            $units = 0;
+            foreach ($line['item_ids'] as $itemId) {
+                $units += (int) Arr::get($unshippedRefunds, $itemId, 0);
+            }
+
+            [$oldOnHold, $oldCommitted, $recorded] = self::ledgerOf($stockMovement, $line['item_ids']);
+            if (!$units || !$recorded) {
                 continue;
             }
 
             $variation = ProductVariation::query()
                 ->with('product_detail')
-                ->where('id', $orderItem->object_id)
+                ->where('id', $variationId)
                 ->where('manage_stock', 1)
                 ->first();
             if (!$variation) {
                 continue;
             }
 
-            $oldOnHold = (int) Arr::get($stockMovement, $orderItem->id . '.on_hold', 0);
-            $oldCommitted = (int) Arr::get($stockMovement, $orderItem->id . '.committed', 0);
-            $steps = [[(int) $unshippedRefunds[$orderItem->id], ['committed', 'on_hold']]];
+            $steps = [[$units, ['committed', 'on_hold']]];
 
             [$removedOnHold, $removedCommitted] = self::drainStock($oldOnHold, $oldCommitted, $steps);
             if (!$removedOnHold && !$removedCommitted) {
                 continue;
             }
 
-            $stockMovement[$orderItem->id]['on_hold'] = $oldOnHold - $removedOnHold;
-            $stockMovement[$orderItem->id]['committed'] = $oldCommitted - $removedCommitted;
+            self::setLedger($stockMovement, $line['item_ids'], $line['id'], [
+                'on_hold'   => $oldOnHold - $removedOnHold,
+                'committed' => $oldCommitted - $removedCommitted,
+            ]);
             $updatedVariants[] = self::releaseUpdate($variation->id, $removedOnHold, $removedCommitted);
             $childSteps = [
                 [$removedCommitted, ['committed', 'on_hold']],
@@ -1073,8 +1175,8 @@ class StockManagement
             return !in_array($item->payment_type, ['signup_fee', 'fee']);
         });
 
-        $pluckVariationIds = $orderItems->pluck('object_id')->toArray();
-        $orderItems = $orderItems->keyBy('object_id')->toArray();
+        $lines = static::linesByVariation($orderItems);
+        $pluckVariationIds = array_keys($lines);
 
         if (empty($pluckVariationIds)) {
             return;
@@ -1103,11 +1205,16 @@ class StockManagement
         $updatedVariants = [];
 
         foreach ($variations as $item) {
-            $orderItemId = Arr::get($orderItems, $item->id . '.id');
+            $orderItemId = Arr::get($lines, $item->id . '.id');
 
             // get quantity from $stockMovement
-            $quantity = (int)Arr::get($orderItems, $item->id . '.quantity', 0);
+            $quantity = (int)Arr::get($lines, $item->id . '.quantity', 0);
 
+            // An order held before lines were summed recorded fewer units than its lines.
+            [$recordedOnHold, , $recorded] = self::ledgerOf($stockMovement, $lines[$item->id]['item_ids']);
+            if ($recorded) {
+                $quantity = min($quantity, $recordedOnHold);
+            }
 
             if ($quantity <= 0) {
                 continue;
@@ -1119,10 +1226,10 @@ class StockManagement
                 'committed' => ['+', $quantity],
             ];
 
-            $stockMovement[$orderItemId] = [
+            self::setLedger($stockMovement, $lines[$item->id]['item_ids'], $orderItemId, [
                 'committed' => $quantity,
                 'on_hold'   => 0,
-            ];
+            ]);
 
             if ($item->product_detail && Arr::get($item->product_detail->other_info, 'is_bundle_product') === 'yes') {
                 $childVariations = $item->bundleChildren()->get();
@@ -1174,13 +1281,11 @@ class StockManagement
             return !in_array($item->payment_type, ['signup_fee', 'fee']);
         });
 
-        // Map by object_id for easier comparison
-        $newItems = $orderItems->keyBy('object_id');
-        $oldItems = $oldOrderItems->keyBy('object_id');
+        // Lines of one variation are compared as one
+        $newItems = static::linesByVariation($orderItems);
+        $oldItems = static::linesByVariation($oldOrderItems);
 
-        $mergedIds = $newItems->keys()
-            ->merge($oldItems->keys())
-            ->unique();
+        $mergedIds = array_unique(array_merge(array_keys($newItems), array_keys($oldItems)));
 
         // Get existing meta
         $existingMeta = OrderMeta::where('order_id', $order->id)
@@ -1193,9 +1298,19 @@ class StockManagement
         $affectedProductIds = [];
 
         foreach ($mergedIds as $variationId) {
+            $itemIds = array_unique(array_merge(
+                Arr::get($newItems, $variationId . '.item_ids', []),
+                Arr::get($oldItems, $variationId . '.item_ids', [])
+            ));
+            [$oldOnHold, $oldCommitted, $recorded] = self::ledgerOf($stockMovement, $itemIds);
+
             $oldQuantity = (int)Arr::get($oldItems, $variationId . '.quantity', 0);
             $newQuantity = (int)Arr::get($newItems, $variationId . '.quantity', 0);
             $diff        = $newQuantity - $oldQuantity;
+            // Move to the units the order keeps: the ledger may hold fewer (legacy orders) or refunds may be out.
+            if ($recorded) {
+                $diff = (int)Arr::get($newItems, $variationId . '.units_left', 0) - ($oldOnHold + $oldCommitted);
+            }
 
             // No change
             if ($diff === 0) {
@@ -1236,8 +1351,10 @@ class StockManagement
                     $update['committed'] = ['-', abs($diff)];
                 }
 
-                $stockMovement[$orderItemId]['committed'] =
-                    max(0, (int)Arr::get($stockMovement, $orderItemId . '.committed', 0) + $diff);
+                self::setLedger($stockMovement, $itemIds, $orderItemId, [
+                    'on_hold'   => $oldOnHold,
+                    'committed' => max(0, $oldCommitted + $diff),
+                ]);
                 if ($stockMovement[$orderItemId]['committed'] === 0) {
                 }
             } else {
@@ -1247,8 +1364,10 @@ class StockManagement
                     $update['on_hold'] = ['-', abs($diff)];
                 }
 
-                $stockMovement[$orderItemId]['on_hold'] =
-                    max(0, (int)Arr::get($stockMovement, $orderItemId . '.on_hold', 0) + $diff);
+                self::setLedger($stockMovement, $itemIds, $orderItemId, [
+                    'on_hold'   => max(0, $oldOnHold + $diff),
+                    'committed' => $oldCommitted,
+                ]);
                 if ($stockMovement[$orderItemId]['on_hold'] === 0) {
                 }
             }

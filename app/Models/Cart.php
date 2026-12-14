@@ -1601,6 +1601,12 @@ class Cart extends Model
         ];
     }
 
+    // The checkout shows payment methods only when this cart charges now or on renewal.
+    public function requirePayment()
+    {
+        return $this->getEstimatedTotal() > 0 || ($this->hasSubscription() && $this->getEstimatedRecurringTotal() > 0);
+    }
+
     public function isZeroPayment()
     {
         return !$this->getEstimatedTotal() && !$this->hasSubscription();

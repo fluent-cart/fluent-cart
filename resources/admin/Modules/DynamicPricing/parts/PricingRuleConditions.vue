@@ -2,12 +2,22 @@
 import translate from "@/utils/translator/Translator";
 import DynamicIcon from "@/Bits/Components/Icons/DynamicIcon.vue";
 import ConditionGroup from "@/Modules/DynamicPricing/parts/ConditionGroup.vue";
+import {conditionGroups} from "@/Modules/DynamicPricing/conditionAttributes";
 import {ref, watch} from "vue";
 
+// Also shared with add-ons as `ConditionBuilder` (@fluent-cart/ui), which pass their own attributes and empty text.
 const props = defineProps({
     modelValue: {
         type: Array,
         default: () => []
+    },
+    attributes: {
+        type: Array,
+        default: () => conditionGroups
+    },
+    emptyText: {
+        type: String,
+        default: ''
     }
 });
 
@@ -48,7 +58,7 @@ const removeGroup = (index) => {
                 <DynamicIcon name="Configuration" class="w-5 h-5 mx-auto"/>
             </span>
             <p>
-                {{ translate('To get started, add some conditions for this dynamic price') }}
+                {{ emptyText || translate('To get started, add some conditions for this dynamic price') }}
             </p>
             <fct-button @click="addGroup">
                 <DynamicIcon name="Plus"/>
@@ -70,6 +80,7 @@ const removeGroup = (index) => {
                 >
                     <ConditionGroup
                         v-model="groups[index]"
+                        :attributes="attributes"
                         @remove="removeGroup(index)"
                     />
 

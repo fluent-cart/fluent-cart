@@ -406,4 +406,234 @@ class ProductValidationTest extends RestTestCase
         $info = $refreshed->other_info;
         $this->assertSame(999, $info['signup_fee'], 'Submitted cents persist unchanged (#2615: the editor sends cents, the resource only normalizes)');
     }
+
+    // =========================================================================
+    // fulfillment_type: an omitted value keeps the stored one; the product
+    // default only fills a new variant
+    // =========================================================================
+
+    public function test_pricing_save_without_variant_fulfillment_type_keeps_the_stored_value(): void
+    {
+        $product = $this->productFactory
+            ->withDetailAttributes(['fulfillment_type' => 'digital'])
+            ->withVariantAttributes(['fulfillment_type' => 'physical'])
+            ->create();
+        $variant = $product->variants->first();
+
+        $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/' . $product->ID . '/pricing');
+        $request->set_body_params([
+            'post_title'  => $product->post_title,
+            'post_status' => 'publish',
+            'detail'      => [
+                'id'               => $product->detail->id,
+                'post_id'          => $product->ID,
+                'fulfillment_type' => 'digital',
+                'variation_type'   => 'simple',
+            ],
+            'variants' => [
+                [
+                    'id'              => $variant->id,
+                    'post_id'         => $product->ID,
+                    'variation_title' => 'Default',
+                    'item_price'      => 2999,
+                    'other_info'      => ['payment_type' => 'onetime'],
+                ],
+            ],
+        ]);
+
+        $response = $this->dispatchRequest($request);
+
+        $this->assertSame(200, $response->get_status(), wp_json_encode($response->get_data()));
+        $this->assertSame(
+            'physical',
+            ProductVariation::query()->where('id', $variant->id)->value('fulfillment_type'),
+            'An omitted fulfillment_type must not overwrite the stored value'
+        );
+    }
+
+    public function test_pricing_save_still_rejects_an_invalid_variant_fulfillment_type(): void
+    {
+        $product = $this->productFactory
+            ->withDetailAttributes(['fulfillment_type' => 'digital'])
+            ->withVariantAttributes(['fulfillment_type' => 'digital'])
+            ->create();
+        $variant = $product->variants->first();
+
+        $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/' . $product->ID . '/pricing');
+        $request->set_body_params([
+            'post_title'  => $product->post_title,
+            'post_status' => 'publish',
+            'detail'      => [
+                'id'               => $product->detail->id,
+                'post_id'          => $product->ID,
+                'fulfillment_type' => 'digital',
+                'variation_type'   => 'simple',
+            ],
+            'variants' => [
+                [
+                    'id'               => $variant->id,
+                    'post_id'          => $product->ID,
+                    'variation_title'  => 'Default',
+                    'fulfillment_type' => 'bogus',
+                    'item_price'       => 2999,
+                    'other_info'       => ['payment_type' => 'onetime'],
+                ],
+            ],
+        ]);
+
+        $response = $this->dispatchRequest($request);
+
+        $this->assertNotSame(200, $response->get_status(), 'An unknown fulfillment type must be refused');
+        $this->assertSame(
+            'digital',
+            ProductVariation::query()->where('id', $variant->id)->value('fulfillment_type')
+        );
+    }
+
+    public function test_variant_update_without_fulfillment_type_keeps_the_stored_value(): void
+    {
+        $product = $this->productFactory
+            ->withDetailAttributes(['fulfillment_type' => 'physical'])
+            ->withVariantAttributes(['fulfillment_type' => 'digital'])
+            ->create();
+        $variant = $product->variants->first();
+
+        $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/variants/' . $variant->id);
+        $request->set_body_params([
+            'variants' => [
+                'id'              => $variant->id,
+                'post_id'         => $product->ID,
+                'variation_title' => 'Default',
+                'item_price'      => 2999,
+                'other_info'      => ['payment_type' => 'onetime'],
+            ],
+        ]);
+
+        $response = $this->dispatchRequest($request);
+
+        $this->assertSame(200, $response->get_status(), wp_json_encode($response->get_data()));
+        $this->assertSame(
+            'digital',
+            ProductVariation::query()->where('id', $variant->id)->value('fulfillment_type'),
+            'An omitted fulfillment_type must not reset the variant to physical'
+        );
+    }
+
+    public function test_new_variant_without_fulfillment_type_takes_the_product_default(): void
+    {
+        $product = $this->productFactory
+            ->withDetailAttributes(['fulfillment_type' => 'digital'])
+            ->create();
+
+        $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/variants');
+        $request->set_body_params([
+            'variants' => [
+                'post_id'         => $product->ID,
+                'variation_title' => 'New option',
+                'item_price'      => 1999,
+                'other_info'      => ['payment_type' => 'onetime'],
+            ],
+        ]);
+
+        $response = $this->dispatchRequest($request);
+
+        $this->assertSame(200, $response->get_status(), wp_json_encode($response->get_data()));
+        $this->assertSame(
+            'digital',
+            ProductVariation::query()
+                ->where('post_id', $product->ID)
+                ->where('variation_title', 'New option')
+                ->value('fulfillment_type'),
+            'A new variant without fulfillment_type takes the product fulfillment_type'
+        );
+    }
+
+    public function test_pricing_save_with_null_variant_fulfillment_type_keeps_the_stored_value(): void
+    {
+        $product = $this->productFactory
+            ->withDetailAttributes(['fulfillment_type' => 'digital'])
+            ->withVariantAttributes(['fulfillment_type' => 'physical'])
+            ->create();
+        $variant = $product->variants->first();
+
+        $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/' . $product->ID . '/pricing');
+        $request->set_body_params([
+            'post_title'  => $product->post_title,
+            'post_status' => 'publish',
+            'detail'      => [
+                'id'               => $product->detail->id,
+                'post_id'          => $product->ID,
+                'fulfillment_type' => 'digital',
+                'variation_type'   => 'simple',
+            ],
+            'variants' => [
+                [
+                    'id'               => $variant->id,
+                    'post_id'          => $product->ID,
+                    'variation_title'  => 'Default',
+                    'fulfillment_type' => null,
+                    'item_price'       => 2999,
+                    'other_info'       => ['payment_type' => 'onetime'],
+                ],
+            ],
+        ]);
+
+        $response = $this->dispatchRequest($request);
+
+        $this->assertSame(200, $response->get_status(), wp_json_encode($response->get_data()));
+        $this->assertSame(
+            'physical',
+            ProductVariation::query()->where('id', $variant->id)->value('fulfillment_type'),
+            'A null fulfillment_type is a missing one and must not clear the stored value'
+        );
+    }
+
+    public function test_advanced_pricing_save_omitting_one_rows_fulfillment_type_keeps_that_row(): void
+    {
+        $product = $this->productFactory
+            ->withDetailAttributes(['fulfillment_type' => 'digital', 'variation_type' => 'advanced'])
+            ->createWithVariants([
+                ['variation_title' => 'Small', 'fulfillment_type' => 'physical', 'serial_index' => 1],
+                ['variation_title' => 'Large', 'fulfillment_type' => 'digital', 'serial_index' => 2],
+            ]);
+        [$small, $large] = $product->variants->sortBy('serial_index')->values()->all();
+
+        $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/' . $product->ID . '/pricing');
+        $request->set_body_params([
+            'post_title'  => $product->post_title,
+            'post_status' => 'publish',
+            'detail'      => [
+                'id'               => $product->detail->id,
+                'post_id'          => $product->ID,
+                'fulfillment_type' => 'digital',
+                'variation_type'   => 'advanced',
+            ],
+            'variants' => [
+                [
+                    'id'              => $small->id,
+                    'post_id'         => $product->ID,
+                    'variation_title' => 'Small',
+                    'item_price'      => 1999,
+                    'other_info'      => ['payment_type' => 'onetime'],
+                ],
+                [
+                    'id'               => $large->id,
+                    'post_id'          => $product->ID,
+                    'variation_title'  => 'Large',
+                    'fulfillment_type' => 'digital',
+                    'item_price'       => 2999,
+                    'other_info'       => ['payment_type' => 'onetime'],
+                ],
+            ],
+        ]);
+
+        $response = $this->dispatchRequest($request);
+
+        $this->assertSame(200, $response->get_status(), wp_json_encode($response->get_data()));
+        $this->assertSame(
+            'physical',
+            ProductVariation::query()->where('id', $small->id)->value('fulfillment_type'),
+            'A row that omits fulfillment_type keeps its stored value in a batch save'
+        );
+    }
 }

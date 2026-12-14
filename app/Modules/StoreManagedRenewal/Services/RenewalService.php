@@ -5,6 +5,7 @@ namespace FluentCart\App\Modules\StoreManagedRenewal\Services;
 use FluentCart\App\Modules\MultiCurrency\Services\CurrencySnapshot;
 use FluentCart\App\Helpers\AddressHelper;
 use FluentCart\App\Helpers\Status;
+use FluentCart\App\Helpers\StatusHelper;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\OrderItem;
 use FluentCart\App\Models\OrderTaxRate;
@@ -16,11 +17,19 @@ use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionService;
 use FluentCart\App\Modules\Subscriptions\Services\SystemChargeService;
 use FluentCart\Api\StoreSettings;
+use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\Framework\Support\Arr;
 use WP_Error;
 
 class RenewalService
 {
+    // An expired subscription is not revived by a zero-total invoice.
+    const NO_CHARGE_RENEWAL_STATUSES = [
+        Status::SUBSCRIPTION_ACTIVE,
+        Status::SUBSCRIPTION_TRIALING,
+        Status::SUBSCRIPTION_PAST_DUE,
+    ];
+
     /**
      * Create renewal invoice for a subscription with manual payment method.
      * Invoices are created in advance (before the billing date) so customers
@@ -479,7 +488,8 @@ class RenewalService
         AddressHelper::copyOrderAddressMeta($childOrder->id, 'billing', $billingAddress);
         AddressHelper::copyOrderAddressMeta($childOrder->id, 'shipping', $shippingAddress);
 
-        foreach (['tax_id', 'vat_tax_id', 'business_info', 'store_business_info'] as $metaKey) {
+        // File answers point at the parent's uploads; cleanup keeps a file while any order lists it.
+        foreach (['tax_id', 'vat_tax_id', 'business_info', 'store_business_info', 'custom_fields_data'] as $metaKey) {
             $metaValue = $parentOrder->getMeta($metaKey, null);
 
             if ($metaValue !== null && $metaValue !== '' && $metaValue !== []) {
@@ -738,7 +748,8 @@ class RenewalService
         $paidAt = time();
         $schedule = SubscriptionHelper::getBillingSchedule($subscription);
 
-        if ($dueDate && $paidAt <= strtotime($dueDate)) {
+        // A zero-total invoice owes nothing, so it is never late: keep the due-date cadence.
+        if ($dueDate && ($paidAt <= strtotime($dueDate) || (int) $order->total_amount <= 0)) {
             $nextBillingDate = gmdate('Y-m-d H:i:s', SubscriptionHelper::addBillingInterval($dueDate, $subscription->billing_interval, $schedule));
         } else {
             $nextBillingDate = gmdate('Y-m-d H:i:s', SubscriptionHelper::addBillingInterval($paidAt, $subscription->billing_interval, $schedule));
@@ -778,6 +789,123 @@ class RenewalService
     }
 
     /**
+     * Complete due renewal invoices whose final amount is zero (a discount, a credit or a free plan).
+     *
+     * @param int $limit Maximum number of invoices to complete
+     * @return int Number of invoices completed
+     */
+    public static function processNoChargeRenewals(int $limit = 50): int
+    {
+        if (!self::hasStoreManagedSubscriptions()) {
+            return 0;
+        }
+
+        $query = Order::query()
+            ->where('type', Status::ORDER_TYPE_RENEWAL)
+            ->whereIn('payment_status', [Status::PAYMENT_PENDING, Status::PAYMENT_SCHEDULED])
+            ->where('total_amount', '<=', 0);
+
+        if (SubscriptionHelper::isModeGuardEnabled()) {
+            $query->where('mode', (new StoreSettings())->get('order_mode'));
+        }
+
+        $now = gmdate('Y-m-d H:i:s');
+
+        $invoices = $query
+            ->whereHas('orderMeta', function ($metaQuery) use ($now) {
+                $metaQuery->where('meta_key', 'due_date')
+                    ->where('meta_value', '<=', $now);
+            })
+            ->whereHas('parentOrder.subscriptions', function ($subQuery) {
+                $subQuery->whereIn('collection_method', ['manual', 'system'])
+                    ->whereIn('status', self::NO_CHARGE_RENEWAL_STATUSES);
+            })
+            ->orderBy('id', 'ASC')
+            ->limit($limit)
+            ->get();
+
+        $completed = 0;
+        foreach ($invoices as $invoice) {
+            try {
+                if (self::completeNoChargeRenewal($invoice)) {
+                    $completed++;
+                }
+            } catch (\Throwable $e) {
+                fluent_cart_error_log('No-charge renewal failed for order: ' . $invoice->id, $e->getMessage());
+            }
+        }
+
+        return $completed;
+    }
+
+    /**
+     * Mark an open zero-total renewal invoice paid without calling a gateway. The pending → paid
+     * claim in syncOrderStatuses() fires renewal_paid once, so handleRenewalPaid() advances the
+     * date or completes a finite plan. The caller decides the invoice is due.
+     *
+     * @return bool True when the invoice is paid
+     */
+    public static function completeNoChargeRenewal(Order $order): bool
+    {
+        $order = Order::query()->find($order->id);
+
+        if (!$order
+            || $order->type !== Status::ORDER_TYPE_RENEWAL
+            || !$order->parent_id
+            || (int) $order->total_amount > 0
+            || !in_array($order->payment_status, [Status::PAYMENT_PENDING, Status::PAYMENT_SCHEDULED], true)
+            || !SubscriptionHelper::canProcessInMode($order->mode)
+        ) {
+            return false;
+        }
+
+        $subscription = Subscription::query()
+            ->where('parent_order_id', $order->parent_id)
+            ->whereIn('collection_method', ['manual', 'system'])
+            ->whereIn('status', self::NO_CHARGE_RENEWAL_STATUSES)
+            ->first();
+
+        if (!$subscription) {
+            return false;
+        }
+
+        $transaction = OrderTransaction::query()
+            ->where('order_id', $order->id)
+            ->where('transaction_type', Status::TRANSACTION_TYPE_CHARGE)
+            ->whereIn('status', [Status::TRANSACTION_PENDING, Status::TRANSACTION_SUCCEEDED])
+            ->orderBy('id', 'DESC')
+            ->first();
+
+        // A run cut off before the claim left the transaction succeeded; finish it instead of stranding the invoice.
+        $resumed = $transaction && $transaction->status === Status::TRANSACTION_SUCCEEDED;
+
+        if (!$transaction || ($resumed && !Arr::get($transaction->meta, 'no_charge_renewal'))) {
+            return false;
+        }
+
+        if (!$resumed) {
+            $transaction->status = Status::TRANSACTION_SUCCEEDED;
+            $transaction->total = 0;
+            $transaction->meta = array_merge((array) $transaction->meta, ['no_charge_renewal' => true]);
+            $transaction->save();
+        }
+
+        $order->status = $order->fulfillment_type === 'physical' ? Status::ORDER_PROCESSING : Status::ORDER_COMPLETED;
+        $order->completed_at = DateTime::gmtNow();
+        $order->save();
+
+        $order->addLog(
+            'No-charge renewal',
+            'The renewal total is zero, so it was completed without a charge.',
+            'info'
+        );
+
+        $order = (new StatusHelper($order))->syncOrderStatuses($transaction);
+
+        return $order && $order->payment_status === Status::PAYMENT_PAID;
+    }
+
+    /**
      * Process overdue invoices and transition subscription statuses
      *
      * Thresholds are anchored to the invoice due_date, not a multiple of the billing
@@ -813,6 +941,8 @@ class RenewalService
         }
 
         $pendingInvoices = $invoiceQuery
+            // A zero-total invoice owes nothing; processNoChargeRenewals() completes it.
+            ->where('total_amount', '>', 0)
             ->whereIn('payment_status', [
                 Status::PAYMENT_PENDING,
                 Status::PAYMENT_SCHEDULED,

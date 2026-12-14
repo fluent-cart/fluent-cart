@@ -7,6 +7,7 @@ use FluentCart\App\Helpers\Status;
 use FluentCart\App\Http\Controllers\Controller;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\ProductDownload;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Services\FrontendView;
 use FluentCart\Framework\Database\Orm\Builder;
@@ -132,6 +133,30 @@ class FileDownloader extends Controller
             $this->returnError();
         }
 
+        exit;
+    }
+
+    /**
+     * Streams a checkout custom field file from a signed link. No login: the link is the bearer token.
+     */
+    public function customFieldFile(Request $request)
+    {
+        $file = CheckoutCustomFieldService::resolveSignedFile($request->getFullUrl());
+        if (is_wp_error($file)) {
+            $this->returnError();
+        }
+
+        if (ob_get_level()) {
+            ob_end_clean();
+        }
+
+        // Always a download: a shopper's file never renders in the browser.
+        header('Content-Type: application/octet-stream', true, 200);
+        header('Content-Disposition: attachment; filename="' . sanitize_file_name($file['name']) . '"');
+        header('Content-Length: ' . filesize($file['path']));
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store');
+        readfile($file['path']); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_readfile -- streams the download
         exit;
     }
 

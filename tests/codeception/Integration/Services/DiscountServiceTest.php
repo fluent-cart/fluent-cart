@@ -621,6 +621,20 @@ class DiscountServiceTest extends DatabaseTestCase
         $this->assertSame(1000, $discount);
     }
 
+    public function test_first_payment_coupon_on_a_trial_with_nothing_due_today_is_rejected(): void
+    {
+        $subItem = CartFactory::makeSubscriptionItem(['unit_price' => 10000]);
+        $subItem['other_info']['trial_days'] = 7;
+        $subItem['other_info']['signup_fee'] = 0;
+        $cart = $this->cartFactory->withCartItems([$subItem])->create();
+        $this->couponFactory->createPercentage(['code' => 'TRIALONCE', 'amount' => 50]);
+
+        $result = (new DiscountService($cart))->applyCouponCodes(['TRIALONCE']);
+
+        $this->assertSame([], $result['applied_coupon_codes']);
+        $this->assertSame('trial_nothing_due', $result['coupon_results']['TRIALONCE']['error_code']);
+    }
+
     // =========================================================================
     // Spec 69-70: apply() filters
     // =========================================================================
@@ -1115,7 +1129,19 @@ class DiscountServiceTest extends DatabaseTestCase
                 [['reverse-charge plan', 27000, 32400]], [['fixed', 2000, true]], [2000], [2000],
             ],
             'Plan with a trial and a $10 signup fee, $20 off every renewal' => [
-                [['trial plan', 32400, 1000]], [['fixed', 2000, true]], [1000], [null],
+                [['trial plan', 32400, 1000]], [['fixed', 2000, true]], [1000], [2000],
+            ],
+            'Plan with a trial and a $10 signup fee, 50% off every renewal' => [
+                [['trial plan', 32400, 1000]], [['percentage', 50, true]], [500], [16200],
+            ],
+            'Plan with a trial and no signup fee, 50% off every renewal' => [
+                [['trial plan', 32400]], [['percentage', 50, true]], [0], [16200],
+            ],
+            'Plan with a trial and no signup fee, $20 off every renewal' => [
+                [['trial plan', 32400]], [['fixed', 2000, true]], [0], [2000],
+            ],
+            'Plan with a trial and no signup fee, 50% then $20 off every renewal' => [
+                [['trial plan', 32400]], [['percentage', 50, true], ['fixed', 2000, true]], [0], [18200],
             ],
             '$324 plan, 10% off every renewal' => [
                 [['plan', 32400]], [['percentage', 10, true]], [3240], [3240],

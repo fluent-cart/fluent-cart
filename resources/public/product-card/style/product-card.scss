@@ -90,10 +90,16 @@
 
     .fct-product-sku__label {
       @apply font-semibold;
+      font-size: var(--fct-sku-label-size, inherit);
     }
 
     .fct-product-sku__value {
       @apply font-normal;
+      font-size: var(--fct-sku-value-size, inherit);
+    }
+
+    [style*="font-weight:"] :is(.fct-product-sku__label, .fct-product-sku__value) {
+      font-weight: inherit;
     }
   }
 
@@ -289,11 +295,17 @@ body:not(.fluent-cart-no-colors) {
     }
 
     .fct-product-sku .fct-product-sku__label {
-      @apply text-[var(--fct-card-primary-text-color)];
+      color: var(--fct-sku-label-color, var(--fct-card-primary-text-color));
     }
 
     .fct-product-sku .fct-product-sku__value {
-      @apply text-[var(--fct-card-text-color)];
+      color: var(--fct-sku-value-color, var(--fct-card-text-color));
+    }
+
+    // The SKU block's own Text colour reaches both parts.
+    .fct-product-sku .has-text-color {
+      .fct-product-sku__label { color: var(--fct-sku-label-color, inherit); }
+      .fct-product-sku__value { color: var(--fct-sku-value-color, inherit); }
     }
 
     .fct-product-card-prices {

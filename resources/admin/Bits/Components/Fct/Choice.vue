@@ -13,6 +13,7 @@
         :indeterminate="indeterminate"
         :tabindex="tabindex"
         :aria-label="ariaLabel"
+        :aria-describedby="ariaDescribedby"
         @update:model-value="emit('update:modelValue', $event)"
         @change="emit('change', $event)"
         @click="emit('click', $event)"
@@ -31,6 +32,7 @@
         :disabled="disabled"
         :aria-label="ariaLabel"
         :aria-labelledby="ariaLabel ? undefined : field.labelId"
+        :aria-describedby="ariaDescribedby"
         @update:model-value="emit('update:modelValue', $event)"
         @change="emit('change', $event)"
     >
@@ -75,6 +77,7 @@ const props = defineProps({
   // Radio options drawn with a border.
   border: {type: Boolean, default: false},
   ariaLabel: {type: String, default: undefined},
+  ariaDescribedby: {type: String, default: undefined},
 });
 
 const emit = defineEmits(['update:modelValue', 'change', 'click']);

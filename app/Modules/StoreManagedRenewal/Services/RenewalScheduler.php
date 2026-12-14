@@ -44,6 +44,9 @@ class RenewalScheduler
             }
         }
 
+        // Before the overdue sweep, so a due zero-total invoice never goes past due.
+        RenewalService::processNoChargeRenewals(20);
+
         // 2. Process overdue invoices — transition subscriptions past_due → expired
         $overdueResults = RenewalService::processOverdueRenewals(20);
 

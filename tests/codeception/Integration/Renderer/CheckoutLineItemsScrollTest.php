@@ -13,7 +13,7 @@ use Tests\Support\Factory\CartFactory;
  */
 class CheckoutLineItemsScrollTest extends DatabaseTestCase
 {
-    public function test_the_line_item_list_is_a_named_group_without_a_tab_stop()
+    public function test_the_line_item_list_is_a_named_list_without_a_tab_stop()
     {
         $cart = (new CartFactory())->create([
             'cart_data' => [CartFactory::makeCartItem()],
@@ -31,7 +31,7 @@ class CheckoutLineItemsScrollTest extends DatabaseTestCase
         $list = (new \DOMXPath($dom))->query('//div[@class="fct_line_items"]')->item(0);
 
         $this->assertNotNull($list, 'The list keeps its class; the scroll CSS targets it');
-        $this->assertSame('group', $list->getAttribute('role'));
+        $this->assertSame('list', $list->getAttribute('role'));
         $this->assertFalse($list->hasAttribute('tabindex'), 'JS adds it only when the list scrolls');
         $this->assertNotSame('', trim($list->getAttribute('aria-label')));
     }

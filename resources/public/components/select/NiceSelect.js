@@ -24,20 +24,28 @@ const triggerFocusOut = (el) => triggerEvent(el, "focusout");
 const triggerModalOpen = (el) => triggerEvent(el, "modalopen");
 const triggerModalClose = (el) => triggerEvent(el, "modalclose");
 
+// Option text is plain text, but it is built into HTML strings here.
+const esc = (text) => String(text ?? "").replace(/[&<>"']/g, (char) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[char]));
+
 const attr = (el, key) => el[key] !== undefined ? el[key] : el.getAttribute(key);
 const data = (el, key) => el.getAttribute("data-" + key);
 const hasClass = (el, className) => el?.classList.contains(className);
 const addClass = (el, className) => el?.classList.add(className);
 const removeClass = (el, className) => el?.classList.remove(className);
 
+// window.fluentcart is set by FluentCartApp.js, which can load after this module.
+const translate = (text) => (globalThis.window?.fluentcart?.$t ? window.fluentcart.$t(text) : text);
+
 const defaultOptions = {
     data: null,
     searchable: true,
     showSelectedItems: true,
-    placeholder: "Select an option",
-    searchtext: "Search",
+    // null: the translated default, picked in the constructor.
+    placeholder: null,
+    searchtext: null,
     selectedtext: "selected",
     hideSelect: true,
+    clearable: false,
     onChange: null
 };
 
@@ -74,8 +82,8 @@ class NiceSelect {
         this.config = {...defaultOptions, ...options};
         this.data = this.config.data;
         this.selectedOptions = [];
-        this.placeholder = attr(this.el, "placeholder") || this.config.placeholder;
-        this.searchtext = attr(this.el, "searchtext") || this.config.searchtext;
+        this.placeholder = attr(this.el, "placeholder") || (this.config.placeholder ?? translate("Select an option"));
+        this.searchtext = attr(this.el, "searchtext") || (this.config.searchtext ?? translate("Search"));
         this.selectedtext = attr(this.el, "selectedtext") || this.config.selectedtext;
         this.dropdown = null;
         this.selectionList = null;
@@ -88,7 +96,13 @@ class NiceSelect {
     }
 
     #create(initial = true) {
-        this.data ? this.#processData(this.data) : this.#extractData(initial);
+        if (this.data) {
+            this.#processData(this.data);
+            // Honour answers the caller pre-selected in the data; a re-create keeps the live selection.
+            if (initial) this.selectedOptions = this.options.filter((option) => option.attributes.selected);
+        } else {
+            this.#extractData(initial);
+        }
         this.el.classList.remove('hidden-select');
         this.#renderDropdown();
 
@@ -167,7 +181,7 @@ class NiceSelect {
         const searchHtml = this.config.searchable
             ? `
   <div class="fct-nice-select-search-box">
-    <input type="text" class="fct-nice-select-search" placeholder="${this.searchtext}..." title="search"/>
+    <input type="text" class="fct-nice-select-search" placeholder="${esc(this.searchtext)}..." title="search"/>
   </div>
 `
             : "";
@@ -210,18 +224,18 @@ class NiceSelect {
                 this.selectedOptions.length < 2
             ) {
                 this.selectedOptions.forEach((item, index, array) => {
-                    let text = item.data.text;
+                    let text = esc(item.data.text);
 
                     if (index !== array.length - 1) {
                         text += `, `;
                     }
 
-                    selectedHtml += `<span class="current">${text || this.placeholder}</span>`;
+                    selectedHtml += `<span class="current">${text || esc(this.placeholder)}</span>`;
                 });
 
-                selectedHtml = selectedHtml || this.placeholder;
+                selectedHtml = selectedHtml || esc(this.placeholder);
             } else {
-                selectedHtml = `${this.selectedOptions.length} ${this.selectedtext}`;
+                selectedHtml = `${this.selectedOptions.length} ${esc(this.selectedtext)}`;
             }
 
             this.dropdown.querySelector(".multiple-options").innerHTML = selectedHtml;
@@ -232,7 +246,7 @@ class NiceSelect {
                     : this.placeholder;
 
             const currentEl = this.dropdown.querySelector(".current");
-            currentEl.innerHTML = html;
+            currentEl.textContent = html;
 
             // Add/remove "empty-value" class depending on value
             if (
@@ -268,6 +282,10 @@ class NiceSelect {
     _renderItems() {
         const ul = this.dropdown.querySelector("ul");
 
+        if (this.config.clearable && !this.multiple) {
+            ul.appendChild(this._renderClearItem());
+        }
+
         this.options.forEach((item) => {
 
             if (item.data.value !== "") {
@@ -279,9 +297,30 @@ class NiceSelect {
         });
     }
 
+    // First choice of an optional single select; picking it goes back to no answer.
+    _renderClearItem() {
+        const li = document.createElement("li");
+        li.textContent = this.placeholder;
+        li.setAttribute("data-value", "");
+        li.classList.add("option", "clear-option");
+        li.addEventListener("click", () => {
+            this.dropdown.querySelectorAll("li.selected").forEach((item) => removeClass(item, "selected"));
+            this.options.forEach((item) => {
+                item.data.selected = false;
+                item.attributes.selected = false;
+            });
+            this.selectedOptions = [];
+            this._renderSelectedItems();
+            this.#syncSelectValue();
+            this.#syncSelectionList();
+        });
+
+        return li;
+    }
+
     _renderItem(option) {
         const li = document.createElement("li");
-        li.innerHTML = option.data.text;
+        li.textContent = option.data.text;
 
         if (option.data.extra !== undefined) {
             li.appendChild(this._renderItemExtra(option.data.extra));
@@ -324,6 +363,7 @@ class NiceSelect {
         if (!this.disabled) {
             this.disabled = true;
             addClass(this.dropdown, "disabled");
+            this.dropdown.tabIndex = -1;
         }
     }
 
@@ -331,6 +371,7 @@ class NiceSelect {
         if (this.disabled) {
             this.disabled = false;
             removeClass(this.dropdown, "disabled");
+            this.dropdown.tabIndex = 0;
         }
     }
 
@@ -681,6 +722,10 @@ class NiceSelect {
             });
         }
 
+        // The clear option is not a search match; keep Enter on the first match.
+        const clearItem = this.dropdown.querySelector(".clear-option");
+        if (clearItem) clearItem.style.display = text === "" ? "" : "none";
+
         this.dropdown
             .querySelectorAll(".focus")
             .forEach((item) => removeClass(item, "focus"));
@@ -803,7 +848,7 @@ class NiceSelect {
     `;
 
         // Add
-        html += `<span class='selected-name'>${option.data.text}</span>`
+        html += `<span class='selected-name'>${esc(option.data.text)}</span>`
 
         li.innerHTML = html;
 

@@ -19,7 +19,7 @@ const common = vi.hoisted(() => ({$confirm: vi.fn()}));
 vi.mock('@/utils/http/Rest', () => ({default: rest}));
 vi.mock('@/utils/Notify', () => ({default: notify}));
 vi.mock('@/Bits/common', () => common);
-vi.mock('@/utils/translator/Translator', () => ({default: text => text}));
+vi.mock('@/utils/translator/Translator', () => ({default: text => text, _x: text => text}));
 vi.mock('@/utils/support/Asset', () => ({default: {productPlaceholder: () => 'placeholder.webp'}}));
 vi.mock('@/Bits/Components/Layout/Page.vue', () => ({default: {props: ['title', 'breadcrumbs'], render() { return h('div', {class: 'fake-page'}, [this.$slots.actions && h('div', {class: 'fake-actions'}, this.$slots.actions()), this.$slots.default && this.$slots.default()]); }}}));
 vi.mock('@/Modules/OrderBump/parts/AddOrderBumpTemplate.vue', () => ({default: {render: () => h('button', {class: 'fake-add-template'}, 'Add Template')}}));

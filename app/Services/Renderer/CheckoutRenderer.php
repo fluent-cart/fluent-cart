@@ -13,6 +13,7 @@ use FluentCart\App\Hooks\Handlers\BlockEditors\Checkout\CheckoutBlockEditor;
 use FluentCart\App\Hooks\Handlers\ShortCodes\Checkout\CheckoutPageHandler;
 use FluentCart\App\Models\Cart;
 use FluentCart\App\Modules\Templating\AssetLoader;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\Localization\LocalizationManager;
 use FluentCart\App\Services\URL;
 use FluentCart\Framework\Support\Arr;
@@ -222,7 +223,8 @@ class CheckoutRenderer
             'cart' => $this->cart
         ]);
         ?>
-        <div <?php RenderHelper::renderAtts($atts); ?> role="main"
+        <?php // The theme's own <main> holds this; a second main confuses screen readers ?>
+        <div <?php RenderHelper::renderAtts($atts); ?> role="region"
             aria-label="<?php esc_attr_e('Checkout Page', 'fluent-cart'); ?>">
             <?php
             $hookData = [
@@ -294,22 +296,7 @@ class CheckoutRenderer
                 <div class="fct_checkout_inner">
                     <div class="fct_checkout_form">
                         <div class="fct_checkout_form_items">
-                            <?php do_action('fluent_cart/before_customer_details', ['cart' => $this->cart]); ?>
-
-                            <?php $this->renderNameFields(); ?>
-
-                            <?php $this->renderCreateAccountField(); ?>
-
-                            <?php do_action('fluent_cart/after_customer_details', ['cart' => $this->cart]); ?>
-
-                            <?php do_action('fluent_cart/before_billing_fields', ['cart' => $this->cart]); ?>
-
-                            <?php $this->renderAddressFields(); ?>
-                            <div class="fct_checkout_shipping_methods <?php echo $this->requireShipping ? '' : 'is-hidden' ?>">
-                                <?php $this->renderShippingOptions(); ?>
-                            </div>
-
-                            <?php $this->agreeTerms(); ?>
+                            <?php $this->renderFormSections(); ?>
 
                             <?php do_action('fluent_cart/before_payment_methods', ['cart' => $this->cart]); ?>
 
@@ -343,6 +330,64 @@ class CheckoutRenderer
             </form>
             <?php
             do_action('fluent_cart/after_checkout_form', ['cart' => $this->cart]);
+    }
+
+    /**
+     * Every card in the saved order, then the no-card custom fields. The block checkout turns off
+     * a part another block already rendered.
+     */
+    public function renderFormSections($withCustomFields = true, $withShippingOptions = true)
+    {
+        foreach (CheckoutFieldsSchema::getSectionOrder() as $section) {
+            if ($withCustomFields || in_array($section, CheckoutFieldsSchema::defaultSectionOrder(), true)) {
+                $this->renderSection($section, $withShippingOptions);
+            }
+        }
+
+        if ($withCustomFields) {
+            $this->renderCustomFields('');
+        }
+    }
+
+    protected function renderSection($section, $withShippingOptions = true)
+    {
+        switch ($section) {
+            case 'basic_info':
+                do_action('fluent_cart/before_customer_details', ['cart' => $this->cart]);
+                $this->renderNameFields(true);
+                $this->renderCreateAccountField();
+                do_action('fluent_cart/after_customer_details', ['cart' => $this->cart]);
+                break;
+            case 'business_details':
+                // Business details is its own movable card, so it has its own pair outside customer details.
+                do_action('fluent_cart/before_business_details', ['cart' => $this->cart]);
+                $this->renderB2BToggle();
+                do_action('fluent_cart/after_business_details', ['cart' => $this->cart]);
+                break;
+            case 'address':
+                do_action('fluent_cart/before_billing_fields', ['cart' => $this->cart]);
+                $this->renderAddressFields();
+                if (!$withShippingOptions) {
+                    break;
+                }
+                ?>
+                <div class="fct_checkout_shipping_methods <?php echo $this->requireShipping ? '' : 'is-hidden' ?>">
+                    <?php $this->renderShippingOptions(); ?>
+                </div>
+                <?php
+                break;
+            case 'agree_terms':
+                $this->agreeTerms(['title' => $this->configTitle('terms')]);
+                break;
+            default:
+                $this->renderCustomFields($section);
+        }
+    }
+
+    // Titles the block checkout carried over from the deprecated field blocks.
+    private function configTitle($key)
+    {
+        return (string) Arr::get($this->config, 'titles.' . $key, '');
     }
 
     public function wrapperEnd()
@@ -389,39 +434,64 @@ class CheckoutRenderer
         <?php
     }
 
-    public function renderNameFields()
+    /**
+     * @param bool $withCustomFields Add the basic_info card's custom fields in the card's saved order: inputs next
+     *                               to the name/email inputs share their group. Off for the address modal.
+     */
+    public function renderNameFields($withCustomFields = false)
     {
         $schema = CheckoutFieldsSchema::getNameEmailFieldsSchema($this->cart);
-        if (!$schema) {
+        if (!$withCustomFields) {
+            (new FormFieldRenderer())->renderSection($schema);
             return;
         }
-        (new FormFieldRenderer())->renderSection($schema);
+
+        // `name` moves full, first and last name together. A field a filter added moves with the known field after
+        // it (the last one when none follows), so the filtered order holds wherever the admin puts them.
+        $builtIns = ['name' => [], 'email' => []];
+        $pending = [];
+        $last = 'email';
+        foreach ((array) $schema['fields'] as $key => $field) {
+            $known = in_array($key, ['billing_full_name', 'billing_first_name', 'billing_last_name'], true) ? 'name' : ($key === 'billing_email' ? 'email' : '');
+            if ($known === '') {
+                $pending[] = $field;
+                continue;
+            }
+            $builtIns[$known] = array_merge($builtIns[$known], $pending, [$field]);
+            $pending = [];
+            $last = $known;
+        }
+        $builtIns[$last] = array_merge($builtIns[$last], $pending);
+
+        list($before, $group, $after) = $this->splitAtBuiltIn($this->getCardItems('basic_info', $builtIns));
+        $this->renderCustomFieldSection('basic_info', $before, 'custom_fields_section_basic_info_top');
+        if ($group) {
+            $schema['fields'] = $group['fields'];
+            (new FormFieldRenderer())->renderSection($schema);
+        }
+        $this->renderCustomFieldSection('basic_info', $after);
     }
 
     public function renderB2BToggle()
     {
-        if (!CheckoutFieldsSchema::hasAnyBusinessFields()) {
-            return;
-        }
-
+        // B2B Only Mode renders even hidden-only fields, as condition targets; a toggle with nothing to show does not.
         if (CheckoutFieldsSchema::isB2BOnlyMode()) {
             $this->renderBusinessDetailsSection(true);
             return;
         }
 
-        $isB2B = Arr::get($this->cart->checkout_data, 'form_data.is_business', 'no') === 'yes';
+        // A cart-hidden field's slot placeholder counts: a cart change can bring the field back.
+        if (!CheckoutFieldsSchema::hasAnyBusinessFields() && !$this->visibleOrNone($this->getCustomFieldItems('business_details'))) {
+            return;
+        }
 
-        $hasBusinessSection = CheckoutFieldsSchema::isCompanyNameEnabled()
-            || CheckoutFieldsSchema::isLegalRegistrationIdEnabled()
-            || CheckoutFieldsSchema::isVatNumberEnabled();
+        $isB2B = Arr::get($this->cart->checkout_data, 'form_data.is_business', 'no') === 'yes';
 
         $extraAtts = [
             'data-fluent-cart-b2b-toggle' => 'yes',
             'aria-expanded'               => $isB2B ? 'true' : 'false',
+            'aria-controls'               => 'fct_b2b_business_section',
         ];
-        if ($hasBusinessSection) {
-            $extraAtts['aria-controls'] = 'fct_b2b_business_section';
-        }
         ?>
         <div class="fct_b2b_toggle_wrapper fct-has-default-font-size">
             <?php
@@ -445,15 +515,45 @@ class CheckoutRenderer
         $hasCompany  = CheckoutFieldsSchema::isCompanyNameEnabled();
         $hasLegalReg = CheckoutFieldsSchema::isLegalRegistrationIdEnabled();
         $hasVat      = CheckoutFieldsSchema::isVatNumberEnabled();
+        $hasBuiltIn  = $hasCompany || $hasLegalReg || $hasVat;
 
-        if (!$hasCompany && !$hasLegalReg && !$hasVat) {
+        $formData = Arr::get($this->cart->checkout_data, 'form_data', []);
+        $builtIn = function ($key, $label, $autocomplete, $isRequired) use ($formData, $isVisible) {
+            return function () use ($key, $label, $autocomplete, $isRequired, $formData, $isVisible) {
+                $this->renderBusinessInput($key, $label, $autocomplete, $isRequired, Arr::get($formData, $key, ''), $isVisible);
+            };
+        };
+        $extraFields = function () {
+            do_action('fluent_cart/checkout/b2b_extra_fields', ['cart' => $this->cart]);
+        };
+        // The VAT field comes from that action (Tax module), so the action takes the VAT field's place.
+        $builtIns = [
+            'company_name'          => $hasCompany ? [$builtIn('billing_company_name', __('Company Name', 'fluent-cart'), 'organization', CheckoutFieldsSchema::isCompanyNameRequired())] : [],
+            'legal_registration_id' => $hasLegalReg ? [$builtIn('billing_legal_registration_id', __('Legal Registration ID', 'fluent-cart'), 'off', CheckoutFieldsSchema::isLegalRegistrationIdRequired())] : [],
+            'vat_number'            => $hasVat ? [$extraFields] : [],
+        ];
+
+        // Hidden section: required custom fields wait for the B2B toggle, like the built-in ones.
+        $items = array_map(function ($item) use ($isVisible) {
+            if (Arr::get($item, 'type') !== 'sub_section') {
+                return $item + ['b2b_visible' => (bool)$isVisible];
+            }
+            foreach ($item['fields'] as $index => $field) {
+                if (is_array($field)) {
+                    $item['fields'][$index]['b2b_visible'] = (bool)$isVisible;
+                }
+            }
+
+            return $item;
+        }, $this->getCardItems('business_details', $builtIns));
+
+        if (!$hasBuiltIn && !$this->visibleOrNone($items)) {
+            $this->renderHiddenInputs($items, ['data-fluent-cart-b2b-section' => '']);
             return;
         }
 
-        $formData         = Arr::get($this->cart->checkout_data, 'form_data', []);
-        $isCompanyRequired = CheckoutFieldsSchema::isCompanyNameRequired();
-        $isLegalRequired  = CheckoutFieldsSchema::isLegalRegistrationIdRequired();
         $style = $isVisible ? '' : 'display:none';
+        $mainDone = false;
         ?>
         <div id="fct_b2b_business_section"
              data-fluent-cart-b2b-section
@@ -462,61 +562,59 @@ class CheckoutRenderer
              role="group"
              aria-label="<?php esc_attr_e('Business Details', 'fluent-cart'); ?>">
             <div class="fct_form_section_body">
-                <div class="fct_checkout_input_group">
-                    <?php if ($hasCompany): ?>
-                        <?php
-                        $companyLabel = __('Company Name', 'fluent-cart');
-                        $companyValue = Arr::get($formData, 'billing_company_name', '');
-                        ?>
-                        <div data-fluent-cart-checkout-page-form-input-wrapper
-                             class="fct_input_wrapper"
-                             id="billing_company_name_wrapper"
-                             data-fct-label="<?php echo esc_attr($companyLabel . ($isCompanyRequired ? ' *' : '')); ?>"
-                             data-fct-field="input">
-                            <label for="billing_company_name" class="sr-only">
-                                <?php echo esc_html($companyLabel); ?>
-                            </label>
-                            <input type="text"
-                                   name="billing_company_name"
-                                   id="billing_company_name"
-                                   autocomplete="organization"
-                                   placeholder="<?php echo esc_attr($companyLabel . ($isCompanyRequired ? ' *' : '')); ?>"
-                                   value="<?php echo esc_attr($companyValue); ?>"
-                                   aria-label="<?php echo esc_attr($companyLabel); ?>"
-                                   <?php if ($isCompanyRequired): ?> data-b2b-required="yes"<?php endif; ?>
-                                   <?php if ($isCompanyRequired && $isVisible): ?> required aria-required="true"<?php endif; ?>
-                            />
-                        </div>
-                    <?php endif; ?>
-
-                    <?php if ($hasLegalReg): ?>
-                        <?php
-                        $legalLabel = __('Legal Registration ID', 'fluent-cart');
-                        $legalValue = Arr::get($formData, 'billing_legal_registration_id', '');
-                        ?>
-                        <div data-fluent-cart-checkout-page-form-input-wrapper
-                             class="fct_input_wrapper"
-                             id="billing_legal_registration_id_wrapper"
-                             data-fct-label="<?php echo esc_attr($legalLabel . ($isLegalRequired ? ' *' : '')); ?>"
-                             data-fct-field="input">
-                            <label for="billing_legal_registration_id" class="sr-only">
-                                <?php echo esc_html($legalLabel); ?>
-                            </label>
-                            <input type="text"
-                                   name="billing_legal_registration_id"
-                                   id="billing_legal_registration_id"
-                                   autocomplete="off"
-                                   placeholder="<?php echo esc_attr($legalLabel . ($isLegalRequired ? ' *' : '')); ?>"
-                                   value="<?php echo esc_attr($legalValue); ?>"
-                                   aria-label="<?php echo esc_attr($legalLabel); ?>"
-                                   <?php if ($isLegalRequired): ?> data-b2b-required="yes"<?php endif; ?>
-                                   <?php if ($isLegalRequired && $isVisible): ?> required aria-required="true"<?php endif; ?>
-                            />
-                        </div>
-                    <?php endif; ?>
-                    <?php do_action('fluent_cart/checkout/b2b_extra_fields', ['cart' => $this->cart]); ?>
-                </div>
+                <?php
+                // Inside the toggled section, so the B2B toggle shows and hides them with the built-in fields.
+                foreach ($items as $item) {
+                    if (Arr::get($item, 'type') !== 'sub_section') {
+                        (new FormFieldRenderer())->renderField($item);
+                        continue;
+                    }
+                    // The first group holding a built-in field keeps its plain input group markup.
+                    $isMain = !empty($item['built_in']) && !$mainDone;
+                    $class = $isMain ? 'fct_checkout_input_group' : 'fct_form_sub_section_wrapper ' . $item['wrapper_class'];
+                    echo '<div class="' . esc_attr($class) . '">';
+                    foreach ($item['fields'] as $field) {
+                        is_callable($field) ? $field() : (new FormFieldRenderer())->renderField($field);
+                    }
+                    // Without a VAT field, other code using the action still gets it, in the built-in group.
+                    if ($isMain && !$hasVat) {
+                        $extraFields();
+                    }
+                    $mainDone = $mainDone || $isMain;
+                    echo '</div>';
+                }
+                // Only custom fields: other code on the action still gets it once.
+                if (!$mainDone && !$hasVat) {
+                    $extraFields();
+                }
+                ?>
             </div>
+        </div>
+        <?php
+    }
+
+    private function renderBusinessInput($key, $label, $autocomplete, $isRequired, $value, $isVisible)
+    {
+        $placeholder = $label . ($isRequired ? ' *' : '');
+        ?>
+        <div data-fluent-cart-checkout-page-form-input-wrapper
+             class="fct_input_wrapper"
+             id="<?php echo esc_attr($key); ?>_wrapper"
+             data-fct-label="<?php echo esc_attr($placeholder); ?>"
+             data-fct-field="input">
+            <label for="<?php echo esc_attr($key); ?>" class="sr-only">
+                <?php echo esc_html($label); ?>
+            </label>
+            <input type="text"
+                   name="<?php echo esc_attr($key); ?>"
+                   id="<?php echo esc_attr($key); ?>"
+                   autocomplete="<?php echo esc_attr($autocomplete); ?>"
+                   placeholder="<?php echo esc_attr($placeholder); ?>"
+                   value="<?php echo esc_attr($value); ?>"
+                   aria-label="<?php echo esc_attr($label); ?>"
+                   <?php if ($isRequired): ?> data-b2b-required="yes"<?php endif; ?>
+                   <?php if ($isRequired && $isVisible): ?> required aria-required="true"<?php endif; ?>
+            />
         </div>
         <?php
     }
@@ -610,19 +708,17 @@ class CheckoutRenderer
 
         echo '<div class="fct_checkout_billing_and_shipping">';
 
-        $this->renderBillingAddressFields();
-
-        $this->renderB2BToggle();
+        $this->renderBillingAddressFields($this->configTitle('billing'));
 
         if (!$requireShipping) {
             echo '</div>';
             return;
         }
 
-        $this->renderShipToDifferentField();
+        $this->renderShipToDifferentField(['title' => $this->configTitle('ship_to_different')]);
         do_action('fluent_cart/after_billing_fields_section', ['cart' => $this->cart]);
 
-        $this->renderShippingAddressFields();
+        $this->renderShippingAddressFields($this->configTitle('shipping'));
         echo '</div>';
     }
 
@@ -817,6 +913,160 @@ class CheckoutRenderer
         do_action('fluent_cart/after_order_notes_field', ['cart' => $this->cart]);
     }
 
+    /**
+     * Custom fields of one card: 'basic_info', a custom card id, or '' for fields with no card (no heading).
+     * Null renders every custom card in saved order, then the no-card fields (block and modal checkout).
+     * Business fields render inside renderBusinessDetailsSection(); renderNameFields(true) renders the basic ones.
+     *
+     * Never call it inside the payment_methods fragment: it is re-rendered and would wipe typed answers.
+     */
+    public function renderCustomFields($section = null)
+    {
+        if ($section === null) {
+            foreach (CheckoutFieldsSchema::getSectionOrder() as $key) {
+                if (!in_array($key, CheckoutFieldsSchema::defaultSectionOrder(), true)) {
+                    $this->renderCustomFields($key);
+                }
+            }
+            $section = '';
+        }
+
+        if (!in_array($section, CheckoutCustomFieldService::getConditionalSections(), true)) {
+            $this->renderCustomFieldSection($section, $this->getCustomFieldItems($section));
+            return;
+        }
+
+        // Printed even when the card is hidden, so a cart change can bring it back as a fragment.
+        ?><div data-fct-custom-card="<?php echo esc_attr($section); ?>" data-fct-visible="<?php echo esc_attr(CheckoutCustomFieldService::getVisibleKey($this->cart, $section)); ?>" style="display:contents"><?php
+        $this->renderCustomFieldSection($section, $this->getCustomFieldItems($section));
+        ?></div><?php
+    }
+
+    // Inner HTML of a conditional custom card's [data-fct-custom-card] wrapper.
+    public function getCustomCardFragment($section)
+    {
+        ob_start();
+        $this->renderCustomFieldSection($section, $this->getCustomFieldItems($section));
+        return (string) ob_get_clean();
+    }
+
+    /**
+     * Outer HTML of a [data-fct-cf-slot] field outside custom cards (the field, or its empty placeholder).
+     */
+    public function getCustomFieldSlot($name)
+    {
+        $sections = array_column(CheckoutCustomFieldService::getFields(), 'section', 'name');
+        foreach ($this->getCustomFieldItems(null) as $item) {
+            foreach (isset($item['fields']) ? $item['fields'] : [$item] as $field) {
+                if (!is_array($field) || Arr::get($field, 'wrapper_atts.data-fct-cf-slot') !== $name) {
+                    continue;
+                }
+                if (Arr::get($sections, $name) === 'business_details') {
+                    // As renderBusinessDetailsSection() marks it, so the B2B toggle can set `required`.
+                    $field['b2b_visible'] = CheckoutFieldsSchema::isB2BOnlyMode() || Arr::get($this->cart->checkout_data, 'form_data.is_business') === 'yes';
+                }
+                ob_start();
+                (new FormFieldRenderer())->renderField($field);
+                return (string) ob_get_clean();
+            }
+        }
+
+        return '';
+    }
+
+    private function renderCustomFieldSection($section, array $fields, $id = '')
+    {
+        if (!$this->visibleOrNone($fields)) {
+            $cardAtts = in_array($section, CheckoutCustomFieldService::getConditionalSections(), true) ? CheckoutCustomFieldService::getCardAtts($this->cart, $section) : [];
+            unset($cardAtts['collapse']);
+            $this->renderHiddenInputs($fields, $cardAtts);
+            return;
+        }
+
+        $heading = '';
+        $subtitle = '';
+        $wrapperAtts = [];
+        foreach (CheckoutFieldsSchema::getCustomSections() as $card) {
+            if ($card['id'] !== $section) {
+                continue;
+            }
+            $subtitle = Arr::get($card, 'subtitle', '');
+            if (empty($card['hide_title'])) {
+                $heading = esc_html($card['title']);
+            } elseif ($card['title'] !== '') {
+                // No visible heading; screen readers still get the card's name.
+                $wrapperAtts = ['role' => 'region', 'aria-label' => $card['title']];
+            }
+            if (in_array($section, CheckoutCustomFieldService::getConditionalSections(), true)) {
+                $wrapperAtts += CheckoutCustomFieldService::getCardAtts($this->cart, $section);
+            }
+        }
+
+        $data = [
+            'type'         => 'section',
+            'id'           => $id ?: ($section === '' ? 'custom_fields_section' : 'custom_fields_section_' . $section),
+            'heading'      => $heading,
+            'subheading'   => $subtitle,
+            'input_group'  => false,
+            'fields'       => $fields,
+        ];
+        if (isset($wrapperAtts['collapse'])) {
+            $data['collapse'] = $wrapperAtts['collapse'];
+            unset($wrapperAtts['collapse']);
+        }
+        $data['wrapper_atts'] = $wrapperAtts;
+
+        (new FormFieldRenderer())->renderField($data);
+    }
+
+    // [groups before, the first group holding a built-in field, groups after].
+    private function splitAtBuiltIn(array $items)
+    {
+        foreach ($items as $index => $item) {
+            if (!empty($item['built_in'])) {
+                return [array_slice($items, 0, $index), $item, array_slice($items, $index + 1)];
+            }
+        }
+
+        return [[], null, $items];
+    }
+
+    // A built-in card's fields and its custom fields, in the card's saved order.
+    private function getCardItems($section, array $builtIns)
+    {
+        return CheckoutCustomFieldService::getRenderFields((array) Arr::get($this->cart->checkout_data, 'form_data.custom_fields', []), $section, $builtIns, $this->cart);
+    }
+
+    private function getCustomFieldItems($section)
+    {
+        return CheckoutCustomFieldService::getRenderFields((array) Arr::get($this->cart->checkout_data, 'form_data.custom_fields', []), $section, [], $this->cart);
+    }
+
+    // A card of hidden fields only shows nothing, but the page reads its inputs as condition targets.
+    private function renderHiddenInputs(array $items, array $atts)
+    {
+        $items = array_filter($items, function ($item) {
+            return Arr::get($item, 'type') === 'hidden';
+        });
+        if (!$items) {
+            return;
+        }
+        echo '<div style="display:none" ';
+        RenderHelper::renderAtts($atts);
+        echo '>';
+        foreach ($items as $item) {
+            (new FormFieldRenderer())->renderField($item);
+        }
+        echo '</div>';
+    }
+
+    private function visibleOrNone(array $fields)
+    {
+        return array_filter($fields, function ($item) {
+            return Arr::get($item, 'type') !== 'hidden';
+        }) ? $fields : [];
+    }
+
     public function renderShippingOptions()
     {
         if (!$this->requireShipping) {
@@ -894,10 +1144,8 @@ class CheckoutRenderer
 
     public function renderPaymentMethods($atts = [])
     {
-        if ($this->cart->getEstimatedTotal() <= 0) {
-            if (!$this->cart->hasSubscription() || $this->cart->getEstimatedRecurringTotal() <= 0) {
-                return '';
-            }
+        if (!$this->cart->requirePayment()) {
+            return '';
         }
 
         $activePaymentMethods = PaymentMethods::getActiveMethodInstance($this->cart);
@@ -916,9 +1164,9 @@ class CheckoutRenderer
             <div id="fluent_payment_methods" class="fluent_payment_methods fct-collapse__inner"<?php echo $taxByGateway ? ' data-fct-tax-by-gateway' : ''; ?>>
                 <div class="fct_checkout_form_section" aria-labelledby="payment_methods_label" role="radiogroup">
                     <div class="fct_form_section_header">
-                        <h4 id="payment_methods_label" class="fct_form_section_header_label">
+                        <h2 id="payment_methods_label" class="fct_form_section_header_label">
                             <?php esc_html_e('Payment', 'fluent-cart'); ?>
-                        </h4>
+                        </h2>
                     </div>
                     <div class="fct_form_section_body">
                         <div

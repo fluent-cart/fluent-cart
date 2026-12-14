@@ -47,6 +47,7 @@ class ProductVariationController extends Controller
         $otherInfo['is_bundle_product'] = $product->isBundleProduct() ? 'yes' : 'no';
         $variationData['other_info'] = $otherInfo;
         $variationData['detail_id'] = Arr::get($product, 'detail.id', null);
+        $variationData['fulfillment_type'] = Arr::get($variationData, 'fulfillment_type') ?: Arr::get($product, 'detail.fulfillment_type') ?: 'physical';
 
         $isCreated = ProductVariationResource::create($variationData);
 
@@ -61,12 +62,16 @@ class ProductVariationController extends Controller
 
         $data = $request->getSafe($request->sanitize());
 
-        $productId = Arr::get($data, 'variants.post_id');
+        // The variant and its product come from the URL, so a body id or post_id cannot redirect the update
+        $savedVariant = ProductVariation::query()->findOrFail((int) $variantId);
+        $variantData = Arr::get($data, 'variants', []);
+        $variantData['id'] = (int) $savedVariant->id;
+        $variantData['post_id'] = (int) $savedVariant->post_id;
 
-        $product = Product::query()->with('detail')->findOrFail($productId);
+        $product = Product::query()->with('detail')->findOrFail($savedVariant->post_id);
 
         $isUpdated = ProductVariationResource::update(
-            Arr::get($data, 'variants', []), 
+            $variantData,
             $variantId, 
             [
                 'detail_id' => Arr::get($product, 'detail.id', null)

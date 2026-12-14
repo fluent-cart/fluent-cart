@@ -12,10 +12,13 @@ vi.mock('@/utils/support/Url', () => ({
 }));
 
 import CheckoutHelper from '../../resources/public/checkout/CheckoutHelper';
+import CouponService from '../../resources/public/checkout/CouponService.js';
 import DataWatcher from '../../resources/public/checkout/DataWatcher.js';
 import {
+    CheckoutSaveQueue,
     isShippingDestinationKey,
     SaveResponseSequence,
+    saveResponseSequence,
 } from '../../resources/public/checkout/shippingDestination.js';
 
 /**
@@ -65,6 +68,171 @@ describe('SaveResponseSequence', () => {
 
         expect(seq.shouldApply(second, {message: 'No changes detected'})).toBe(true);
         expect(seq.shouldApply(first, {fragments: []})).toBe(true);
+    });
+});
+
+describe('custom card freshness', () => {
+    const card = {selector: '[data-fct-custom-card="gift"]', content: 'card'};
+    const rates = {selector: '[data-fluent-cart-checkout-page-shipping-methods-wrapper]', content: 'rates'};
+
+    it('lets a save land after a later coupon answer, dropping only the cards the coupon already replaced', () => {
+        const seq = new SaveResponseSequence();
+        const save = seq.next();
+        const coupon = seq.next();
+
+        expect(seq.freshFragments(coupon, [card])).toEqual([card]);
+        expect(seq.shouldApply(save, {fragments: [rates, card]})).toBe(true);
+        expect(seq.freshFragments(save, [rates, card])).toEqual([rates]);
+    });
+
+    it('treats a field slot like a card', () => {
+        const seq = new SaveResponseSequence();
+        const coupon = seq.next();
+        const save = seq.next();
+        const slot = {selector: '[data-fct-cf-slot="po"]', content: 'slot', type: 'outer', visible: ''};
+
+        expect(seq.freshFragments(save, [slot])).toEqual([slot]);
+        expect(seq.freshFragments(coupon, [rates, slot])).toEqual([rates]);
+    });
+
+    it('drops an older coupon answer\'s cards once a save put newer ones on the page', () => {
+        const seq = new SaveResponseSequence();
+        const coupon = seq.next();
+        const save = seq.next();
+
+        expect(seq.shouldApply(save, {fragments: [card]})).toBe(true);
+        expect(seq.freshFragments(save, [card])).toEqual([card]);
+        expect(seq.freshFragments(coupon, [rates, card])).toEqual([rates]);
+        expect(seq.isStale(coupon)).toBe(true);
+        expect(seq.isStale(save)).toBe(false);
+    });
+
+    it('keeps the rates of a destination save that answers after a coupon request issued later', async () => {
+        const ui = {holdCheckoutButton: vi.fn(), releaseCheckoutButton: vi.fn()};
+        const fetchCtl = deferredFetch();
+        vi.stubGlobal('fetch', fetchCtl.fetchMock);
+        vi.stubGlobal('document', {getElementById: () => null, addEventListener: () => {}});
+        vi.stubGlobal('window', {
+            fluentcart_checkout_info: {checkout_nonce: 'nonce'},
+            fluentcart_checkout_vars: {ajaxurl: 'https://shop.test/wp-admin/admin-ajax.php'},
+            fluent_cart_checkout_ui_service: ui,
+            addEventListener: () => {},
+        });
+        CheckoutHelper.handleFragments.mockClear();
+
+        watcher().saveCustomerData('billing_postcode', '90210');
+        const coupon = saveResponseSequence.next();
+        expect(CouponService.freshFragments(coupon, {fragments: [card]})).toEqual([card]);
+
+        fetchCtl.pending[0]({fragments: [rates, card]});
+        await flush();
+        expect(CheckoutHelper.handleFragments).toHaveBeenCalledWith([rates]);
+        expect(ui.releaseCheckoutButton).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('CheckoutSaveQueue', () => {
+    it('releases the hold of a waiting save that throws before it starts, and goes on with the next', async () => {
+        const queue = new CheckoutSaveQueue();
+        const ui = {holdCheckoutButton: vi.fn(), releaseCheckoutButton: vi.fn()};
+        let finishFirst;
+        const started = [];
+        queue.run('a', () => new Promise((resolve) => { finishFirst = resolve; }), () => false, ui);
+        queue.run('b', () => { throw new Error('form gone'); }, () => true, ui);
+        queue.run('c', () => { throw new Error('no hold either'); }, () => false, ui);
+        queue.run('d', () => { started.push('d'); return Promise.resolve(); }, () => false, ui);
+
+        finishFirst();
+        await vi.waitFor(() => expect(started).toEqual(['d']));
+        expect(ui.releaseCheckoutButton).toHaveBeenCalledWith(ui.holdCheckoutButton.mock.calls[0][0]);
+    });
+
+    it('aborts a save that never answers, so its own chain releases the button', async () => {
+        vi.useFakeTimers();
+        try {
+            const queue = new CheckoutSaveQueue();
+            let signal;
+            queue.run('a', (heldOwner, abortSignal) => { signal = abortSignal; return new Promise(() => {}); }, () => false, null);
+            expect(signal.aborted).toBe(false);
+
+            await vi.advanceTimersByTimeAsync(CheckoutSaveQueue.TIMEOUT_MS);
+            expect(signal.aborted).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('releases the hold of a destination save that timed out, and ignores its late answer', async () => {
+        vi.useFakeTimers();
+        try {
+            const ui = {holdCheckoutButton: vi.fn(), releaseCheckoutButton: vi.fn()};
+            const late = [];
+            // Behaves like fetch: an abort rejects, a late answer still arrives if not aborted.
+            vi.stubGlobal('fetch', vi.fn((url, options) => new Promise((resolve, reject) => {
+                late.push(() => resolve({ok: true, json: () => Promise.resolve({fragments: [{selector: 'methods', content: 'old'}]})}));
+                options?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+            })));
+            vi.stubGlobal('document', {getElementById: () => null, addEventListener: () => {}});
+            vi.stubGlobal('window', {
+                fluentcart_checkout_info: {checkout_nonce: 'nonce'},
+                fluentcart_checkout_vars: {ajaxurl: 'https://shop.test/wp-admin/admin-ajax.php'},
+                fluent_cart_checkout_ui_service: ui,
+                addEventListener: () => {},
+            });
+            CheckoutHelper.handleFragments.mockClear();
+
+            watcher().saveCustomerData('billing_postcode', '90210');
+            const owner = ui.holdCheckoutButton.mock.calls[0][0];
+
+            await vi.advanceTimersByTimeAsync(CheckoutSaveQueue.TIMEOUT_MS);
+            expect(ui.releaseCheckoutButton).toHaveBeenCalledWith(owner);
+
+            late[0]();
+            await vi.advanceTimersByTimeAsync(0);
+            expect(CheckoutHelper.handleFragments).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+
+    it('moves on when a save never answers, so later saves are not stuck behind it', async () => {
+        vi.useFakeTimers();
+        try {
+            const queue = new CheckoutSaveQueue();
+            const started = [];
+            queue.run('a', () => new Promise(() => started.push('hung')), () => false, null);
+            queue.run('b', () => new Promise((resolve) => { started.push('b'); resolve(); }), () => false, null);
+            expect(started).toEqual(['hung']);
+
+            await vi.advanceTimersByTimeAsync(CheckoutSaveQueue.TIMEOUT_MS);
+            expect(started).toEqual(['hung', 'b']);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('runs one save at a time, the latest per key, and goes on after a failed one', async () => {
+        const queue = new CheckoutSaveQueue();
+        const ui = {holdCheckoutButton: vi.fn()};
+        const started = [];
+        const send = (name) => (heldOwner) => new Promise((resolve, reject) => started.push({name, heldOwner, resolve, reject}));
+
+        queue.run('a', send('a1'), () => true, ui);
+        queue.run('b', send('b1'), () => true, ui);
+        queue.run('b', send('b2'), () => false, ui);
+        queue.run('c', send('c1'), () => false, ui);
+        expect(started.map((item) => item.name)).toEqual(['a1']);
+        expect(ui.holdCheckoutButton).toHaveBeenCalledTimes(1);
+
+        started[0].reject(new Error('offline'));
+        await vi.waitFor(() => expect(started).toHaveLength(2));
+        // b2 replaced b1 and keeps the hold b1 took while waiting.
+        expect(started[1]).toMatchObject({name: 'b2', heldOwner: ui.holdCheckoutButton.mock.calls[0][0]});
+
+        started[1].resolve();
+        await vi.waitFor(() => expect(started).toHaveLength(3));
+        expect(started[2]).toMatchObject({name: 'c1', heldOwner: null});
     });
 });
 
@@ -119,19 +287,20 @@ describe('DataWatcher shipping destination saves', () => {
         CheckoutHelper.handleFragments.mockClear();
     });
 
-    it('ignores a slow response for an old postcode once the new postcode is rendered', async () => {
+    it('sends the new postcode after the old one settles, so the new rates land last', async () => {
         const dw = watcher();
         dw.saveCustomerData('billing_postcode', '10001');
         dw.saveCustomerData('billing_postcode', '90210');
+        expect(fetchCtl.pending).toHaveLength(1);
 
-        const [resolveOld, resolveNew] = fetchCtl.pending;
-        resolveNew({fragments: [{selector: 'methods', content: 'rates for 90210'}]});
+        fetchCtl.pending[0]({fragments: [{selector: 'methods', content: 'rates for 10001'}]});
         await flush();
-        resolveOld({fragments: [{selector: 'methods', content: 'rates for 10001'}]});
+        expect(fetchCtl.pending).toHaveLength(2);
+        fetchCtl.pending[1]({fragments: [{selector: 'methods', content: 'rates for 90210'}]});
         await flush();
 
-        expect(CheckoutHelper.handleFragments).toHaveBeenCalledTimes(1);
-        expect(CheckoutHelper.handleFragments.mock.calls[0][0][0].content).toBe('rates for 90210');
+        expect(CheckoutHelper.handleFragments).toHaveBeenCalledTimes(2);
+        expect(CheckoutHelper.handleFragments.mock.calls[1][0][0].content).toBe('rates for 90210');
     });
 
     it('holds the place-order button until each destination save settles', async () => {
@@ -312,8 +481,12 @@ describe('DataWatcher re-quotes with the contact once it is complete', () => {
 
         fields.billing_full_name = 'Jane Roe';
         dw.saveCustomerData('billing_full_name', 'Jane Roe');
+        fetchCtl.pending[0]({message: 'ok'});
+        await flush();
         fields.billing_company_name = 'Acme';
         dw.saveCustomerData('billing_company_name', 'Acme');
+        fetchCtl.pending[1]({message: 'ok'});
+        await flush();
         expect(ui.holdCheckoutButton).not.toHaveBeenCalled();
 
         fields.billing_phone = '555 0100';

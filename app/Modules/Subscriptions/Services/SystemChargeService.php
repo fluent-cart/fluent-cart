@@ -8,6 +8,7 @@ use FluentCart\App\Models\Order;
 use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\PaymentMethods\Core\AbstractPaymentGateway;
+use FluentCart\App\Modules\StoreManagedRenewal\Services\RenewalService;
 use FluentCart\App\Services\Payments\PaymentInstance;
 use FluentCart\Api\StoreSettings;
 use FluentCart\App\Services\Payments\SubscriptionHelper;
@@ -634,6 +635,12 @@ class SystemChargeService
         }
 
         $order->deleteMeta('mode_guard_hold_logged');
+
+        // Nothing to collect: never send a zero charge to the gateway.
+        if ((int) $order->total_amount <= 0) {
+            RenewalService::completeNoChargeRenewal($order);
+            return;
+        }
 
         // Capability re-check at fire time: the gateway may have been deactivated
         // or removed since the subscription was created.

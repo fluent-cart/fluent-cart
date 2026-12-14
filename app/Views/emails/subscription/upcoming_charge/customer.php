@@ -20,9 +20,9 @@ $manageUrl = (new \FluentCart\Api\StoreSettings())->getCustomerProfilePage()
 // The charge fires on the renewal due date. Always state the DATE — never a
 // countdown: daily-interval renewals are created at the due date itself.
 $dueDate = $order->getMeta('due_date') ?: $order->created_at;
-$formattedChargeDate = $dueDate
-    ? \FluentCart\App\Services\DateTime\DateTime::gmtToTimezone($dueDate)->format(get_option('date_format'))
-    : '';
+// The renewal order stores no checkout timezone; the order that started the subscription does.
+$dateContext = !empty($subscription->order) ? $subscription->order : $order;
+$formattedChargeDate = \FluentCart\App\Services\DateTime\DateFormatter::format($dueDate, false, $dateContext);
 
 $formattedAmount = \FluentCart\Api\CurrencySettings::getFormattedPrice($order->total_amount, null, false, true, true);
 ?>

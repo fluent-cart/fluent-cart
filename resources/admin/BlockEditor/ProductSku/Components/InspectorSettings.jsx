@@ -14,7 +14,6 @@ const InspectorSettings = ({
     setSelectedProduct,
     selectedVariations,
     setSelectedVariations,
-    sku,
     isInsideProductInfo = false,
 }) => {
     return (
@@ -37,12 +36,6 @@ const InspectorSettings = ({
                                         value={attributes.label}
                                         onChange={(val) => setAttributes({label: val})}
                                     />
-                                )}
-
-                                {sku && (
-                                    <div className="fct-product-sku-info">
-                                        <strong>{blocktranslate('Current SKU')}:</strong> {sku}
-                                    </div>
                                 )}
                             </EditorPanelRow>
                         </EditorPanel>
@@ -107,7 +100,7 @@ const InspectorSettings = ({
                                             </div>
                                             <div className="fct-selected-products__preview">
                                                 <strong>{blocktranslate('SKU')}:</strong> 
-                                                {sku || blocktranslate('N/A')}
+                                                {Object.values(selectedVariations)[0]?.sku || blocktranslate('N/A')}
                                             </div>
                                         </div>
                                     )}

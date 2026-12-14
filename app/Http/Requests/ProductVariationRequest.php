@@ -5,6 +5,7 @@ namespace FluentCart\App\Http\Requests;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Http\Rules\RequiredWhenRule;
 use FluentCart\Framework\Foundation\RequestGuard;
+use FluentCart\Database\Migrations\ProductVariationMigrator;
 use FluentCart\Framework\Support\Arr;
 
 class ProductVariationRequest extends RequestGuard
@@ -17,7 +18,7 @@ class ProductVariationRequest extends RequestGuard
      * optional fields like `other_info` are not provided.
      *
      * Key operations:
-     * - Sets a default `fulfillment_type` (fallback to 'physical') if missing.
+     * - Leaves `fulfillment_type` unset when missing: an update keeps the stored value, a create takes the product's.
      * - Sets a default `payment_type` (fallback to 'onetime') if missing.
      * - Ensures `other_info` exists and assigns default billing/setup fee-related values if it's empty.
      *
@@ -28,17 +29,18 @@ class ProductVariationRequest extends RequestGuard
     public function beforeValidation()
     {
         $data = $this->all();
-        $fulfilmentType = Arr::get(
-            $data,
-            'variants.fulfillment_type',
-            Arr::get($data, 'variants.fulfillment_type', 'physical')
-        );
+
+        // On update the URL names the variant, so the SKU unique check skips that row, not a body id
+        $urlVariantId = (int) Arr::get((array) $this->get_url_params(), 'variantId');
+        if ($urlVariantId) {
+            $data['variants']['id'] = $urlVariantId;
+        }
+
         $paymentType = Arr::get($data, 'variants.payment_type', 'onetime');
         $manageCost = Arr::get($data, 'variants.manage_cost');
         if (empty($manageCost)) {
             $manageCost = 'false';
         }
-        $data['variants']['fulfillment_type'] = $fulfilmentType;
         $data['variants']['manage_cost'] = $manageCost;
 
         $variantOtherInfo = Arr::wrap(Arr::get($data, 'variants.other_info'));
@@ -101,7 +103,7 @@ class ProductVariationRequest extends RequestGuard
         };
 
         return [
-            'variants.variation_title'  => 'required|sanitizeText|maxLength:200',
+            'variants.variation_title'  => 'required|sanitizeText|' . ProductVariationMigrator::titleLengthRule(),
             'variants.sku'              => 'nullable|sanitizeText|maxLength:30|unique:fct_product_variations,sku' . ($this->get('variants.id') ? ',' . $this->get('variants.id') : ''),
             'variants.item_price'       => 'nullable|numeric|min:0',
             'variants.compare_price'    => [
@@ -126,7 +128,7 @@ class ProductVariationRequest extends RequestGuard
                     esc_html__('Item cost is required.', 'fluent-cart')
                 ),
             ],
-            'variants.fulfillment_type' => 'required|sanitizeText|maxLength:100',
+            'variants.fulfillment_type' => 'nullable|sanitizeText|maxLength:100',
             'variants.shipping_class'  => function ($attr, $value) {
                 if ($value && !(\FluentCart\App\Models\ShippingClass::find(intval($value)))) {
                     return __('The selected shipping class does not exist.', 'fluent-cart');
@@ -286,13 +288,12 @@ class ProductVariationRequest extends RequestGuard
     {
         return [
             'variants.variation_title.required'  => esc_html__('Title is required.', 'fluent-cart'),
-            'variants.variation_title.max'       => esc_html__('Title may not be greater than 200 characters.', 'fluent-cart'),
+            'variants.variation_title.max'       => esc_html__('Title may not be greater than 255 characters.', 'fluent-cart'),
             'variants.sku.max'                   => esc_html__('SKU may not be greater than 30 characters.', 'fluent-cart'),
             'variants.sku.unique'                => esc_html__('The SKU must be unique.', 'fluent-cart'),
             'variants.item_price.required'       => esc_html__('Price is required.', 'fluent-cart'),
             'variants.item_price.numeric'        => esc_html__('Price must be a number.', 'fluent-cart'),
             'variants.item_price.min'            => esc_html__('Price must be a positive number greater than 0.', 'fluent-cart'),
-            'variants.fulfillment_type.required' => esc_html__('Fulfilment Type is required.', 'fluent-cart'),
 
             'variants.other_info.description.max'             => esc_html__('Description may not be greater than 255 characters.', 'fluent-cart'),
             'variants.other_info.payment_type.required'       => esc_html__('Payment Type is required.', 'fluent-cart'),

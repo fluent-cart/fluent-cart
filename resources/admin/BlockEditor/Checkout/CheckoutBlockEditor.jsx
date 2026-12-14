@@ -54,16 +54,7 @@ const blockEditorData = window.fluent_cart_checkout_data;
 const DEFAULT_TEMPLATE = [
     ['core/columns', {}, [
         ['core/column', {width: 65}, [
-            ['fluent-cart/checkout-name-fields', {lock: {remove: true, move: false}}],
-            ['fluent-cart/checkout-address-fields'],
-            ['fluent-cart/checkout-agree-terms-field', {
-                style: {
-                    typography: {
-                        fontSize: '14px'
-                    }
-                }
-            }],
-            ['fluent-cart/checkout-shipping-methods'],
+            ['fluent-cart/checkout-fields', {lock: {remove: true, move: false}}],
             ['fluent-cart/checkout-payment-methods'],
             ['fluent-cart/checkout-submit-button']
         ]],

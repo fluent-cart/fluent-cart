@@ -10,6 +10,7 @@ use FluentCart\App\Http\Requests\CustomerAddressRequest;
 use FluentCart\App\Http\Requests\CustomerRequest;
 use FluentCart\App\Models\Customer;
 use FluentCart\App\Models\User;
+use FluentCart\App\Services\CustomerIdentity\CustomerRecoveryService;
 use FluentCart\App\Services\CustomerIdentity\EmailClaimService;
 use FluentCart\App\Services\CustomerIdentity\EmailVerificationService;
 use FluentCart\App\Services\Filter\CustomerFilter;
@@ -77,6 +78,7 @@ class CustomerController extends Controller
         $selectedLabels = Collection::make($labels)->pluck('label_id');
 
         $customer['unverified_email'] = EmailVerificationService::unverifiedEmail($customer->user_id);
+        $customer['merge'] = \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::details($customer);
 
         if ($request->get('params.customer_only') === 'yes') {
             return $this->sendSuccess(['customer' => $customer]);
@@ -364,12 +366,14 @@ class CustomerController extends Controller
         return $this->response->sendSuccess($isCreated);
     }
 
-    public function updateAddress(CustomerAddressRequest $request)
+    public function updateAddress(CustomerAddressRequest $request, $customerId)
     {
 
+        // The update cleans business fields with the saved type, so do not clean them here
         $data = $request->getSafe($request->sanitize());
-        $data = CustomerAddressResource::normalizeBusinessFields($data);
         $id = Arr::get($request->all(), 'id');
+        // The address must belong to the customer in the URL
+        CustomerAddressResource::getQuery()->where('customer_id', (int) $customerId)->findOrFail((int) $id);
         $isUpdated = CustomerAddressResource::update($data, $id, ['order_id' => intval(Arr::get($request->all(), 'order_id', null))]);
 
         if (is_wp_error($isUpdated)) {
@@ -378,10 +382,12 @@ class CustomerController extends Controller
         return $this->response->sendSuccess($isUpdated);
     }
 
-    public function removeAddress(Request $request)
+    public function removeAddress(Request $request, $customerId)
     {
 
         $id = Arr::get($request->address, 'id', false);
+        // The address must belong to the customer in the URL
+        CustomerAddressResource::getQuery()->where('customer_id', (int) $customerId)->findOrFail((int) $id);
         $isDeleted = CustomerAddressResource::delete($id);
 
         if (is_wp_error($isDeleted)) {
@@ -461,8 +467,7 @@ class CustomerController extends Controller
         $userId = Arr::get($data, 'user_id');
 
 
-        $customer->user_id = $userId;
-        $attached = $customer->save();
+        $attached = \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::setUser((int) $customer->id, (int) $userId);
 
         if ($attached) {
             return $this->sendSuccess([
@@ -489,8 +494,7 @@ class CustomerController extends Controller
         }
 
 
-        $customer->user_id = null;
-        $detached = $customer->save();
+        $detached = \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::setUser((int) $customer->id, 0);
 
         if ($detached) {
             return $this->sendSuccess([
@@ -518,7 +522,9 @@ class CustomerController extends Controller
             ], 404);
         }
 
-        if (!EmailVerificationService::isUnverified((int) $user->ID)) {
+        if (!EmailVerificationService::isUnverified((int) $user->ID)
+            && !\FluentCart\App\Services\CustomerIdentity\CustomerMergeState::hasLinkedDuplicates((int) $user->ID)
+            && !CustomerRecoveryService::hasRecoverableSources($user->user_email, (int) $customer->id)) {
             return $this->sendSuccess([
                 'message' => __('The email is already verified.', 'fluent-cart')
             ]);

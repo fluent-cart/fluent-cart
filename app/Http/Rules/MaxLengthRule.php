@@ -25,7 +25,10 @@ class MaxLengthRule
 
         $maxLength = Arr::get($params, '0', 254);
 
-        if(strlen($value) > $maxLength) {
+        // `maxLength:255,characters` counts characters; the default counts bytes.
+        $length = Arr::get($params, '1') === 'characters' ? mb_strlen($value) : strlen($value);
+
+        if($length > $maxLength) {
             return sprintf(
                 /* translators: 1: attribute name, 2: max length */
                 __('The %1$s must not be greater than %2$s characters.', 'fluent-cart'),

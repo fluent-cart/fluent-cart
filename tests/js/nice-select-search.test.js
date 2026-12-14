@@ -7,7 +7,7 @@ const search = (value) => {
         .map((text) => ({data: {text}, element: {style: {display: ''}}}));
     const select = {
         options,
-        dropdown: {classList: {contains: () => true}, querySelectorAll: () => []},
+        dropdown: {classList: {contains: () => true}, querySelector: () => null, querySelectorAll: () => []},
         _findNext: () => null,
     };
     NiceSelect.prototype._onSearchChanged.call(select, {target: {value}});
@@ -27,5 +27,20 @@ describe('NiceSelect search', () => {
         ['[', '*', '+', '?', '\\'].forEach((text) => {
             expect(search(text)).toEqual([]);
         });
+    });
+});
+
+describe('NiceSelect disable / enable', () => {
+    // Built disabled (a hidden live field), the dropdown starts with no tab stop.
+    const dropdown = () => ({tabIndex: -1, classList: {add() {}, remove() {}}});
+
+    it('takes the dropdown out of the tab order and back', () => {
+        const select = {disabled: false, dropdown: dropdown()};
+        select.dropdown.tabIndex = 0;
+        NiceSelect.prototype.disable.call(select);
+        expect(select.dropdown.tabIndex).toBe(-1);
+
+        NiceSelect.prototype.enable.call(select);
+        expect(select.dropdown.tabIndex).toBe(0);
     });
 });

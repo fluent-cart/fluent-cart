@@ -23,7 +23,7 @@ import { formatNumber } from "../Utils/formatNumber";
 import {chartAxisPointer, chartTooltipAmount, chartTooltipPosition} from "@/utils/Utils";
 import {
   makeXAxisLabels,
-  tooltipSuffix,
+  tooltipSentence,
   prepareLabel,
   getEmphasisColor,
   getXAxisConfig,
@@ -206,9 +206,13 @@ const initChart = () => {
 };
 
 const tooltip = computed(() => {
-  const tooltipAppendix = tooltipSuffix(props.reportFilter.data.dateRange);
-
-  return translate('This report looks at refunds by the day they were made, ') + tooltipAppendix;
+  return tooltipSentence(
+    props.reportFilter.data.dateRange,
+    /* translators: %1$s - a date */
+    (date) => translate('This report looks at refunds by the day they were made, on %1$s.', date),
+    /* translators: %1$s - the first date, %2$s - the last date of the range */
+    (startDate, endDate) => translate('This report looks at refunds by the day they were made, between %1$s and %2$s.', startDate, endDate)
+  );
 });
 
 const xAxisConfig = computed(() => {

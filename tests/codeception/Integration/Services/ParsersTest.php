@@ -3,8 +3,12 @@
 namespace Tests\Integration\Services;
 
 use FluentCart\Api\StoreSettings;
+use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\Subscription;
+use FluentCart\App\Services\DateTime\DateFormatter;
+use FluentCart\App\Services\Email\EmailPreviewService;
+use FluentCart\Framework\Support\Arr;
 use FluentCart\App\Services\ShortCodeParser\Parsers\DownloadParser;
 use FluentCart\App\Services\ShortCodeParser\Parsers\ItemParser;
 use FluentCart\App\Services\ShortCodeParser\Parsers\OrderParser;
@@ -204,6 +208,237 @@ class ParsersTest extends WPTestCase
             'the rendered block names the subscribed item');
         $this->assertStringContainsString('29.99', $html,
             'the rendered block states the recurring amount the customer will be charged');
+    }
+
+    /**
+     * Board 24167: the renewal email's order is the renewal order, which does not
+     * own the subscription. The order it renews does.
+     */
+    public function test_order_parser_subscription_details_renders_for_a_renewal_order(): void
+    {
+        Subscription::query()->delete();
+
+        $customer = $this->customerFactory->create();
+        $parentOrder = $this->orderFactory->withAddresses()->create(['customer_id' => $customer->id]);
+        $product = (new ProductFactory())
+            ->withVariantAttributes(['payment_type' => 'subscription'])
+            ->create();
+
+        $subscription = (new SubscriptionFactory())->create([
+            'customer_id'     => $customer->id,
+            'parent_order_id' => $parentOrder->id,
+            'product_id'      => $product->ID,
+            'variation_id'    => $product->variants->first()->id,
+            'item_name'       => 'Renewed Plan',
+        ]);
+        $renewalOrder = $this->orderFactory->create([
+            'customer_id' => $customer->id,
+            'type'        => Status::ORDER_TYPE_RENEWAL,
+            'parent_id'   => $parentOrder->id,
+        ]);
+
+        $loaded = Order::query()->find($renewalOrder->id);
+        $html = (new OrderParser(['order' => $loaded]))->parse('subscription_details', 'order.subscription_details');
+
+        $this->assertStringContainsString($subscription->item_name, $html,
+            'the renewal email names the renewed subscription');
+    }
+
+    /**
+     * Board 24167: a renewal order has no checkout timezone, so its renewal date
+     * must use the timezone of the order it renews.
+     */
+    public function test_order_parser_subscription_details_dates_a_renewal_in_the_checkout_timezone(): void
+    {
+        $this->setStoreSetting('timezone_source', 'fluent_cart');
+        $nextBilling = '2028-10-14 07:08:00';
+        $renewalOrder = $this->makeRenewalOrder(['next_billing_date' => $nextBilling], ['user_tz' => 'Asia/Dhaka']);
+
+        $html = (new OrderParser(['order' => $renewalOrder]))->parse('subscription_details', 'order.subscription_details');
+
+        $dhaka = DateFormatter::format($nextBilling, true, 'Asia/Dhaka');
+        $utc = DateFormatter::format($nextBilling, true, 'UTC');
+        $this->assertNotSame($dhaka, $utc);
+        $this->assertStringContainsString($dhaka, $html, 'the date is in the timezone captured at checkout');
+        $this->assertStringNotContainsString($utc, $html);
+    }
+
+    /**
+     * Board 24167: a manual subscription is renewed by paying an invoice, so the
+     * renewal email must not say that it renews automatically.
+     */
+    public function test_order_parser_subscription_details_does_not_promise_auto_renewal_for_a_manual_subscription(): void
+    {
+        $renewalOrder = $this->makeRenewalOrder(['collection_method' => 'manual', 'next_billing_date' => '2028-10-14 07:08:00']);
+
+        $html = (new OrderParser(['order' => $renewalOrder]))->parse('subscription_details', 'order.subscription_details');
+
+        $this->assertStringContainsString('Next payment due on', $html);
+        $this->assertStringNotContainsString('Auto renews on', $html);
+    }
+
+    /**
+     * A canceled, paused or cancel-scheduled subscription keeps its next billing
+     * date, but nothing renews on it, so the table shows no renewal date.
+     */
+    public function test_order_parser_subscription_details_shows_no_renewal_date_for_a_subscription_that_will_not_renew(): void
+    {
+        $cases = [
+            'canceled'         => ['status' => Status::SUBSCRIPTION_CANCELED],
+            'canceled, manual' => ['status' => Status::SUBSCRIPTION_CANCELED, 'collection_method' => 'manual'],
+            'paused'           => ['status' => Status::SUBSCRIPTION_PAUSED],
+            'cancel scheduled' => ['status' => Status::SUBSCRIPTION_ACTIVE, 'canceled_at' => $this->julyFirst(1)],
+        ];
+
+        foreach ($cases as $case => $attributes) {
+            $renewalOrder = $this->makeRenewalOrder(array_merge(['next_billing_date' => $this->julyFirst(1)], $attributes));
+
+            $html = (new OrderParser(['order' => $renewalOrder]))->parse('subscription_details', 'order.subscription_details');
+
+            $this->assertStringContainsString('Renewed Plan', $html, $case . ': the plan is still listed');
+            $this->assertStringNotContainsString('Auto renews on', $html, $case);
+            $this->assertStringNotContainsString('Next payment due on', $html, $case);
+        }
+    }
+
+    public function test_order_parser_subscription_details_keeps_the_renewal_date_for_a_subscription_that_renews(): void
+    {
+        foreach ([Status::SUBSCRIPTION_ACTIVE, Status::SUBSCRIPTION_TRIALING] as $status) {
+            $renewalOrder = $this->makeRenewalOrder(['status' => $status, 'next_billing_date' => $this->julyFirst(1)]);
+
+            $html = (new OrderParser(['order' => $renewalOrder]))->parse('subscription_details', 'order.subscription_details');
+
+            $this->assertStringContainsString('Auto renews on', $html, $status);
+        }
+    }
+
+    /**
+     * A canceled or paused subscription with paid time left shows when its access ends.
+     */
+    public function test_order_parser_subscription_details_shows_when_access_ends_for_a_subscription_that_will_not_renew(): void
+    {
+        foreach ([Status::SUBSCRIPTION_CANCELED, Status::SUBSCRIPTION_PAUSED] as $status) {
+            $renewalOrder = $this->makeRenewalOrder(['status' => $status, 'next_billing_date' => $this->julyFirst(1)]);
+
+            $html = (new OrderParser(['order' => $renewalOrder]))->parse('subscription_details', 'order.subscription_details');
+
+            $this->assertMatchesRegularExpression('/Access valid until[^<]*' . (gmdate('Y') + 1) . '/', $html, $status);
+        }
+    }
+
+    /**
+     * Stripe Managed Payments keeps a period-end cancel active, with canceled_at = the period end.
+     */
+    public function test_order_parser_subscription_details_shows_when_access_ends_for_a_scheduled_cancel(): void
+    {
+        $renewalOrder = $this->makeRenewalOrder([
+            'status'            => Status::SUBSCRIPTION_ACTIVE,
+            'next_billing_date' => $this->julyFirst(1),
+            'canceled_at'       => $this->julyFirst(2),
+        ]);
+
+        $html = (new OrderParser(['order' => $renewalOrder]))->parse('subscription_details', 'order.subscription_details');
+
+        $this->assertMatchesRegularExpression('/Access valid until[^<]*' . (gmdate('Y') + 2) . '/', $html);
+        $this->assertStringNotContainsString('Auto renews on', $html);
+    }
+
+    /**
+     * No access date when the access is over, never ends (completed), or the subscription renews.
+     */
+    public function test_order_parser_subscription_details_shows_no_access_date_without_an_access_end(): void
+    {
+        $cases = [
+            'canceled, paid time over' => ['status' => Status::SUBSCRIPTION_CANCELED, 'next_billing_date' => '2020-01-01 00:00:00'],
+            'expired'                  => ['status' => Status::SUBSCRIPTION_EXPIRED, 'next_billing_date' => $this->julyFirst(1)],
+            'completed'                => ['status' => Status::SUBSCRIPTION_COMPLETED, 'next_billing_date' => $this->julyFirst(1)],
+            'active'                   => ['status' => Status::SUBSCRIPTION_ACTIVE, 'next_billing_date' => $this->julyFirst(1)],
+        ];
+
+        foreach ($cases as $case => $attributes) {
+            $renewalOrder = $this->makeRenewalOrder($attributes);
+
+            $html = (new OrderParser(['order' => $renewalOrder]))->parse('subscription_details', 'order.subscription_details');
+
+            $this->assertStringContainsString('Renewed Plan', $html, $case . ': the plan is still listed');
+            $this->assertStringNotContainsString('Access valid until', $html, $case);
+        }
+    }
+
+    /**
+     * Board 24167: a renewal email's order is the renewal order, which has no
+     * checkout timezone, so subscription dates use the order that started it.
+     */
+    public function test_subscription_parser_dates_a_renewal_email_in_the_checkout_timezone(): void
+    {
+        $this->setStoreSetting('timezone_source', 'fluent_cart');
+        $nextBilling = '2028-10-14 20:00:00';
+        $expireAt = '2029-10-14 20:00:00';
+        $renewalOrder = $this->makeRenewalOrder(['next_billing_date' => $nextBilling, 'expire_at' => $expireAt], ['user_tz' => 'Asia/Dhaka']);
+        $subscription = $renewalOrder->parentOrder->subscriptions->first();
+
+        $parser = new SubscriptionParser(['order' => $renewalOrder, 'subscription' => $subscription]);
+
+        $this->assertNotSame(DateFormatter::format($nextBilling, false, 'Asia/Dhaka'), DateFormatter::format($nextBilling, false, 'UTC'));
+        $this->assertSame(DateFormatter::format($nextBilling, false, 'Asia/Dhaka'), $parser->parse('next_billing_date', 'subscription.next_billing_date'));
+        $this->assertSame(DateFormatter::format($expireAt, false, 'Asia/Dhaka'), $parser->parse('expire_at', 'subscription.expire_at'));
+    }
+
+    /**
+     * Board 24167: the email preview's sample order is not an Order model and has
+     * no parentOrder, so the smartcode must not read one from it.
+     */
+    public function test_order_parser_subscription_details_reads_no_missing_property_on_the_preview_order(): void
+    {
+        $previewOrder = Arr::get((new EmailPreviewService())->getPreviewData('subscription.renewal.customer'), 'order');
+
+        $warnings = [];
+        set_error_handler(function ($errno, $errstr) use (&$warnings) {
+            $warnings[] = $errstr;
+            return true;
+        });
+        try {
+            $html = (new OrderParser(['order' => $previewOrder]))->parse('subscription_details', 'order.subscription_details');
+        } finally {
+            restore_error_handler();
+        }
+
+        $this->assertSame([], $warnings);
+        $this->assertSame('', $html);
+    }
+
+    /**
+     * A future date whose year no site timezone can shift.
+     */
+    private function julyFirst(int $yearsAhead): string
+    {
+        return (gmdate('Y') + $yearsAhead) . '-07-01 07:08:00';
+    }
+
+    private function makeRenewalOrder(array $subscriptionAttributes, array $parentConfig = []): Order
+    {
+        Subscription::query()->delete();
+
+        $customer = $this->customerFactory->create();
+        $parentOrder = $this->orderFactory->withAddresses()->create(['customer_id' => $customer->id, 'config' => $parentConfig]);
+        $product = (new ProductFactory())
+            ->withVariantAttributes(['payment_type' => 'subscription'])
+            ->create();
+
+        (new SubscriptionFactory())->create(array_merge([
+            'customer_id'     => $customer->id,
+            'parent_order_id' => $parentOrder->id,
+            'product_id'      => $product->ID,
+            'variation_id'    => $product->variants->first()->id,
+            'item_name'       => 'Renewed Plan',
+        ], $subscriptionAttributes));
+        $renewalOrder = $this->orderFactory->create([
+            'customer_id' => $customer->id,
+            'type'        => Status::ORDER_TYPE_RENEWAL,
+            'parent_id'   => $parentOrder->id,
+        ]);
+
+        return Order::query()->find($renewalOrder->id);
     }
 
     /** Spec 159 */

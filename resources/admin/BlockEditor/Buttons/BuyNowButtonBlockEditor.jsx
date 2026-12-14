@@ -1,4 +1,6 @@
 import blocktranslate from "@/BlockEditor/BlockEditorTranslator";
+import {useInsideBuySection} from "@/BlockEditor/Components/insideProductInfo";
+import {isRestrictedPlacement} from "@/BlockEditor/Buttons/Components/restrictedPlacement.js";
 import apiFetch from "@wordpress/api-fetch";
 import {addQueryArgs} from "@wordpress/url";
 import InspectorSettings from "@/BlockEditor/Buttons/Components/InspectorSettings";
@@ -90,21 +92,21 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
 
         const blockProps = useBlockProps();
 
-        const restrictedParentBlocks = [
-            'fluent-cart/product-info',
-            'fluent-cart/products',
-            'fluent-cart/shopapp-product-container',
-            'fluent-cart/shopapp-product-loop',
-            'fluent-cart/product-carousel',
-        ];
 
         const isInsideRestrictedParent = useSelect((select) => {
             const { getBlockParents, getBlockName } = select(blockEditorStore);
-            const parents = getBlockParents(clientId);
-            return parents.some((parentId) => restrictedParentBlocks.includes(getBlockName(parentId)));
+            return isRestrictedPlacement(getBlockParents(clientId).map(getBlockName));
         }, [clientId]);
 
         const { removeBlock } = useDispatch(blockEditorStore);
+
+        // In a Buy Section the button follows the section's picked variant, so a fixed one is dropped.
+        const insideBuySection = useInsideBuySection(clientId);
+        useEffect(() => {
+            if (insideBuySection && attributes.variant_ids?.length) {
+                setAttributes({variant_ids: [], variationsData: []});
+            }
+        }, [insideBuySection]);
 
         useEffect(() => {
             if (isInsideRestrictedParent) {
@@ -167,12 +169,13 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
                     setAttributes={setAttributes}
                     preSelectedVariations={preSelectedVariations}
                     selectedVariant={selectedVariant}
+                    insideBuySection={insideBuySection}
                 />
 
                 <RichText
                     {...props} {...blockProps}
                     tagName="a"
-                    className="wp-block-button__link wp-element-button"
+                    className={`${blockProps.className} ${insideBuySection ? "fluent-cart-direct-checkout-button" : "wp-block-button__link wp-element-button"}`}
 
                     value={ text }
                     onChange={ ( value ) => setAttributes( { text: value } ) }

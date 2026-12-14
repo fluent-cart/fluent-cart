@@ -11,7 +11,7 @@
             printf(
                     /* translators: %s is the customer name */
                     esc_html__( 'Hello %s,', 'fluent-cart' ),
-                    esc_html($order->customer->full_name)
+                    esc_html($order->getBuyerName())
             );
         ?>
     </p>

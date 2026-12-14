@@ -1,3 +1,5 @@
+import {tabForKey} from '../../globals/utils/tabKeys.js';
+
 export default class FluentCartPricingTableTab {
     #tabButtons;
     #container
@@ -18,6 +20,13 @@ export default class FluentCartPricingTableTab {
             button.addEventListener('click', function() {
                 // Remove active class from all tabs and contents
                 ref.#changeTab(this);
+            });
+            button.addEventListener('keydown', function(event) {
+                const target = tabForKey(event, this);
+                if (target) {
+                    target.focus();
+                    ref.#changeTab(target);
+                }
             });
         });
     }
@@ -45,10 +54,14 @@ export default class FluentCartPricingTableTab {
         if (button.classList.contains('active')) return;
 
         // Remove active class from all tab buttons
-        this.#tabButtons.forEach(tab => tab.classList.remove('active'));
+        this.#tabButtons.forEach(tab => {
+            tab.classList.remove('active');
+            tab.setAttribute('aria-selected', 'false');
+            tab.setAttribute('tabindex', '-1');
+        });
 
         // Hide all tab contents
-        const allTabContents = document.querySelectorAll('[data-tab-content]');
+        const allTabContents = [...this.#container.querySelectorAll('[data-tab-content]')];
         allTabContents.forEach(content => {
             content.classList.remove('active');
             this.#fadeOut(content);
@@ -56,10 +69,12 @@ export default class FluentCartPricingTableTab {
 
         // Add active class to the clicked tab
         button.classList.add('active');
+        button.setAttribute('aria-selected', 'true');
+        button.setAttribute('tabindex', '0');
 
-        // Get the associated content and show it with animation
+        // Pane ids are unique per table on the page; data-tab-content holds the tab key (older markup: the id).
         const activeTabId = button.getAttribute('data-tab');
-        const activeTab = document.getElementById(activeTabId);
+        const activeTab = allTabContents.find(content => (content.getAttribute('data-tab-content') || content.getAttribute('id')) === activeTabId);
 
         if (activeTab) {
             this.#fadeIn(activeTab, 400);
@@ -79,7 +94,7 @@ export default class FluentCartPricingTableTab {
 
     #updateActiveBar(button) {
         // Select the active border element
-        const activeBorder = document.querySelector('[data-tab-active-bar]');
+        const activeBorder = this.#container.querySelector('[data-tab-active-bar]');
 
         if (!activeBorder) return;
 

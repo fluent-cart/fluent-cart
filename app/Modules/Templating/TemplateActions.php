@@ -396,11 +396,8 @@ class TemplateActions
     }
 
     /**
-     * Whether the product page should carry its review section at all.
-     *
-     * Sits beside the relevant-products switch in Product Page settings and
-     * works the same way, so one control governs the section wherever it is
-     * rendered from — a review block, or the append below.
+     * Whether the product page gets the review section appended below the
+     * content. A review block or shortcode the merchant placed ignores it.
      *
      * @param int $postId
      * @return bool
@@ -426,6 +423,10 @@ class TemplateActions
 
         // A page builder template that already places a reviews widget turns this off.
         if (!apply_filters('fluent_cart/product/append_reviews_to_content', true, ['post_id' => $postId])) {
+            return;
+        }
+
+        if (!static::shouldShowReviewsOnProductPage($postId)) {
             return;
         }
 

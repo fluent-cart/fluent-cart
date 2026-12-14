@@ -75,11 +75,8 @@ class CartLoader
             $itemCount = count($cart->cart_data ?? []);
         }
 
+        // Print it even when empty, so the Mini Cart has a drawer to open on first load.
         $cartItems = Arr::get(CartResource::getStatus(), 'cart_data', []);
-
-        if (empty($cartItems)) {
-            return;
-        }
 
         (new CartDrawerRenderer($cartItems, [
             'item_count' => $itemCount,

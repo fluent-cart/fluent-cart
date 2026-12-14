@@ -10,6 +10,10 @@ use FluentCart\Framework\Support\Str;
 
 class CustomerFilter extends BaseFilter
 {
+    public function buildQuery(): \FluentCart\Framework\Database\Orm\Builder
+    {
+        return \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::visibleCustomers(parent::buildQuery());
+    }
 
     public function applySimpleFilter(?string $search = null): void
     {

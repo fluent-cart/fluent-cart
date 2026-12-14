@@ -1,24 +1,18 @@
 import blocktranslate from "@/BlockEditor/BlockEditorTranslator";
-import apiFetch from "@wordpress/api-fetch";
 import InspectorSettings from "@/BlockEditor/ProductPackageDescription/Components/InspectorSettings";
 import ErrorBoundary from "@/BlockEditor/Components/ErrorBoundary";
-import {useSingleProductData} from "@/BlockEditor/ShopApp/Context/SingleProductContext";
+import {useReviewBlockProduct} from "@/BlockEditor/ProductReviews/Components/reviewBlockShared";
 import {Package} from "@/BlockEditor/Icons";
+import PartStyleSettings from "@/BlockEditor/Components/PartStyleSettings";
 
 const {useBlockProps} = wp.blockEditor;
 const {registerBlockType} = wp.blocks;
-const {useEffect, useState, useMemo} = wp.element;
+const {useEffect, useState} = wp.element;
 const {useSelect} = wp.data;
 const {store: blockEditorStore} = wp.blockEditor;
+const ServerSideRender = wp.serverSideRender;
 
 const blockEditorData = window.fluent_cart_product_package_description_data;
-const rest = window['fluentCartRestVars'].rest;
-
-function formatDimensions(pkg) {
-    const parts = [pkg.length, pkg.width, pkg.height].filter(v => v !== '' && v !== null && v !== undefined);
-    if (!parts.length) return '';
-    return parts.join(' \u00d7 ') + ' ' + (pkg.dimension_unit || 'cm');
-}
 
 registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
     apiVersion: 3,
@@ -36,7 +30,16 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
             show_total_weight: true,
         },
     },
+    // Mirrors ProductPackageDescriptionBlockEditor::blockAttributes().
     attributes: {
+        product_id: {
+            type: ['string', 'number'],
+            default: '',
+        },
+        variant_id: {
+            type: ['string', 'number'],
+            default: '',
+        },
         show_name: {
             type: 'boolean',
             default: true,
@@ -61,150 +64,92 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
             type: 'string',
             default: 'yes',
         },
+        label_color: {type: 'string', default: ''},
+        label_font_size: {type: 'string', default: ''},
+        value_color: {type: 'string', default: ''},
+        value_font_size: {type: 'string', default: ''},
     },
     edit: ({attributes, setAttributes, clientId}) => {
-        const blockProps = useBlockProps({
-            className: 'fct-package-description',
-        });
-
-        const [packages, setPackages] = useState([]);
-
-        const singleProductData = useSingleProductData();
-
-        const isInsideProductInfo = useSelect((select) => {
+        // The storefront text rules key off this class plus the block's text supports, which the skipped markup would carry.
+        const blockProps = useBlockProps({className: 'fct-package-description'});
+        const insideParent = useSelect((select) => {
             const {getBlockParents, getBlockName} = select(blockEditorStore);
-            const parents = getBlockParents(clientId);
-            return parents.some((parentId) => {
-                const name = getBlockName(parentId);
-                return [
-                    'fluent-cart/product-info',
-                    'fluent-cart/products',
-                    'fluent-cart/shopapp-product-container',
-                    'fluent-cart/shopapp-product-loop',
-                    'fluent-cart/product-carousel',
-                    'fluent-cart/related-product',
-                    'fluent-cart/product-template',
-                ].includes(name);
-            });
+            return getBlockParents(clientId).some((parentId) => [
+                'fluent-cart/product-info',
+                'fluent-cart/products',
+                'fluent-cart/shopapp-product-container',
+                'fluent-cart/shopapp-product-loop',
+                'fluent-cart/product-carousel',
+                'fluent-cart/related-product',
+                'fluent-cart/product-template',
+                'fluent-cart/buy-section',
+            ].includes(getBlockName(parentId)));
         }, [clientId]);
+        const {selectedProduct, setSelectedProduct} = useReviewBlockProduct(attributes, insideParent);
+        const [selectedVariations, setSelectedVariations] = useState({});
 
+        // Records placement only, so no Undo step; standalone always uses the picked product.
         useEffect(() => {
-            setAttributes({
-                inside_product_info: isInsideProductInfo ? 'yes' : 'no',
-            });
-        }, [isInsideProductInfo]);
-
-        // Fetch shipping packages
-        const [packagesFetchError, setPackagesFetchError] = useState(false);
-        useEffect(() => {
-            apiFetch({
-                path: rest.url + '/shipping/packages',
-                headers: {'X-WP-Nonce': rest.nonce},
-            }).then((response) => {
-                setPackages(response.packages || []);
-                setPackagesFetchError(false);
-            }).catch(() => {
-                setPackagesFetchError(true);
-            });
-        }, []);
-
-        // Resolve package for the current variant
-        const packageData = useMemo(() => {
-            if (!packages.length) return null;
-
-            const product = singleProductData?.product;
-            if (!product?.variants?.length) return null;
-
-            const defaultVariantId = product?.detail?.default_variation_id;
-            const variant = defaultVariantId
-                ? (product.variants.find(v => v.id === defaultVariantId) || product.variants[0])
-                : product.variants[0];
-
-            if (!variant) return null;
-
-            const packageSlug = variant?.other_info?.package_slug || '';
-            if (packageSlug) {
-                return packages.find(p => p.slug === packageSlug) || null;
+            const inside = insideParent ? 'yes' : 'no';
+            const stale = !insideParent ? attributes.query_type !== 'custom' : !!attributes.variant_id;
+            if (attributes.inside_product_info !== inside || stale) {
+                wp.data.dispatch('core/block-editor').__unstableMarkNextChangeAsNotPersistent?.();
+                // Inside a parent the picker is hidden, so a leftover standalone variant must not stay.
+                setAttributes({inside_product_info: inside, ...(insideParent ? {variant_id: ''} : {query_type: 'custom'})});
             }
+        }, [insideParent, attributes.inside_product_info, attributes.query_type, attributes.variant_id]);
 
-            // Fallback: default package
-            const defaultPkg = packages.find(p => p.is_default);
-            return defaultPkg || packages[0] || null;
-        }, [singleProductData?.product, packages]);
+        // Restores the picked variant chip after a reload.
+        useEffect(() => {
+            const variant = selectedProduct?.variants?.find((item) => String(item.id) === String(attributes.variant_id));
+            if (variant) {
+                setSelectedVariations({[variant.id]: variant});
+            }
+        }, [selectedProduct, attributes.variant_id]);
 
-        // Get variant's product weight
-        const variantWeight = useMemo(() => {
-            const product = singleProductData?.product;
-            if (!product?.variants?.length) return 0;
-
-            const defaultVariantId = product?.detail?.default_variation_id;
-            const variant = defaultVariantId
-                ? (product.variants.find(v => v.id === defaultVariantId) || product.variants[0])
-                : product.variants[0];
-
-            return parseFloat(variant?.other_info?.weight || 0);
-        }, [singleProductData?.product]);
-
-        const productWeightVal = variantWeight || 0;
-        const packageWeightVal = packageData ? parseFloat(packageData.weight || 0) : 0;
-        const totalWeightVal = productWeightVal + packageWeightVal;
-        const weightUnit = packageData?.weight_unit || 'kg';
-
-        const hasContent = packageData && (
-            (attributes.show_name && packageData.name) ||
-            (attributes.show_dimensions && (packageData.length || packageData.width || packageData.height)) ||
-            (attributes.show_product_weight && productWeightVal) ||
-            (attributes.show_total_weight && totalWeightVal)
-        );
+        // The preview request has no parent block around it, so ask for the product the editor already knows.
+        const previewAttributes = insideParent && selectedProduct?.ID
+            ? {...attributes, query_type: 'custom', product_id: selectedProduct.ID, variant_id: '', inside_product_info: 'no'}
+            : attributes;
+        const needsProduct = !insideParent && !attributes.product_id;
 
         return (
             <div {...blockProps}>
                 <ErrorBoundary>
+                    <PartStyleSettings
+                        attributes={attributes}
+                        setAttributes={setAttributes}
+                        clientId={clientId}
+                        colors={[
+                            [blocktranslate('Label'), 'label_color'],
+                            [blocktranslate('Value'), 'value_color'],
+                        ]}
+                        sizes={[
+                            [blocktranslate('Label'), 'label_font_size'],
+                            [blocktranslate('Value'), 'value_font_size'],
+                        ]}
+                    />
                     <InspectorSettings
                         attributes={attributes}
                         setAttributes={setAttributes}
-                        packageData={packageData}
+                        insideParent={insideParent}
+                        selectedProduct={selectedProduct}
+                        setSelectedProduct={setSelectedProduct}
+                        selectedVariations={selectedVariations}
+                        setSelectedVariations={setSelectedVariations}
                     />
 
-                    {!hasContent && (
-                        <table className="fct-package-description__table fct-package-description__table--placeholder" role="presentation">
-                            <tbody>
-                                <tr>
-                                    <th>{blocktranslate('Package')}</th>
-                                    <td>{packagesFetchError ? blocktranslate('Failed to load') : blocktranslate('N/A')}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    )}
-                    {hasContent && (
-                        <table className="fct-package-description__table" role="presentation">
-                            <tbody>
-                                {attributes.show_name && packageData.name && (
-                                    <tr>
-                                        <th>{blocktranslate('Package')}</th>
-                                        <td>{packageData.name}</td>
-                                    </tr>
-                                )}
-                                {attributes.show_dimensions && formatDimensions(packageData) && (
-                                    <tr>
-                                        <th>{blocktranslate('Dimensions')}</th>
-                                        <td>{formatDimensions(packageData)}</td>
-                                    </tr>
-                                )}
-                                {attributes.show_product_weight && productWeightVal > 0 && (
-                                    <tr>
-                                        <th>{blocktranslate('Weight')}</th>
-                                        <td>{productWeightVal + ' ' + weightUnit}</td>
-                                    </tr>
-                                )}
-                                {attributes.show_total_weight && totalWeightVal > 0 && packageWeightVal > 0 && (
-                                    <tr>
-                                        <th>{blocktranslate('Shipping Weight')}</th>
-                                        <td>{totalWeightVal + ' ' + weightUnit}</td>
-                                    </tr>
-                                )}
-                            </tbody>
-                        </table>
+                    {needsProduct ? (
+                        <div>{blocktranslate('Pick a product to show its package.')}</div>
+                    ) : (
+                        <ServerSideRender
+                            block={blockEditorData.slug + '/' + blockEditorData.name}
+                            attributes={previewAttributes}
+                            skipBlockSupportAttributes
+                            EmptyResponsePlaceholder={() => (
+                                <div>{blocktranslate('The package shows here for a physical product with a package.')}</div>
+                            )}
+                        />
                     )}
                 </ErrorBoundary>
             </div>

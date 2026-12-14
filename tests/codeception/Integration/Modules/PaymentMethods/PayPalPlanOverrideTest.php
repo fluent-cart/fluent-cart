@@ -166,6 +166,83 @@ class PayPalPlanOverrideTest extends DatabaseTestCase
         $this->assertSame(Status::SUBSCRIPTION_INTENDED, Subscription::query()->find($subscription->id)->status);
     }
 
+    /**
+     * @dataProvider plansTheStoreDidNotSave
+     */
+    public function test_first_sale_webhook_does_not_confirm_the_order_on_a_plan_the_store_did_not_save(string $savedPlanId): void
+    {
+        [$subscription, $order, $transaction] = $this->buildPayPalSubscription(
+            ['status' => Status::SUBSCRIPTION_INTENDED, 'vendor_plan_id' => $savedPlanId, 'vendor_subscription_id' => ''],
+            ['status' => Status::TRANSACTION_PENDING]
+        );
+
+        $this->scriptPayPal('billing/subscriptions/' . $this->vendorSubId, 200, $this->payPalSubscriptionPayload([
+            'plan_id' => 'P-BUYERPLAN'
+        ]));
+
+        $this->assertSame(200, $this->deliverSaleWebhook($subscription, '10.00'));
+
+        $this->assertSame(Status::TRANSACTION_PENDING, OrderTransaction::query()->find($transaction->id)->status);
+        $this->assertNotSame(Status::PAYMENT_PAID, Order::query()->find($order->id)->payment_status);
+        $this->assertSame(Status::SUBSCRIPTION_INTENDED, Subscription::query()->find($subscription->id)->status);
+    }
+
+    /**
+     * @dataProvider plansTheStoreDidNotSave
+     */
+    public function test_activation_refuses_a_subscription_on_a_plan_the_store_did_not_save(string $savedPlanId): void
+    {
+        [$subscription, , $transaction] = $this->buildPayPalSubscription(
+            ['status' => Status::SUBSCRIPTION_PENDING, 'vendor_plan_id' => $savedPlanId, 'vendor_subscription_id' => ''],
+            ['status' => Status::TRANSACTION_PENDING]
+        );
+
+        (new Processor())->activateSubscription(
+            $this->payPalSubscriptionPayload(['plan_id' => 'P-BUYERPLAN']),
+            $transaction,
+            $subscription
+        );
+
+        $this->assertSame(Status::SUBSCRIPTION_PENDING, Subscription::query()->find($subscription->id)->status);
+        $this->assertSame(Status::TRANSACTION_PENDING, OrderTransaction::query()->find($transaction->id)->status);
+    }
+
+    public function test_activation_still_accepts_a_tied_subscription_with_no_plan_saved(): void
+    {
+        [$subscription, , $transaction] = $this->buildPayPalSubscription(
+            ['status' => Status::SUBSCRIPTION_PENDING, 'vendor_plan_id' => ''],
+            ['status' => Status::TRANSACTION_PENDING]
+        );
+
+        (new Processor())->activateSubscription($this->payPalSubscriptionPayload([]), $transaction, $subscription);
+
+        $this->assertSame(Status::SUBSCRIPTION_ACTIVE, Subscription::query()->find($subscription->id)->status);
+    }
+
+    public function test_activation_refuses_a_tied_subscription_on_another_plan(): void
+    {
+        [$subscription, , $transaction] = $this->buildPayPalSubscription(
+            ['status' => Status::SUBSCRIPTION_PENDING],
+            ['status' => Status::TRANSACTION_PENDING]
+        );
+
+        (new Processor())->activateSubscription(
+            $this->payPalSubscriptionPayload(['plan_id' => 'P-BUYERPLAN']),
+            $transaction,
+            $subscription
+        );
+
+        $this->assertSame(Status::SUBSCRIPTION_PENDING, Subscription::query()->find($subscription->id)->status);
+    }
+
+    public function plansTheStoreDidNotSave(): array
+    {
+        return [
+            'another plan saved' => ['P-STOREPLAN'],
+            'no plan saved'      => [''],
+        ];
+    }
+
     public function test_first_sale_webhook_waits_when_the_paypal_subscription_cannot_be_fetched(): void
     {
         [$subscription, $order, $transaction] = $this->buildPayPalSubscription(

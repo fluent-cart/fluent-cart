@@ -269,11 +269,15 @@ class ModalCheckoutRenderer
                     <?php $this->renderCheckoutSummary(); ?>
                 </div>
 
+                <?php $this->checkoutRenderer->renderB2BToggle(); ?>
+
                 <?php $this->checkoutRenderer->renderAddressFields(); ?>
 
                 <div class="fct_checkout_shipping_methods <?php echo $this->requireShipping ? '' : 'is-hidden' ?>">
                     <?php $this->checkoutRenderer->renderShippingOptions(); ?>
                 </div>
+
+                <?php $this->checkoutRenderer->renderCustomFields(); ?>
 
                 <?php
                     /**
@@ -388,6 +392,12 @@ class ModalCheckoutRenderer
         $otherInfo = Arr::get($this->cart->cart_data, '0.other_info', []);
         $paymentType = Arr::get($otherInfo, 'payment_type', '');
         $itemPrice = Arr::get($this->cart->cart_data, '0.unit_price', 0);
+
+        // A coupon stores the recurring discount on the item, not in other_info.
+        $recurringDiscounts = Arr::get($this->cart->cart_data, '0.recurring_discounts');
+        if ($recurringDiscounts) {
+            $otherInfo['recurring_discounts'] = $recurringDiscounts;
+        }
 
         if ($paymentType === 'subscription') {
             $subscriptionInfo = Helper::generateSubscriptionInfo($otherInfo, $itemPrice);
@@ -651,6 +661,8 @@ class ModalCheckoutRenderer
 
                 <?php $this->checkoutRenderer->renderCreateAccountField(); ?>
 
+                <?php $this->checkoutRenderer->renderCustomFields('basic_info'); ?>
+
                 <!-- Error Message -->
                 <div class="fct_form_error fct_error_billing_personal_information_section"></div>
             </div>
@@ -658,9 +670,9 @@ class ModalCheckoutRenderer
             <!-- Billing Details -->
             <div class="fct-modal-billing-details">
                 <header class="fct-modal-billing-header">
-                    <h4 class="fct-modal-billing-title">
+                    <h2 class="fct-modal-billing-title">
                         <?php echo esc_html__('Billing information', 'fluent-cart');?>
-                    </h4>
+                    </h2>
                 </header>
 
                 <?php
@@ -702,10 +714,8 @@ class ModalCheckoutRenderer
 
     public function renderPaymentMethods() 
     {
-        if ($this->cart->getEstimatedTotal() <= 0) {
-            if (!$this->cart->hasSubscription() || $this->cart->getEstimatedRecurringTotal() <= 0) {
-                return '';
-            }
+        if (!$this->cart->requirePayment()) {
+            return '';
         }
 
         $activePaymentMethods = PaymentMethods::getActiveMethodInstance($this->cart);

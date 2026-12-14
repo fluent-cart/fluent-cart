@@ -216,6 +216,10 @@ class CustomerAddressResource extends BaseResourceApi
             ]);
         }
 
+        // An update never changes the type or the primary flag; make-primary does that
+        $data['type'] = $address->type;
+        $data['is_primary'] = $address->is_primary;
+
         $data = static::normalizeBusinessFields($data);
         $data = static::mergeAddressMetaFields($data, $address);
 
@@ -371,11 +375,20 @@ class CustomerAddressResource extends BaseResourceApi
      */
     public static function makePrimary($customerId, $addressId, $type)
     {
+        // Find the address first, so a wrong ID never leaves the customer without a primary address
+        $address = static::getQuery()->where('customer_id', $customerId)->find($addressId);
+        if (!$address) {
+            return static::makeErrorResponse([
+                ['code' => 404, 'message' => __('Address not found, please reload the page and try again!', 'fluent-cart')]
+            ], 404);
+        }
+
+        // The saved type decides which primary address to replace, not the sent type
         static::getQuery()->where('customer_id', $customerId)
-            ->where('type', $type)
+            ->where('type', $address->type)
             ->update(array('is_primary' => '0'));
 
-        $isUpdated = static::getQuery()->where('id', $addressId)->where('customer_id', $customerId)->where('type', $type)->update(array('is_primary' => '1'));
+        $isUpdated = static::getQuery()->where('id', $address->id)->update(array('is_primary' => '1'));
 
         if ($isUpdated) {
             return static::makeSuccessResponse('', __('Address successfully set as the primary', 'fluent-cart'));

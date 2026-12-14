@@ -13,6 +13,7 @@ use FluentCart\App\Services\CustomerIdentity\EmailVerificationService;
 use lucatume\WPBrowser\TestCase\WPTestCase;
 use Tests\Support\Factory\CustomerFactory;
 use Tests\Support\Factory\CustomerAddressFactory;
+use Tests\Support\Factory\OrderFactory;
 use Tests\Support\Traits\BuildsEmailClaims;
 use Tests\Support\Traits\RunsCustomerRecovery;
 use Tests\Support\Traits\RequiresEmailVerification;
@@ -69,6 +70,35 @@ class CustomerRecoveryTest extends WPTestCase
         $_GET = [EmailClaimService::QUERY_STATUS => 'recovering'];
         $this->assertSame('', EmailClaimPortal::render(), 'Completed recovery removes the verification panel');
         $this->assertFalse(wp_next_scheduled(CustomerRecoveryService::HOOK, [['user_id' => (int) $target->user_id, 'id' => $state['id']]]));
+    }
+
+    public function test_late_history_on_a_processed_source_prevents_completion(): void
+    {
+        $target = (new CustomerFactory())->createWithUser();
+        $sources = $this->createRecoverySources($target);
+        wp_set_current_user($target->user_id);
+        $this->assertSame('recovering', EmailClaimService::confirm($this->issueClaimAndGetToken()), 'Six sources queue recovery.');
+        $first = $this->runNextRecoveryBatch($target->user_id);
+        $this->assertSame((int) $sources[0]->id, $first['cursor'], 'The first source has already been processed.');
+        $lateOrder = (new OrderFactory())->create(['customer_id' => $sources[0]->id]);
+
+        for ($i = 0; $i < 6; $i++) {
+            $state = $this->runNextRecoveryBatch($target->user_id);
+        }
+
+        $this->assertSame('incomplete', $state['status'], 'The final check must detect history behind the cursor.');
+        $this->assertTrue($state['incomplete'], 'Persist the incomplete result for the customer profile.');
+        $this->assertSame((int) $sources[0]->id, (int) $lateOrder->fresh()->customer_id, 'Unprocessed history remains available for retry.');
+        $this->assertFalse(wp_next_scheduled(CustomerRecoveryService::HOOK, [['user_id' => (int) $target->user_id, 'id' => $state['id']]]), 'Incomplete recovery must not loop forever.');
+        $this->assertSame('recovery', EmailClaimService::getOffer()['reason'] ?? null, 'The customer can retry the retained history.');
+        $this->assertStringContainsString('could not be recovered', EmailClaimPortal::render(), 'The portal reports the incomplete recovery.');
+
+        $this->assertSame('recovering', EmailClaimService::confirmAdminChange((int) $target->user_id, $target->email), 'An explicit retry restarts the bounded recovery.');
+        for ($i = 0; $i < 7; $i++) {
+            $state = $this->runNextRecoveryBatch($target->user_id);
+        }
+        $this->assertSame('completed', $state['status'], 'Recovery can complete once all selected history has moved.');
+        $this->assertSame((int) $target->id, (int) $lateOrder->fresh()->customer_id, 'The retry brings the late order into the retained profile.');
     }
 
     public function test_large_address_and_meta_history_is_bounded_without_model_hydration(): void

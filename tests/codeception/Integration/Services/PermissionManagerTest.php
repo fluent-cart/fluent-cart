@@ -553,23 +553,14 @@ class PermissionManagerTest extends WPTestCase
         $this->assertSame('', get_user_meta($userId, '_fluent_cart_admin_role', true));
     }
 
-    public function test_detach_role_does_not_remove_cap_known_bug(): void
+    public function test_detach_role_removes_cap(): void
     {
-        // Regression guard for inverted conditional in PermissionManager::detachRole():
-        //   if (!$wpUser->has_cap(ADMIN_CAP)) { $wpUser->remove_cap(...); }
-        // The cap is only removed when the user does NOT hold it — a no-op. A
-        // user who went through attachRole keeps the cap after detachRole.
-        // When the core bug is fixed, invert this assertion.
         $userId = UserRoleFactory::createSubscriber();
         PermissionManager::attachRole($userId, 'worker');
 
         PermissionManager::detachRole($userId, 'worker');
 
-        $wpUser = get_user_by('ID', $userId);
-        $this->assertTrue(
-            $wpUser->has_cap(PermissionManager::ADMIN_CAP),
-            'If this fails, the inverted has_cap check in detachRole() was fixed — update the test to assert removal.'
-        );
+        $this->assertFalse(user_can($userId, PermissionManager::ADMIN_CAP), 'A revoked user must not keep the FluentCart admin cap');
     }
 
     // =========================================================================

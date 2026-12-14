@@ -6,6 +6,7 @@ use FluentCart\Api\Contracts\CanEnqueue;
 use FluentCart\App\App;
 use FluentCart\App\Vite;
 use FluentCart\Framework\Support\Arr;
+use FluentCart\App\Services\Renderer\RenderHelper;
 use FluentCart\Framework\Support\Str;
 
 abstract class BlockEditor
@@ -13,6 +14,12 @@ abstract class BlockEditor
     use CanEnqueue;
 
     const PARENT_BLOCK_DATA_NAME = 'fluent_cart_parent_block_data';
+
+    // Set by a Buy Section on its children; WordPress passes it down through any nesting.
+    const BUY_SECTION_CONTEXT = 'fluent-cart/buy_section';
+
+    // Set by a Product Gallery on its children; WordPress passes it down through any nesting.
+    const PRODUCT_GALLERY_CONTEXT = 'fluent-cart/product_gallery';
 
     protected static string $editorName;
     private static bool $isReactSupportAdded = false;
@@ -213,7 +220,66 @@ abstract class BlockEditor
 
     public function useContext()
     {
+        return [self::BUY_SECTION_CONTEXT];
+    }
+
+    protected static function insideBuySection($block): bool
+    {
+        return static::hasBlockContext($block, self::BUY_SECTION_CONTEXT);
+    }
+
+    protected static function hasBlockContext($block, string $contextKey): bool
+    {
+        return $block instanceof \WP_Block && !empty($block->context[$contextKey]);
+    }
+
+    /**
+     * Product of a Buy-Section-only block: the section's, which it set as the current product.
+     * The editor preview has no section around it, so its REST render takes the product_id it sends.
+     *
+     * @return object|null
+     */
+    protected function buySectionProduct(array $attributes, $block)
+    {
+        return $this->containerProduct($attributes, $block, self::BUY_SECTION_CONTEXT);
+    }
+
+    /**
+     * Same as buySectionProduct() for the container that sets $contextKey.
+     *
+     * @return object|null
+     */
+    protected function containerProduct(array $attributes, $block, string $contextKey)
+    {
+        if (static::hasBlockContext($block, $contextKey)) {
+            return fluent_cart_get_current_product();
+        }
+
+        if (defined('REST_REQUEST') && REST_REQUEST) {
+            return $this->resolveProduct(['query_type' => 'custom', 'product_id' => Arr::get($attributes, 'product_id')]);
+        }
+
         return null;
+    }
+
+    /**
+     * Renders a container's children with its product as the current one, passing $context to every descendant. $parent is the name RenderHelper::parentProduct() finds it by.
+     * The children render inside the container's markup, so its JS finds them.
+     */
+    protected function renderChildren($product, \WP_Block $block, array $context, string $parent): string
+    {
+        $context = array_merge($block->context, [
+            'postId'   => (int) $product->ID,
+            'postType' => 'fluent-products',
+        ], $context);
+
+        return RenderHelper::renderWithProduct($product, function () use ($block, $context) {
+            $html = '';
+            foreach ($block->inner_blocks as $child) {
+                $html .= RenderHelper::buildInnerBlock($child->parsed_block, $block, array_merge($child->context, $context))->render();
+            }
+            return $html;
+        }, $parent);
     }
 
     /**

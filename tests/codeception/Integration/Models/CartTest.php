@@ -1289,4 +1289,19 @@ class CartTest extends DatabaseTestCase
         $this->assertCount(2, $fees);
         $this->assertSame(300, $cart->getFeeTotal());
     }
+
+    public function test_require_payment_matches_when_checkout_shows_payment_methods(): void
+    {
+        $cases = [
+            'free one-time'           => [['subtotal' => 0, 'other_info' => ['payment_type' => 'onetime']], false],
+            'paid one-time'           => [['subtotal' => 1000, 'other_info' => ['payment_type' => 'onetime']], true],
+            'trial, renewal charges'  => [['subtotal' => 1000, 'other_info' => ['payment_type' => 'subscription', 'trial_days' => 7]], true],
+            'free subscription'       => [['subtotal' => 0, 'other_info' => ['payment_type' => 'subscription']], false],
+        ];
+        foreach ($cases as $case => list($item, $expected)) {
+            $cart = new Cart();
+            $cart->cart_data = [$item + ['object_id' => 1, 'quantity' => 1, 'unit_price' => $item['subtotal']]];
+            $this->assertSame($expected, $cart->requirePayment(), $case);
+        }
+    }
 }

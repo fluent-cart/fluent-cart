@@ -2,12 +2,24 @@ import CheckoutHelper from "./CheckoutHelper";
 import Url from "@/utils/support/Url";
 import CartCheckoutHelper from "./CheckoutHelper";
 import {
+    checkoutSaveQueue,
     destinationSignature,
     destinationTracker,
+    needsCheckoutHold,
     saveResponseSequence,
     startCheckoutSave,
 } from "./shippingDestination";
 import {savedByPick} from "./selectPickSave";
+
+const isCustom = ([key]) => key.startsWith('custom_fields[');
+const customEntries = (formData) => [...formData.entries()].filter(isCustom);
+
+// The form with its custom field answers swapped for the given ones.
+function withAnswers(formData, entries) {
+    const merged = new FormData();
+    [...formData.entries()].filter((entry) => !isCustom(entry)).concat(entries).forEach(([key, value]) => merged.append(key, value));
+    return merged;
+}
 
 export default class DataWatcher {
 
@@ -15,6 +27,8 @@ export default class DataWatcher {
     checkoutHandler = null;
     form = null;
     #nonce = ''
+    // Field name => the control and the custom field answers as they were when the shopper finished it.
+    #answers = new Map();
 
     static init(checkoutHandler) {
         if (DataWatcher.instance === null) {
@@ -155,6 +169,19 @@ export default class DataWatcher {
         });
 
 
+        // Custom field answers ride along in the posted form; the server keeps only enabled fields.
+        const saveCustomFields = this.debounce((name) => this.saveCustomerData(name, ''), 400);
+        // Saved once typing is done (change fires when a typed field loses focus), like the core fields.
+        this.form.addEventListener('change', (event) => {
+            const name = event.target?.name || '';
+            if (name.startsWith('custom_fields[')) {
+                const key = name.replace(/\[\]$/, '');
+                this.#answers.delete(key);
+                this.#answers.set(key, {control: event.target, entries: customEntries(this.checkoutHandler.prepareFormData())});
+                saveCustomFields(key);
+            }
+        });
+
         document.addEventListener('change', (event) => {
             if (!event.target.matches('input[name="ship_to_different"]')) return;
             this.saveCustomerData('ship_to_different', event.target.checked ? 'yes' : 'no');
@@ -175,9 +202,12 @@ export default class DataWatcher {
         if (businessSection) {
             businessSection.style.display = isB2B ? '' : 'none';
 
-            businessSection.querySelectorAll('input[data-b2b-required="yes"]').forEach((input) => {
+            businessSection.querySelectorAll('[data-b2b-required="yes"]').forEach((input) => {
+                // A live required rule sets it (applyFieldConditions), the business state included.
+                if (input.closest?.('[data-fct-required-when]')) return;
                 input.required = isB2B;
-                if (isB2B) {
+                // A radio's aria-required sits on its group.
+                if (isB2B && input.type !== 'radio') {
                     input.setAttribute('aria-required', 'true');
                 } else {
                     input.removeAttribute('aria-required');
@@ -199,9 +229,30 @@ export default class DataWatcher {
     }
 
     saveCustomerData(column, value) {
+        // Custom fields carry no data_key meaning: one waiting save posts them all.
+        const key = column.startsWith('custom_fields[') ? 'custom_fields' : column;
+        checkoutSaveQueue().run(key, (heldOwner, signal) => this.#send(column, value, heldOwner, signal),
+            () => needsCheckoutHold(this.checkoutHandler.prepareFormData(), column, value, this.isShippingToDifferent()),
+            window.fluent_cart_checkout_ui_service);
+    }
 
-
+    #send(column, value, heldOwner, signal) {
         const formData = this.checkoutHandler.prepareFormData();
+        if (!column.startsWith('custom_fields[')) {
+            return this.#post(formData, column, value, heldOwner, signal);
+        }
+
+        // An answer whose field got hidden before this save would post nothing, and the server keeps a hidden
+        // field's old answer: post the answers as they were first, so the server sees the field shown.
+        const earlier = [...this.#answers.values()].filter(({control}) => control.disabled || !control.isConnected);
+        this.#answers.clear();
+        // Started at once, as a save always is; each waits for the one before it.
+        const posts = earlier.map(({entries}) => () => this.#post(withAnswers(formData, entries), column, value, null, signal).catch(() => {}));
+        posts.push(() => this.#post(formData, column, value, heldOwner, signal));
+        return posts.slice(1).reduce((chain, post) => chain.then(post), posts[0]());
+    }
+
+    #post(formData, column, value, heldOwner, signal) {
 
         const utmData = window.fluentCartUtmManager?.get() || {};
 
@@ -224,17 +275,18 @@ export default class DataWatcher {
                 data_value: value
             });
 
-        const save = startCheckoutSave(params, column, value, this.isShippingToDifferent(), window.fluent_cart_checkout_ui_service);
+        const save = startCheckoutSave(params, column, value, this.isShippingToDifferent(), window.fluent_cart_checkout_ui_service, heldOwner);
         let stored = false;
 
-        fetch(url, {
+        return fetch(url, {
             method: "POST",
             headers: {
                 'Content-Type': 'application/x-www-form-urlencoded',
                 "X-WP-Nonce": this.#nonce,
             },
             credentials: 'include',
-            body: params
+            body: params,
+            signal
         }).then((response) => {
             stored = response.ok;
             return response.json();
@@ -244,7 +296,7 @@ export default class DataWatcher {
                 return;
             }
             if (data?.fragments) {
-                CheckoutHelper.handleFragments(data.fragments);
+                CheckoutHelper.handleFragments(saveResponseSequence.freshFragments(save.sequence, data.fragments));
             }
             if (data?.shipping_charge_changes || data?.tax_total_Changes) {
                 this.checkoutHandler.handleCheckoutAmountChanges();

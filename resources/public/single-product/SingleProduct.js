@@ -1,17 +1,24 @@
 import Tab from "./tab/Tab.js";
 import ImageGallery from "./ImageGallery";
+import productVariationContent, {cartButtonText, pinned, productElements, showVariationContent, stockBadgeAsRendered, updateSku} from "./productVariationContent.js";
 
 window.FluentCartImageGallery = ImageGallery;
 
 document.addEventListener('DOMContentLoaded', () => {
+    // Pricing section -> its live instance; a reinit replaces the entry, so the old one stops following.
+    const instances = new WeakMap();
+    // Names each section's cart-updated action; callers' indexes repeat (Quick View passes 0).
+    let sectionCount = 0;
+
     class FluentCartSingleProduct {
         static #instance = null;
         #container;
         #variationButtons;
-        #quantity;
+        // Every Quantity block in the section; they share one value.
+        #quantities;
         #quantityContainer;
-        #increaseButton;
-        #decreaseButton;
+        #increaseButtons;
+        #decreaseButtons;
         #addToCartButtons;
         #buyNowButtons;
         #thumbnailControls;
@@ -24,6 +31,11 @@ document.addEventListener('DOMContentLoaded', () => {
         #productId;
         #pricingSection;
         #variationController;
+        // One per Variation Selector in the section; #variationController is the first.
+        #variationControllers = [];
+        #syncingPickers = false;
+        // Setup and follow selections are not broadcast: siblings must not copy them.
+        #quiet = true;
 
         toTitleCase(str) {
             return str.replace(
@@ -47,16 +59,16 @@ document.addEventListener('DOMContentLoaded', () => {
             return this.#container.querySelector(selector);
         }
 
-        init(container, index) {
-            this.#index = index;
+        init(container) {
+            this.#index = sectionCount++;
             this.#container = container;
 
             this.#variationButtons = this.findInContainer('[data-fluent-cart-product-variant]');
             this.#productId = this.#container.getAttribute('data-product-id');
 
-            this.#increaseButton = this.findOneInContainer('[data-fluent-cart-product-qty-increase-button]');
-            this.#decreaseButton = this.findOneInContainer('[data-fluent-cart-product-qty-decrease-button]');
-            this.#quantity = this.findOneInContainer('[data-fluent-cart-single-product-page-product-quantity-input]');
+            this.#increaseButtons = this.findInContainer('[data-fluent-cart-product-qty-increase-button]');
+            this.#decreaseButtons = this.findInContainer('[data-fluent-cart-product-qty-decrease-button]');
+            this.#quantities = this.findInContainer('[data-fluent-cart-single-product-page-product-quantity-input]');
             this.#quantityContainer = this.findOneInContainer('[data-fluent-cart-product-quantity-container]');
             this.#addToCartButtons = this.findInContainer('[data-fluent-cart-add-to-cart-button]');
             this.#buyNowButtons = this.findInContainer('[data-fluent-cart-direct-checkout-button]');
@@ -79,15 +91,17 @@ document.addEventListener('DOMContentLoaded', () => {
             FluentCartSingleProduct.#instance = this;
             window.fluentCartSingleProduct = this;
 
-            const advancedWrap = this.findOneInContainer('.fct-advanced-variation-wrap');
+            const advancedWraps = this.findInContainer('.fct-advanced-variation-wrap');
             const Controller = (window.FluentCartVariationControllers || {}).advanced || null;
-            if (advancedWrap && Controller) {
-                this.#variationController = new Controller();
-                this.#variationController.init(advancedWrap);
+            if (advancedWraps.length && Controller) {
+                advancedWraps.forEach(wrap => this.#variationControllers.push(new Controller().init(wrap, this)));
+                this.#variationController = this.#variationControllers[0];
             } else {
                 this.#setupVariationButtons();
             }
 
+            // Before #setup: a ?selected= link switches the tab too.
+            this.#initTabOnDemand();
             this.#setup();
 
             // #setup writes the store-wide default stock; the advanced selector writes its variant last.
@@ -95,7 +109,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.#variationController.refreshVariantDisplay();
             }
 
-            this.#initTabOnDemand();
+            this.#quiet = false;
+            instances.set(container, this);
+            window.addEventListener('fluentCartSingleProductVariationChanged', event => this.#follow(event.detail || {}));
+
             this.#setMobileViewClass();
             this.#listenWindowResize();
 
@@ -140,7 +157,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const cartId = activeVariationButton?.dataset.cartId;
             const itemPrice = activeVariationButton?.dataset.itemPrice;
             const subscriptionTerms = activeVariationButton?.dataset.subscriptionTerms;
-            const activeVariantPaymentType = activeVariationButton?.dataset.paymentType;
             // const stockStatus = activeVariationButton?.dataset.itemStock;
 
             let checkStockStatus = window.fluentcart_single_product_vars?.in_stock_status;
@@ -188,26 +204,25 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             const controlButtons = this.#thumbnailControlsWrapper?.querySelectorAll('[data-fluent-cart-thumb-control-button]:not(.is-hidden)');
-            const selectedVariantButton = this.#pricingSection?.querySelector('[data-fluent-cart-product-variant].selected');
-
-            if (selectedVariantButton) {
-                this.#currentlySelectedVariationId = selectedVariantButton?.dataset?.cartId || 0;
-            } else {
-                this.#currentlySelectedVariationId = controlButtons?.dataset?.variationId || 0;
-            }
+            // The Quantity cap reads it.
+            this.#currentlySelectedVariationId = cartId || 0;
             this.#setupControlWrapper(controlButtons);
 
             const url = new URL(window.location.href);
             const searchParams = url.searchParams;
-            if (searchParams.has('selected')) {
-                const variationId = searchParams.get('selected');
+            let pickedInUrl = false;
+            // A plain number only: raw text in the selector below would throw and stop the page's setup.
+            const selected = searchParams.get('selected') || '';
+            const variationId = /^\d+$/.test(selected) ? Number(selected) : 0;
+            if (variationId) {
                 const button = this.findOneInContainer(`[data-fluent-cart-product-variant][data-cart-id="${variationId}"]`);
                 if (button) {
+                    this.#tab?.handleVariationChange(button);
                     this.#handleVariationChange(button);
+                    pickedInUrl = true;
                 }
             }
 
-            this.#initiallyHideOutOfStockButton();
             this.#initiallyHideAddToCartButton();
 
             const paymentType = this.#variationButtons[0]?.dataset.paymentType || this.#quantityContainer?.dataset.paymentType;
@@ -217,25 +232,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.#subscriptionInfo?.classList.remove('is-hidden');
             }
 
-            if (activeVariantPaymentType === 'subscription') {
-                this.#subscriptionInfo?.classList.remove('is-hidden');
-            }
-
             // if(variationType === 'simple' && paymentType !== 'subscription') {
             //     this.#quantityContainer?.classList.remove('is-hidden');
             // }
 
-            if (activeVariantPaymentType === 'onetime') {
-                //this.#quantityContainer?.classList.remove('is-hidden');
+            // stockStatus is the starting variant's; a ?selected= pick already showed the selected one's.
+            if (!pickedInUrl) {
+                this.#updateProductStatus(stockStatus, false);
             }
-
-            if (activeVariationButton?.dataset.cartId === activeVariationButton?.dataset.defaultVariationId) {
-                this.#thumbnailControls.forEach(control => {
-                    control.classList.remove('is-hidden');
-                });
-            }
-
-            this.#updateProductStatus(stockStatus);
         }
 
         #setupBuyNowButton(cartId, status) {
@@ -343,11 +347,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 btn.setAttribute('tabindex', '-1');
             });
 
-            button.setAttribute('aria-checked', 'true');
-            button.setAttribute('tabindex', '0');
-            button.classList.add('selected');
-
             const variationId = button.dataset.cartId;
+
+            // Every Variation Selector in the section prints this variant; select it in each.
+            this.#variationButtons.forEach(btn => {
+                if (btn.dataset.cartId !== variationId) return;
+                btn.setAttribute('aria-checked', 'true');
+                btn.setAttribute('tabindex', '0');
+                btn.classList.add('selected');
+            });
 
             // Clear the stale thumbnail highlight BEFORE selectVariation(). That
             // call dispatches fluentCartSingleProductVariationChanged synchronously,
@@ -357,7 +365,6 @@ document.addEventListener('DOMContentLoaded', () => {
             this.#thumbnailControls.forEach(control => control.classList.remove('active'));
 
             this.selectVariation(variationId);
-            this.#resetQuantity();
             this.#currentlySelectedVariationId = variationId;
 
             const productScope = this.#container.closest('.fct-product-summary') || this.#container.closest('.product-info-block-wrapper') || this.#container.parentElement;
@@ -389,16 +396,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 this.#addToCartButtons.forEach(btn => btn.classList.add('is-hidden'));
             }
 
-            // Update SKU
-            const skuValue = button.dataset.sku || '';
-            const skuElement = productScope?.querySelector('[data-fluent-cart-product-sku]');
-            if (skuElement) {
-                skuElement.textContent = skuValue;
-                const skuWrapper = skuElement.closest('.fct-product-sku');
-                if (skuWrapper) {
-                    skuWrapper.style.display = skuValue ? '' : 'none';
-                }
-            }
+            updateSku(productScope, this.#productId, button.dataset.sku || '');
 
             // Update aria-labels on purchase buttons
             const variantName = button.getAttribute('aria-label') || '';
@@ -424,33 +422,61 @@ document.addEventListener('DOMContentLoaded', () => {
                 .forEach(el => el.classList.add('selected'));
         }
 
-        selectVariation(variationId) {
+        // fromPick false: the selector's starting variant, which leaves blocks with their own variant as rendered.
+        selectVariation(variationId, fromPick = true) {
+            // A sibling picker taking the pick below resolves to this same variant: nothing more to do.
+            if (this.#syncingPickers) return;
+
+            // A subscription is always quantity 1: every Quantity block of the section hides for it, shows for one-time.
+            const paymentType = this.findOneInContainer(`[data-fluent-cart-product-variant][data-cart-id="${variationId}"]`)?.dataset.paymentType
+                ?? this.#variationController?.paymentType?.(variationId);
+            if (paymentType) {
+                this.findInContainer('[data-fluent-cart-product-quantity-container]')
+                    .forEach(el => el.classList.toggle('is-hidden', paymentType === 'subscription'));
+            }
+            this.#syncingPickers = true;
+            try {
+                this.#variationControllers.forEach(controller => controller.selectVariant(variationId));
+            } finally {
+                this.#syncingPickers = false;
+            }
+
             const productScope = this.#container.closest('.fct-product-summary') || this.#container.closest('.product-info-block-wrapper') || this.#container.parentElement;
             const scope = productScope || this.#pricingSection;
-            scope.querySelectorAll('.fluent-cart-product-variation-content[data-variation-id]')
-                .forEach(el => el.classList.add('is-hidden'));
-            scope.querySelectorAll(`.fluent-cart-product-variation-content[data-variation-id="${variationId}"]`)
-                .forEach(el => el.classList.remove('is-hidden'));
+            productVariationContent(scope, this.#productId)
+                .filter(el => fromPick || !pinned(el))
+                .forEach(el => showVariationContent(el, variationId));
+            this.#currentlySelectedVariationId = variationId;
+            this.#resetQuantity();
 
             window.dispatchEvent(new CustomEvent('fluentCartSingleProductVariationChanged', {
                 detail: {
                     productId:   this.#productId,
                     variationId: variationId,
+                    synced:      this.#quiet,
                 }
             }));
         }
 
-        updateGalleryByVariation(variationId = 0) {
-            const variationImages = document.querySelectorAll(`[data-fluent-cart-thumb-control-button][data-variation-id="${variationId}"]`);
-            if (variationImages.length > 0) {
-
-
-                const otherImages = document.querySelectorAll(`[data-fluent-cart-thumb-control-button][data-variation-id]:not([data-variation-id="${variationId}"])`);
-                otherImages.forEach(img => img.classList.add('is-hidden'));
-                variationImages.forEach(img => img.classList.remove('is-hidden'));
-            } else {
-                const defaultImages = document.querySelectorAll(`[data-fluent-cart-thumb-control-button][data-variation-id="0"]`);
-                defaultImages.forEach(img => img.classList.remove('is-hidden'));
+        // Another picker of this product chose a variant: select it here too, as a click would.
+        #follow({productId, variationId, synced}) {
+            if (synced || String(productId) !== this.#productId || String(variationId) === String(this.#currentlySelectedVariationId)
+                || instances.get(this.#container) !== this) {
+                return;
+            }
+            this.#quiet = true;
+            try {
+                if (this.#variationController) {
+                    this.#variationController.selectVariant?.(variationId);
+                } else {
+                    const button = this.findOneInContainer(`[data-fluent-cart-product-variant][data-cart-id="${variationId}"]`);
+                    if (button) {
+                        this.#tab?.handleVariationChange(button);
+                        this.#handleVariationChange(button);
+                    }
+                }
+            } finally {
+                this.#quiet = false;
             }
         }
 
@@ -475,7 +501,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        #updateProductStatus(status) {
+        #updateProductStatus(status, fromPick = true) {
 
             if (!status) return;
             const outOfStockStatus = window.fluentcart_single_product_vars.out_of_stock_status;
@@ -484,8 +510,8 @@ document.addEventListener('DOMContentLoaded', () => {
             // Update stock badge text and classes
             // Stock badge is outside the pricing section container, so search in the broader product scope
             const productScope = this.#container.closest('.fct-product-summary') || this.#container.closest('.product-info-block-wrapper') || this.#container.parentElement;
-            const statusElement = productScope?.querySelector("[data-fluent-cart-product-stock]");
-            if (statusElement) {
+            // On load an advanced product's badge is its selector's: this status is the store-wide default, not a variant's.
+            productElements(productScope, this.#productId, '[data-fluent-cart-product-stock]').filter(el => fromPick || (!this.#variationController && !stockBadgeAsRendered(el, status))).forEach(statusElement => {
                 // Prefer a per-status custom label (e.g. from the Bricks Product Stock
                 // element) when present; otherwise fall back to the generic label map.
                 const customText = isOutOfStock
@@ -509,10 +535,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     stockWrapper.classList.remove('in-stock', 'out-of-stock');
                     stockWrapper.classList.add(status);
                 }
-            }
+            });
 
             if (isOutOfStock) {
                 this.#addToCartButtons.forEach(button => {
+                    cartButtonText(button);
                     this.#updateButtonText(button, window.fluentcart_single_product_vars.out_of_stock_button_text);
                     button.setAttribute('disabled', 'disabled');
                     button.classList.add('out-of-stock');
@@ -527,7 +554,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
             } else {
                 this.#addToCartButtons.forEach(button => {
-                    this.#updateButtonText(button, window.fluentcart_single_product_vars.cart_button_text);
+                    this.#updateButtonText(button, cartButtonText(button));
                     button.classList.remove('out-of-stock');
                     button.removeAttribute('disabled');
                 });
@@ -538,19 +565,26 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
+        // The input in the stepper's own Quantity block, else the first one.
+        #quantityFor(button) {
+            return button.closest('[data-fluent-cart-product-quantity-container]')?.querySelector('[data-fluent-cart-single-product-page-product-quantity-input]')
+                || this.#quantities[0];
+        }
+
         #setupIncreaseButton() {
-            if (!this.#increaseButton) return;
-
-            this.#increaseButton.addEventListener('click', async (event) => {
+            this.#increaseButtons.forEach(button => button.addEventListener('click', async (event) => {
                 event.preventDefault();
+                const input = this.#quantityFor(button);
+                if (!input) return;
 
 
-                const variantCurrentSelector = document.querySelector(`[data-fluent-cart-product-variant][data-cart-id="${this.#currentlySelectedVariationId}"]`);
-                const availableStock = variantCurrentSelector?.dataset.availableStock;
+                const variantCurrentSelector = this.findOneInContainer(`[data-fluent-cart-product-variant][data-cart-id="${this.#currentlySelectedVariationId}"]`);
+                const availableStock = variantCurrentSelector?.dataset.availableStock
+                    ?? this.#variationController?.availableStock?.(this.#currentlySelectedVariationId);
 
                 // Get current quantity, defaulting to 1 if empty
-                let quantity = parseInt(this.#quantity.value, 10) || 1;
-                let maxAttr = this.#quantity.getAttribute('max');
+                let quantity = parseInt(input.value, 10) || 1;
+                let maxAttr = input.getAttribute('max');
                 let maxQuantity = maxAttr ? parseInt(maxAttr, 10) : 10000;
 
                 // Stop if already at max
@@ -590,19 +624,19 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 // Update the quantity field with the new value
-                this.#quantity.value = quantity;
-                this.#quantity.dispatchEvent(new Event('input'));
-            });
+                input.value = quantity;
+                input.dispatchEvent(new Event('input'));
+            }));
         }
 
         #setupDecreaseButton() {
-            if (!this.#decreaseButton) return;
-
-            this.#decreaseButton.addEventListener('click', (event) => {
+            this.#decreaseButtons.forEach(button => button.addEventListener('click', (event) => {
                 event.preventDefault();
+                const input = this.#quantityFor(button);
+                if (!input) return;
 
                 // Get current quantity, defaulting to 1 if empty
-                let quantity = parseInt(this.#quantity.value, 10) || 1;
+                let quantity = parseInt(input.value, 10) || 1;
 
                 // Decrease quantity, ensuring it doesn't go below 1
                 if (quantity > 1) {
@@ -610,16 +644,14 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
 
                 // Update the quantity field with the new value
-                this.#quantity.value = quantity;
-                this.#quantity.dispatchEvent(new Event('input'));
-            });
+                input.value = quantity;
+                input.dispatchEvent(new Event('input'));
+            }));
         }
 
         #setupQuantityInput() {
-            if (!this.#quantity) return;
-
-            this.#quantity.addEventListener('input', () => {
-                let quantity = parseInt(this.#quantity.value, 10);
+            this.#quantities.forEach(input => input.addEventListener('input', () => {
+                let quantity = parseInt(input.value, 10);
 
                 // Ensure the input is a valid number and doesn't exceed 10,000
                 if (isNaN(quantity) || quantity < 1) {
@@ -628,17 +660,20 @@ document.addEventListener('DOMContentLoaded', () => {
                     quantity = 10000;
                 }
 
-                // Update the quantity input field with the validated value
-                this.#quantity.value = quantity;
+                // Update every quantity input with the validated value
+                this.#quantities.forEach(other => {
+                    other.value = quantity;
+                });
                 this.#updateBuyNowButtonUrl(quantity);
                 this.#updateAddToCartQuantity(quantity);
-            });
+            }));
         }
 
         #resetQuantity() {
-            if (this.#quantity) {
-                this.#quantity.value = 1;
-                this.#quantity.dispatchEvent(new Event('input'));
+            const input = this.#quantities[0];
+            if (input) {
+                input.value = 1;
+                input.dispatchEvent(new Event('input'));
             }
         }
 
@@ -655,31 +690,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         #initiallyHideAddToCartButton() {
-            let paymentType = this.#variationButtons[0]?.dataset.paymentType;
-            if (paymentType === 'subscription') {
+            // The variant shown, not the first button: the start skips a sold-out first variant.
+            const shown = this.findOneInContainer('.selected[data-fluent-cart-product-variant]') || this.#variationButtons[0];
+            if (shown?.dataset.paymentType === 'subscription') {
                 this.#addToCartButtons.forEach(button => {
                     button.setAttribute('data-cart-id', '');
                 });
-            }
-        }
-
-        #initiallyHideOutOfStockButton() {
-            // Check variant-level stock
-            let checkStockStatus = window.fluentcart_single_product_vars?.in_stock_status;
-            let stockManagement = this.#variationButtons[0]?.dataset.stockManagement;
-            let stockStatus = checkStockStatus;
-            if (stockManagement === 'yes') {
-                stockStatus = this.#variationButtons[0]?.dataset.itemStock;
-            }
-
-            // Also check product-level stock from the buy now button's data attribute
-            const buyNowStock = this.#buyNowButtons[0]?.dataset.stockAvailability;
-            if (buyNowStock === window.fluentcart_single_product_vars.out_of_stock_status) {
-                stockStatus = buyNowStock;
-            }
-
-            if (stockStatus === window.fluentcart_single_product_vars.out_of_stock_status) {
-                this.#updateProductStatus(stockStatus);
             }
         }
 
@@ -728,10 +744,7 @@ document.addEventListener('DOMContentLoaded', () => {
             '[data-fluent-cart-product-pricing-section]:not([data-fluent-cart-single-product-initialized])'
         ).forEach(container => {
             container.setAttribute('data-fluent-cart-single-product-initialized', '1');
-            const index = document.querySelectorAll(
-                '[data-fluent-cart-product-pricing-section][data-fluent-cart-single-product-initialized]'
-            ).length - 1;
-            new FluentCartSingleProduct().init(container, index);
+            new FluentCartSingleProduct().init(container);
         });
     };
 
@@ -744,7 +757,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .forEach(c => c.removeAttribute('data-fluent-cart-single-product-initialized'));
         FluentCartSingleProduct.init(root);
         window.dispatchEvent(new CustomEvent('fluentCartSingleProductModalOpened', {
-            detail: { source: source || 'external' }
+            detail: { source: source || 'external', root }
         }));
     };
 

@@ -186,14 +186,17 @@ class Functional extends Module
     // REST dispatch
     // ---------------------------------------------------------------------
 
-    public function get(string $route, array $query = []): array
+    /**
+     * @param array $headers request headers, e.g. ['Origin' => 'https://shop.example']
+     */
+    public function get(string $route, array $query = [], array $headers = []): array
     {
-        return $this->dispatch('GET', $route, $query);
+        return $this->dispatch('GET', $route, $query, $headers);
     }
 
-    public function post(string $route, array $body = []): array
+    public function post(string $route, array $body = [], array $headers = []): array
     {
-        return $this->dispatch('POST', $route, $body);
+        return $this->dispatch('POST', $route, $body, $headers);
     }
 
     /**
@@ -213,14 +216,19 @@ class Functional extends Module
         ]));
     }
 
-    public function put(string $route, array $body = []): array
+    public function put(string $route, array $body = [], array $headers = []): array
     {
-        return $this->dispatch('PUT', $route, $body);
+        return $this->dispatch('PUT', $route, $body, $headers);
     }
 
-    public function delete(string $route, array $body = []): array
+    public function patch(string $route, array $body = [], array $headers = []): array
     {
-        return $this->dispatch('DELETE', $route, $body);
+        return $this->dispatch('PATCH', $route, $body, $headers);
+    }
+
+    public function delete(string $route, array $body = [], array $headers = []): array
+    {
+        return $this->dispatch('DELETE', $route, $body, $headers);
     }
 
     /**
@@ -283,9 +291,8 @@ class Functional extends Module
         $app->instance(FluentRequest::class, $fluentRequest);
         $app->instance('request', $fluentRequest);
 
-        $hook = is_user_logged_in()
-            ? 'wp_ajax_fluent_cart_checkout_routes'
-            : 'wp_ajax_nopriv_fluent_cart_checkout_routes';
+        // 'action' may name another public cart ingress, such as fluent_cart_place_order
+        $hook = (is_user_logged_in() ? 'wp_ajax_' : 'wp_ajax_nopriv_') . $request['action'];
 
         $captured = WpDieCapture::capture(function () use ($hook) {
             do_action($hook);
@@ -301,7 +308,7 @@ class Functional extends Module
      * Dispatch a request through the WordPress REST server in-process.
      * Returns [status, body_array, response_object] for convenient destructuring.
      */
-    private function dispatch(string $method, string $route, array $params): array
+    private function dispatch(string $method, string $route, array $params, array $headers = []): array
     {
         $this->resetFluentRequest();
         $this->clearNonceGlobals();
@@ -318,6 +325,10 @@ class Functional extends Module
         } else {
             $request->set_body_params($params);
             $request->set_header('Content-Type', 'application/json');
+        }
+
+        foreach ($headers as $name => $value) {
+            $request->set_header($name, $value);
         }
 
         $userId = get_current_user_id();

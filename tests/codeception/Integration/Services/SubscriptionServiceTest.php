@@ -218,6 +218,22 @@ class SubscriptionServiceTest extends DatabaseTestCase
         $this->assertNull($isUsed, 'Webhook lock must be released after the recovery path returns');
     }
 
+    public function test_record_renewal_payment_without_parent_order_leaves_webhook_lock_free(): void
+    {
+        global $wpdb;
+
+        ['sub' => $sub] = $this->makeSubscriptionSetup(['parent_order_id' => 999999]);
+
+        $result = SubscriptionService::recordRenewalPayment([
+            'vendor_charge_id' => 'pi_no_parent_123',
+        ], $sub);
+
+        $this->assertInstanceOf(\WP_Error::class, $result);
+        $this->assertSame('parent_order_not_found', $result->get_error_code());
+        $isUsed = $wpdb->get_var($wpdb->prepare("SELECT IS_USED_LOCK(%s)", 'fc_webhook_pi_no_parent_123'));
+        $this->assertNull($isUsed, 'Webhook lock must not outlive the parent_order_not_found return');
+    }
+
     // =========================================================================
     // Spec 111-123: recordRenewalPayment success path
     // =========================================================================
@@ -244,6 +260,25 @@ class SubscriptionServiceTest extends DatabaseTestCase
         $this->assertNotNull($childOrder->shipping_address, 'Renewal must retain the parent shipping snapshot.');
         $this->assertSame($order->billing_address->address_1, $childOrder->billing_address->address_1, 'Renewal billing must come from the parent order.');
         $this->assertSame($order->shipping_address->address_1, $childOrder->shipping_address->address_1, 'Renewal shipping must come from the parent order.');
+    }
+
+    public function test_record_renewal_payment_copies_parent_custom_field_answers(): void
+    {
+        ['sub' => $sub, 'order' => $order] = $this->makeSubscriptionSetup();
+        $answers = [
+            'note' => ['label' => 'Note', 'type' => 'text', 'value' => 'Leave at door'],
+            'ref'  => ['label' => 'Ref', 'type' => 'hidden', 'value' => 'partner-7'],
+        ];
+        $order->updateMeta('custom_fields_data', $answers);
+
+        $result = SubscriptionService::recordRenewalPayment([
+            'subscription_id' => $sub->id,
+            'status'          => Status::TRANSACTION_SUCCEEDED,
+            'total'           => $sub->recurring_total,
+        ], $sub);
+
+        $this->assertNotInstanceOf(\WP_Error::class, $result);
+        $this->assertSame($answers, Order::query()->find($result->order_id)->getMeta('custom_fields_data'));
     }
 
     public function test_record_renewal_payment_child_order_has_correct_payment_status(): void

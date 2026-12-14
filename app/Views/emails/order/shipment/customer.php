@@ -27,7 +27,7 @@ $fctHasTrackingInfo = $fctCarrierName !== '' || $fctServiceName !== '' || $fctTr
             /* translators: %1$s: customer full name */
             printf(
                 esc_html__('Hello %1$s,', 'fluent-cart'),
-                esc_html($order->customer->full_name)
+                esc_html($order->getBuyerName())
             );
         ?>
     </p>

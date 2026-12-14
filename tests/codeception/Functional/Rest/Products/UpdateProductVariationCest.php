@@ -230,4 +230,99 @@ class UpdateProductVariationCest
         Assert::assertSame('AcctPre99', (string) $refreshed->variation_title, 'rejected update must not mutate the variation_title');
         Assert::assertSame(700, (int) $refreshed->item_price, 'rejected update must not mutate the item_price');
     }
+
+    /**
+     * "Updating a variation changes the variation in the URL, not the one named by a body id."
+     */
+    public function bodyIdDoesNotChangeWhichVariationIsUpdated(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $product = (new ProductFactory())->createWithVariants([
+            ['variation_title' => 'UrlTarget'],
+            ['variation_title' => 'BodyTarget'],
+        ]);
+        $urlVariant  = $product->variants->firstWhere('variation_title', 'UrlTarget');
+        $bodyVariant = $product->variants->firstWhere('variation_title', 'BodyTarget');
+
+        [$status, $body] = $I->post(
+            '/fluent-cart/v2/products/variants/' . (int) $urlVariant->id,
+            $this->buildVariantPayload($urlVariant, ['id' => (int) $bodyVariant->id, 'variation_title' => 'Renamed'])
+        );
+
+        Assert::assertSame(200, $status, 'The update must succeed. Body: ' . wp_json_encode($body));
+        Assert::assertSame('Renamed', (string) ProductVariation::query()->find((int) $urlVariant->id)->variation_title, 'The variation in the URL must change');
+        Assert::assertSame('BodyTarget', (string) ProductVariation::query()->find((int) $bodyVariant->id)->variation_title, 'The variation named by the body id must not change');
+    }
+
+    /**
+     * "Updating a variation without a body id updates the variation in the URL and keeps its own SKU."
+     */
+    public function updatingWithoutBodyIdUsesUrlVariation(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $product = (new ProductFactory())->createWithVariants([
+            ['variation_title' => 'NoBodyId', 'sku' => 'SKU-NOBODYID'],
+        ]);
+        $variant = $product->variants->first();
+        $payload = $this->buildVariantPayload($variant, ['variation_title' => 'NoBodyId Renamed', 'sku' => 'SKU-NOBODYID']);
+        unset($payload['variants']['id']);
+
+        [$status, $body] = $I->post('/fluent-cart/v2/products/variants/' . (int) $variant->id, $payload);
+
+        Assert::assertSame(200, $status, 'An update without a body id must succeed, and its own SKU is not a duplicate. Body: ' . wp_json_encode($body));
+        Assert::assertSame('NoBodyId Renamed', (string) ProductVariation::query()->find((int) $variant->id)->variation_title, 'The variation in the URL must change');
+    }
+
+    /**
+     * "Updating a variation cannot move it to another product."
+     */
+    public function updatingVariationCannotMoveItToAnotherProduct(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $factory = new ProductFactory();
+        $product = $factory->createWithVariants([['variation_title' => 'StaysHere']]);
+        $other   = $factory->createWithVariants([['variation_title' => 'OtherProduct']]);
+        $variant = $product->variants->first();
+
+        [$status, $body] = $I->post(
+            '/fluent-cart/v2/products/variants/' . (int) $variant->id,
+            $this->buildVariantPayload($variant, ['post_id' => (int) $other->ID])
+        );
+
+        Assert::assertSame(200, $status, 'The update must succeed. Body: ' . wp_json_encode($body));
+        Assert::assertSame((int) $product->ID, (int) ProductVariation::query()->find((int) $variant->id)->post_id, 'The variation must stay on its own product');
+    }
+
+    /**
+     * "Updating a variation that does not exist is rejected with a not-found error."
+     */
+    public function updatingUnknownVariationReturnsNotFound(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $product = (new ProductFactory())->createWithVariants([['variation_title' => 'Template']]);
+        $payload = $this->buildVariantPayload($product->variants->first(), ['variation_title' => 'Nobody']);
+        unset($payload['variants']['id']);
+
+        [$status, $body] = $I->post('/fluent-cart/v2/products/variants/9999999', $payload);
+
+        Assert::assertSame(404, $status, 'An unknown variation must not be found. Body: ' . wp_json_encode($body));
+    }
+
+    /**
+     * "Updating a variation through a URL id that is not a whole number is rejected with a not-found error."
+     */
+    public function updatingWithNonIntegerVariationIdReturnsNotFound(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $product = (new ProductFactory())->createWithVariants([['variation_title' => 'WholeId']]);
+        $variant = $product->variants->first();
+
+        [$status, $body] = $I->post(
+            '/fluent-cart/v2/products/variants/' . (int) $variant->id . '.5',
+            $this->buildVariantPayload($variant, ['variation_title' => 'Changed'])
+        );
+
+        Assert::assertSame(404, $status, 'A URL id that is not a whole number must not be found. Body: ' . wp_json_encode($body));
+        Assert::assertSame('WholeId', (string) ProductVariation::query()->find((int) $variant->id)->variation_title, 'The variation must not change');
+    }
 }

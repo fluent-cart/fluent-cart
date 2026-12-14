@@ -284,13 +284,13 @@ class TaxRenderer
                 <div class="fct_tax_summary_rows">
                     <?php if (!empty($checkoutRateRows)) : ?>
                     <div class="fct_tax_summary_row fct_tax_summary_row--head" style="display:flex;justify-content:space-between;gap:8px;">
-                        <span style="flex:1;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#94a3b8;">
+                        <span style="flex:1;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">
                             <?php esc_html_e('Rate', 'fluent-cart'); ?>
                         </span>
-                        <span style="min-width:88px;text-align:end;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#94a3b8;">
+                        <span style="min-width:88px;text-align:end;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">
                             <?php esc_html_e('Taxable base', 'fluent-cart'); ?>
                         </span>
-                        <span style="min-width:64px;text-align:end;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#94a3b8;">
+                        <span style="min-width:64px;text-align:end;font-size:11px;text-transform:uppercase;letter-spacing:0.04em;">
                             <?php esc_html_e('Tax', 'fluent-cart'); ?>
                         </span>
                     </div>
@@ -299,7 +299,7 @@ class TaxRenderer
                         <span class="fct_tax_summary_row_label" style="flex:1;">
                             <?php echo esc_html($checkoutRateRow['label']); ?>
                         </span>
-                        <span style="min-width:88px;text-align:end;color:#94a3b8;">
+                        <span style="min-width:88px;text-align:end;">
                             <?php echo esc_html(Helper::toDecimal((int) $checkoutRateRow['base'])); ?>
                         </span>
                         <span class="fct_tax_summary_row_amount" style="min-width:64px;text-align:end;">

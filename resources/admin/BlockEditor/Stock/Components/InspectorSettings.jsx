@@ -1,64 +1,78 @@
-import SelectProductModal from "@/BlockEditor/Components/ProductPicker/SelectProductModal";
-
-const { InspectorControls } = wp.blockEditor;
-
+import SelectVariationModal from "@/BlockEditor/Components/ProductPicker/SelectVariationModal";
 import EditorPanel from "@/BlockEditor/Components/EditorPanel";
 import EditorPanelRow from "@/BlockEditor/Components/EditorPanelRow";
 import blocktranslate from "@/BlockEditor/BlockEditorTranslator";
 
-const InspectorSettings = ({ attributes, setAttributes, selectedProduct, setSelectedProduct, isInsideProductInfo }) => {
+const {InspectorControls} = wp.blockEditor;
 
-    if (isInsideProductInfo) return null;
-    
-    return (
-        <InspectorControls>
-            <div className="fct-inspector-control-wrap fct-inspector-control-wrap--product-card">
-                <div className="fct-inspector-control-group">
-                    <div className="fct-inspector-control-body">
-                        <EditorPanel title={blocktranslate('Product')}>
-                            <EditorPanelRow className="flex-col">
+// Standalone only: the block picks a product and one of its variations.
+const InspectorSettings = ({
+    attributes,
+    setAttributes,
+    selectedProduct,
+    setSelectedProduct,
+    selectedVariations,
+    setSelectedVariations,
+}) => (
+    <InspectorControls>
+        <div className="fct-inspector-control-wrap fct-inspector-control-wrap--product-card">
+            <div className="fct-inspector-control-group">
+                <div className="fct-inspector-control-body">
+                    <EditorPanel title={blocktranslate('Product')}>
+                        <EditorPanelRow className="flex-col">
 
-                                <SelectProductModal
-                                    onModalClosed={(selectedProduct) => {
-                                        setAttributes({product_id: selectedProduct?.ID ? String(selectedProduct.ID) : ''});
-                                        setSelectedProduct(selectedProduct);
-                                    }}
-                                    selectedProduct={selectedProduct}
-                                    setSelectedProduct={setSelectedProduct}
-                                    isMultiple={false}
-                                />
+                            <SelectVariationModal
+                                preSelectedVariations={selectedVariations}
+                                onModalClosed={(selected) => {
+                                    if (!selected || Object.keys(selected).length === 0) {
+                                        setAttributes({variant_id: '', product_id: ''});
+                                        setSelectedVariations({});
+                                        setSelectedProduct({});
+                                        return;
+                                    }
 
-                                {selectedProduct?.post_title && (
-                                    <div className="fct-selected-products">
-                                        <span className="fct-selected-products__label">
-                                            {blocktranslate('Selected Product')}
-                                        </span>
-                                        <div className="fct-selected-products__list">
-                                            <div className="fct-product-chip-group">
+                                    const firstVariant = Object.values(selected)[0];
+
+                                    setAttributes({
+                                        variant_id: String(firstVariant?.id ?? ''),
+                                        product_id: String(firstVariant?.post_id ?? ''),
+                                    });
+                                    setSelectedVariations({...selected});
+                                }}
+                                selectedVariations={selectedVariations}
+                                setSelectedVariations={setSelectedVariations}
+                                button={true}
+                                isMultiple={false}
+                            />
+
+                            {Object.keys(selectedVariations).length > 0 && (
+                                <div className="fct-selected-products">
+                                    <span className="fct-selected-products__label">
+                                        {blocktranslate('Selected Variation')}
+                                    </span>
+                                    <div className="fct-selected-products__list">
+                                        <div className="fct-product-chip-group">
+                                            {selectedProduct?.post_title && (
                                                 <span className="fct-product-chip fct-product-chip--parent">
                                                     {selectedProduct.post_title}
                                                 </span>
-                                            </div>
+                                            )}
+                                            {Object.values(selectedVariations).map((variant) => (
+                                                <span key={variant.id} className="fct-variation-chip">
+                                                    {variant.variation_title || variant.title}
+                                                </span>
+                                            ))}
                                         </div>
-                                        {selectedProduct?.detail?.stock_availability && (
-                                            <div className="fct-selected-products__preview">
-                                                <strong>{blocktranslate('Stock')}:</strong>{' '}
-                                                {selectedProduct.detail.stock_availability === 'in-stock' && blocktranslate('In Stock')}
-                                                {selectedProduct.detail.stock_availability === 'out-of-stock' && blocktranslate('Out of Stock')}
-                                                {selectedProduct.detail.stock_availability === 'backorder' && blocktranslate('Available on Backorder')}
-                                                {selectedProduct.detail.stock_availability === 'low-stock' && blocktranslate('Low Stock')}
-                                            </div>
-                                        )}
                                     </div>
-                                )}
+                                </div>
+                            )}
 
-                            </EditorPanelRow>
-                        </EditorPanel>
-                    </div>
+                        </EditorPanelRow>
+                    </EditorPanel>
                 </div>
             </div>
-        </InspectorControls>
-    );
-};
+        </div>
+    </InspectorControls>
+);
 
 export default InspectorSettings;

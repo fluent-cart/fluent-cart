@@ -54,6 +54,28 @@ class ModuleSettings
         return $settings;
     }
 
+    /**
+     * Every staff role loads the admin bootstrap, so it carries only what the admin JS
+     * reads. Credentials stay behind the is_super_admin settings/modules route.
+     */
+    public static function getAdminAppSettings(): array
+    {
+        $extraKeys = [
+            'reviews'          => ['enable_star_rating', 'star_rating_required', 'show_verified_badge', 'enable_photo_reviews'],
+            'stock_management' => ['enable_advanced_inventory'],
+        ];
+
+        $adminSettings = [];
+        foreach (static::getAllSettings() as $module => $values) {
+            if (!is_array($values)) {
+                continue;
+            }
+            $adminSettings[$module] = Arr::only($values, array_merge(['active'], Arr::get($extraKeys, $module, [])));
+        }
+
+        return $adminSettings;
+    }
+
     public static function getSettings($key = null)
     {
         $settings = static::getAllSettings();

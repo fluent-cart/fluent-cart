@@ -154,6 +154,27 @@ class PaymentHelper
     */
     public static function validateAndGetPayMethod($cartCheckoutHelper, $orderData, $extraCharge = 0, $shownFree = false)
     {
+        $paymentMethod = static::resolvePayMethod($cartCheckoutHelper, $orderData, $extraCharge, $shownFree);
+
+        if (is_wp_error($paymentMethod)) {
+            wp_send_json([
+                'status'  => 'failed',
+                'message' => $paymentMethod->get_error_message(),
+                'data'    => []
+            ], 423);
+        }
+
+        return $paymentMethod;
+    }
+
+    /**
+     * Same checks as validateAndGetPayMethod(), returning a WP_Error in place of
+     * sending the refusal, for callers that answer the request themselves.
+     *
+     * @return string|\WP_Error
+     */
+    public static function resolvePayMethod($cartCheckoutHelper, $orderData, $extraCharge = 0, $shownFree = false)
+    {
         $paymentMethod = Arr::get($orderData, 'others._fct_pay_method');
         $isZeroPayment = $shownFree || $cartCheckoutHelper->getItemsAmountTotal(false, false) + $extraCharge <= 0;
         $zeroMethodForced = false;
@@ -163,13 +184,8 @@ class PaymentHelper
         }
 
         if (!GatewayManager::has($paymentMethod)) {
-            wp_send_json([
-                    'status'  => 'failed',
-                    'message' => __('No valid payment method found!', 'fluent-cart'),
-                    'data'    => []
-                ], 423
-            );
-        };
+            return new \WP_Error('invalid_payment_method', __('No valid payment method found!', 'fluent-cart'));
+        }
 
         $gateway = GatewayManager::getInstance($paymentMethod);
         $status = $gateway->validatePaymentMethod([
@@ -179,13 +195,7 @@ class PaymentHelper
         ]);
 
         if (!Arr::get($status, 'isValid')) {
-            wp_send_json(
-                [
-                    'status'  => 'failed',
-                    'message' => Arr::get($status, 'reason'),
-                    'data'    => []
-                ], 423
-            );
+            return new \WP_Error('invalid_payment_method', Arr::get($status, 'reason'));
         }
 
         // The checkout gateway-visibility filters (manual-subscription admission,
@@ -199,13 +209,7 @@ class PaymentHelper
         $cart = $cartCheckoutHelper->getCart();
         if ($cart && !$zeroMethodForced) {
             if (!static::isOfferedForCart($gateway, $cart)) {
-                wp_send_json(
-                    [
-                        'status'  => 'failed',
-                        'message' => __('This payment method is not available for this order. Please choose another payment method!', 'fluent-cart'),
-                        'data'    => []
-                    ], 423
-                );
+                return new \WP_Error('invalid_payment_method', __('This payment method is not available for this order. Please choose another payment method!', 'fluent-cart'));
             }
         }
 

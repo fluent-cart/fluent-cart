@@ -186,6 +186,29 @@ body:not(.fluent-cart-no-colors) {
         }
       }
     }
+    &-custom-fields {
+      @apply text-sm;
+      margin-top: var(--fct-section-spacing, theme('spacing.5'));
+      h5 {
+        @apply font-bold text-sm m-0 mb-2.5 text-[var(--fct-primary-text-color,#495057)] border-x-0 border-t-0 border-[1px] border-solid border-[color:var(--fct-divider-color,#dee2e6)] pb-[5px];
+      }
+      .fct-meta-line {
+        @apply flex items-start justify-between gap-5 mb-[5px];
+      }
+      .fct-meta-line-label {
+        @apply text-[var(--fct-secondary-text-color,#6b7280)];
+      }
+      .fct-meta-line-value {
+        @apply text-end text-[var(--fct-primary-text-color,#374151)];
+        overflow-wrap: anywhere;
+      }
+      .fct-meta-line.is-stacked {
+        @apply flex-col gap-0;
+        .fct-meta-line-value {
+          @apply text-start;
+        }
+      }
+    }
     &-subscriptions,
     &-licenses,
     &-downloads {

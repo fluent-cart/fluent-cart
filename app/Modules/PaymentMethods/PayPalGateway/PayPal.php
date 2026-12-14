@@ -281,23 +281,44 @@ class PayPal extends AbstractPaymentGateway
 
     public function confirmPayPalSinglePayment()
     {
-        if (empty(App::request()->get('payId')) || empty(App::request()->get('ref_id'))) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('No payId ID!', 'fluent-cart')
-            ], 422);
+        $result = $this->confirmSinglePayment(App::request()->get('payId'), App::request()->get('ref_id'));
+
+        wp_send_json($result['body'], $result['code']);
+    }
+
+    /**
+     * The confirmation behind the AJAX action, as data. Other callers
+     * confirm through it too, so all run the same checks.
+     *
+     * @param string|null $payId PayPal order id from the buttons
+     * @param string|null $refId the transaction hash handed to the buyer
+     * @return array{code: int, body: array} HTTP status and JSON body
+     */
+    public function confirmSinglePayment($payId, $refId)
+    {
+        if (empty($payId) || empty($refId)) {
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('No payId ID!', 'fluent-cart')
+                ],
+            ];
         }
 
-        $payPalReferenceId = sanitize_text_field(App::request()->get('payId'));
-        $transactionHash = sanitize_text_field(App::request()->get('ref_id'));
+        $payPalReferenceId = sanitize_text_field($payId);
+        $transactionHash = sanitize_text_field($refId);
 
         $payment_intent = $this->verifyPayPalPayment($payPalReferenceId);
 
         if (is_wp_error($payment_intent)) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => $payment_intent->get_error_message(),
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => $payment_intent->get_error_message(),
+                ],
+            ];
         }
 
         $transaction = null;
@@ -318,10 +339,13 @@ class PayPal extends AbstractPaymentGateway
         }
 
         if (!$transaction) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Transaction not found!', 'fluent-cart')
-            ], 423);
+            return [
+                'code' => 423,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Transaction not found!', 'fluent-cart')
+                ],
+            ];
         }
 
         // Bind the PayPal payment to THIS transaction. FluentCart sets the
@@ -334,11 +358,17 @@ class PayPal extends AbstractPaymentGateway
             $referencedHashes[] = Arr::get($unit, 'reference_id', '');
             $referencedHashes[] = Arr::get($unit, 'custom_id', '');
         }
-        if (!in_array($transaction->uuid, array_filter($referencedHashes), true)) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Payment does not match this transaction!', 'fluent-cart')
-            ], 422);
+        if (!in_array($transaction->uuid, array_filter($referencedHashes), true)
+            || !PayPalHelper::isStoreOrder($transaction, $payPalReferenceId)
+            || !PayPalHelper::paysStore($payment_intent)
+        ) {
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Payment does not match this transaction!', 'fluent-cart')
+                ],
+            ];
         }
 
         // Move the money ourselves — never trust the browser to have captured.
@@ -355,31 +385,61 @@ class PayPal extends AbstractPaymentGateway
                 // success, not failure: re-read the order and continue. Any other
                 // capture error is fatal.
                 if (!$this->isAlreadyCapturedError($captured)) {
-                    wp_send_json([
-                        'status'  => 'failed',
-                        'message' => $captured->get_error_message(),
-                    ], 422);
+                    return [
+                        'code' => 422,
+                        'body' => [
+                            'status'  => 'failed',
+                            'message' => $captured->get_error_message(),
+                        ],
+                    ];
                 }
 
                 $payment_intent = $this->verifyPayPalPayment($payPalReferenceId);
                 if (is_wp_error($payment_intent)) {
-                    wp_send_json([
-                        'status'  => 'failed',
-                        'message' => $payment_intent->get_error_message(),
-                    ], 422);
+                    return [
+                        'code' => 422,
+                        'body' => [
+                            'status'  => 'failed',
+                            'message' => $payment_intent->get_error_message(),
+                        ],
+                    ];
                 }
             } else {
                 $payment_intent = $captured;
+            }
+
+            if (!PayPalHelper::paysStore($payment_intent)) {
+                fluent_cart_add_log(
+                    'PayPal Receiver Mismatch',
+                    'PayPal captured order ' . $payPalReferenceId . ' for a different PayPal account than the one connected to this store. The order is left unpaid. Check this order in PayPal.',
+                    'error',
+                    [
+                        'module_name' => 'order',
+                        'module_id'   => $transaction->order_id,
+                        'log_type'    => 'payment'
+                    ]
+                );
+
+                return [
+                    'code' => 422,
+                    'body' => [
+                        'status'  => 'failed',
+                        'message' => __('Payment does not match this transaction!', 'fluent-cart')
+                    ],
+                ];
             }
         }
 
         // Only a COMPLETED order (its capture actually moved money) counts as paid.
         // APPROVED is deliberately NOT accepted here.
         if (Arr::get($payment_intent, 'status') !== 'COMPLETED') {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Payment not completed!', 'fluent-cart')
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Payment not completed!', 'fluent-cart')
+                ],
+            ];
         }
 
         $paidAmount = 0;
@@ -408,10 +468,13 @@ class PayPal extends AbstractPaymentGateway
                     'log_type'    => 'api'
                 ]
             );
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Paid amount does not match with transaction amount!', 'fluent-cart')
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Paid amount does not match with transaction amount!', 'fluent-cart')
+                ],
+            ];
         }
 
         if ($paidCurrency && $transaction->currency && strtoupper($transaction->currency) !== $paidCurrency) {
@@ -429,10 +492,13 @@ class PayPal extends AbstractPaymentGateway
                     'log_type'    => 'api'
                 ]
             );
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Payment currency does not match with transaction currency!', 'fluent-cart')
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Payment currency does not match with transaction currency!', 'fluent-cart')
+                ],
+            ];
         }
 
         $capture      = Arr::get($payment_intent, 'purchase_units.0.payments.captures.0', []);
@@ -445,37 +511,49 @@ class PayPal extends AbstractPaymentGateway
                 // PAYMENT.CAPTURE.COMPLETED webhook resolves by vendor_charge_id and will
                 // update that other transaction, so this buyer must never be redirected
                 // to a receipt that will now stay pending forever.
-                wp_send_json([
-                    'status'  => 'failed',
-                    'message' => __('This PayPal payment has already been processed!', 'fluent-cart')
-                ], 422);
+                return [
+                    'code' => 422,
+                    'body' => [
+                        'status'  => 'failed',
+                        'message' => __('This PayPal payment has already been processed!', 'fluent-cart')
+                    ],
+                ];
             }
 
-            wp_send_json([
-                'status'       => 'pending',
-                'redirect_url' => $this->getConfirmRedirectUrl($transaction),
-                'order'        => [
-                    'uuid' => $transaction->order->uuid
+            return [
+                'code' => 202,
+                'body' => [
+                    'status'       => 'pending',
+                    'redirect_url' => $this->getConfirmRedirectUrl($transaction),
+                    'order'        => [
+                        'uuid' => $transaction->order->uuid
+                    ],
+                    'message'      => __('Your payment is being reviewed by PayPal. Your order will be confirmed once the payment is completed.', 'fluent-cart')
                 ],
-                'message'      => __('Your payment is being reviewed by PayPal. Your order will be confirmed once the payment is completed.', 'fluent-cart')
-            ], 202);
+            ];
         }
 
         if (!$chargeId || $captureStatus !== 'COMPLETED') {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Payment not completed!', 'fluent-cart')
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Payment not completed!', 'fluent-cart')
+                ],
+            ];
         }
 
         $duplicateCapture = false;
 
         $payPalCaptureLockAcquired = $this->acquirePayPalCaptureLock($chargeId);
         if (!$payPalCaptureLockAcquired) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Payment confirmation is already processing. Please try again.', 'fluent-cart')
-            ], 409);
+            return [
+                'code' => 409,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Payment confirmation is already processing. Please try again.', 'fluent-cart')
+                ],
+            ];
         }
 
         // Prevent a single PayPal capture from being applied to more than one
@@ -507,20 +585,26 @@ class PayPal extends AbstractPaymentGateway
         }
 
         if ($duplicateCapture) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('This PayPal payment has already been processed!', 'fluent-cart')
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('This PayPal payment has already been processed!', 'fluent-cart')
+                ],
+            ];
         }
 
-        wp_send_json([
-            'status'       => 'success',
-            'redirect_url' => $this->getConfirmRedirectUrl($transaction),
-            'order'        => [
-                'uuid' => $transaction->order->uuid
+        return [
+            'code' => 200,
+            'body' => [
+                'status'       => 'success',
+                'redirect_url' => $this->getConfirmRedirectUrl($transaction),
+                'order'        => [
+                    'uuid' => $transaction->order->uuid
+                ],
+                'message'      => __('Payment has been paid successfully! Redirecting...', 'fluent-cart')
             ],
-            'message'      => __('Payment has been paid successfully! Redirecting...', 'fluent-cart')
-        ]);
+        ];
     }
 
     /**
@@ -610,50 +694,80 @@ class PayPal extends AbstractPaymentGateway
 
     public function confirmPayPalSubscription()
     {
-        if (empty(App::request()->get('subscription_id')) || empty(App::request()->get('ref_id'))) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('No Subscription ID!', 'fluent-cart')
-            ], 423);
+        $result = $this->confirmSubscription(App::request()->get('subscription_id'), App::request()->get('ref_id'));
+
+        wp_send_json($result['body'], $result['code']);
+    }
+
+    /**
+     * The confirmation behind the AJAX action, as data. Other callers
+     * confirm through it too, so all run the same checks.
+     *
+     * @param string|null $subscriptionId PayPal subscription id from the buttons
+     * @param string|null $refId          the transaction hash handed to the buyer
+     * @return array{code: int, body: array} HTTP status and JSON body
+     */
+    public function confirmSubscription($subscriptionId, $refId)
+    {
+        if (empty($subscriptionId) || empty($refId)) {
+            return [
+                'code' => 423,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('No Subscription ID!', 'fluent-cart')
+                ],
+            ];
         }
 
-        $subscriptionId = sanitize_text_field(App::request()->get('subscription_id'));
+        $subscriptionId = sanitize_text_field($subscriptionId);
 
         $paypalSubscription = $this->getPayPalSubscription($subscriptionId);
 
         if (is_wp_error($paypalSubscription)) {
-            wp_send_json([
-                'message' => $paypalSubscription->get_error_message(),
-                'status'  => 'failed',
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'message' => $paypalSubscription->get_error_message(),
+                    'status'  => 'failed',
+                ],
+            ];
         }
 
 
         $status = Arr::get($paypalSubscription, 'status', '');
 
         if ($status != 'ACTIVE') {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Subscription is not active', 'fluent-cart')
-            ], 423);
+            return [
+                'code' => 423,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Subscription is not active', 'fluent-cart')
+                ],
+            ];
         }
 
-        $transaction = OrderTransaction::query()->where('uuid', sanitize_text_field(App::request()->get('ref_id')))->first();
+        $transaction = OrderTransaction::query()->where('uuid', sanitize_text_field($refId))->first();
 
         if (!$transaction) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Transaction not found!', 'fluent-cart')
-            ], 404);
+            return [
+                'code' => 404,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Transaction not found!', 'fluent-cart')
+                ],
+            ];
         }
 
         $localSubscription = Subscription::query()->where('id', $transaction->subscription_id)->first();
 
         if (!$localSubscription) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Subscription not found!', 'fluent-cart')
-            ], 404);
+            return [
+                'code' => 404,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Subscription not found!', 'fluent-cart')
+                ],
+            ];
         }
 
         // Bind the PayPal subscription to THIS local subscription. FluentCart sets
@@ -663,10 +777,13 @@ class PayPal extends AbstractPaymentGateway
         // transaction.
         $paypalCustomId = Arr::get($paypalSubscription, 'custom_id', '');
         if ($paypalCustomId !== $localSubscription->uuid) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('PayPal subscription does not match this transaction!', 'fluent-cart')
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('PayPal subscription does not match this transaction!', 'fluent-cart')
+                ],
+            ];
         }
 
         // Prevent the same PayPal subscription from being bound to more than one
@@ -676,51 +793,60 @@ class PayPal extends AbstractPaymentGateway
             ->where('id', '!=', $localSubscription->id)
             ->first();
         if ($alreadyUsed) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('This PayPal subscription has already been used!', 'fluent-cart')
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('This PayPal subscription has already been used!', 'fluent-cart')
+                ],
+            ];
         }
 
         // Verify the PayPal subscription's plan matches the expected plan
-        if ($localSubscription && $localSubscription->vendor_plan_id) {
-            $paypalPlanId = Arr::get($paypalSubscription, 'plan_id', '');
-            if ($paypalPlanId && $paypalPlanId !== $localSubscription->vendor_plan_id) {
-                fluent_cart_add_log(
-                    'PayPal Subscription Plan Mismatch',
-                    'The PayPal subscription plan ID does not match the expected plan ID for this subscription. This may indicate a configuration issue or potential tampering.',
-                    'warning',
-                    [
-                        'module_name' => 'subscription',
-                        'module_id'   => $localSubscription->id,
-                        'log_type'    => 'api'
-                    ]
-                );
-                
-                wp_send_json([
+        if (!PayPalHelper::isStorePlan($localSubscription, $paypalSubscription)) {
+            fluent_cart_add_log(
+                'PayPal Subscription Plan Mismatch',
+                'The PayPal subscription plan ID does not match the expected plan ID for this subscription. This may indicate a configuration issue or potential tampering.',
+                'warning',
+                [
+                    'module_name' => 'subscription',
+                    'module_id'   => $localSubscription->id,
+                    'log_type'    => 'api'
+                ]
+            );
+
+            return [
+                'code' => 422,
+                'body' => [
                     'status'  => 'failed',
                     'message' => __('PayPal subscription plan does not match the expected plan.', 'fluent-cart')
-                ], 422);
-            }
+                ],
+            ];
         }
 
         $subscriptionModel = (new Processor())->activateSubscription($paypalSubscription, $transaction);
 
         if (!$subscriptionModel || !in_array($subscriptionModel->status, [Status::SUBSCRIPTION_ACTIVE, Status::SUBSCRIPTION_TRIALING], true)) {
-            wp_send_json([
-                'status'  => 'failed',
-                'message' => __('Subscription activation failed.', 'fluent-cart')
-            ], 422);
+            return [
+                'code' => 422,
+                'body' => [
+                    'status'  => 'failed',
+                    'message' => __('Subscription activation failed.', 'fluent-cart')
+                ],
+            ];
         }
 
-        wp_send_json([
-            'status'       => 'success',
-            'message'      => __('Subscription has been activated successfully!', 'fluent-cart'),
-            'redirect_url' => $this->getConfirmRedirectUrl($transaction),
-            'order'        => [
-                'uuid' => $transaction->order->uuid
+        return [
+            'code' => 200,
+            'body' => [
+                'status'       => 'success',
+                'message'      => __('Subscription has been activated successfully!', 'fluent-cart'),
+                'redirect_url' => $this->getConfirmRedirectUrl($transaction),
+                'order'        => [
+                    'uuid' => $transaction->order->uuid
+                ],
             ],
-        ], 200);
+        ];
     }
 
     protected function getPayPalSubscription($subscriptionId)

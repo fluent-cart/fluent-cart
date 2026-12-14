@@ -5,6 +5,7 @@ namespace FluentCart\App\Hooks\Handlers\BlockEditors;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Modules\Templating\AssetLoader;
 use FluentCart\App\Services\Renderer\ProductCardRender;
+use FluentCart\App\Services\Renderer\RenderHelper;
 use FluentCart\App\Services\Renderer\ProductRenderer;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Support\Arr;
@@ -130,6 +131,7 @@ class ProductTitleBlockEditor extends BlockEditor
             'isLink' => $isLink,
             'target' => $target,
         ]);
+        RenderHelper::setTitleProductId($product->ID);
         return ob_get_clean();
     }
 }

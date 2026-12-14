@@ -5,7 +5,9 @@ namespace FluentCart\App\Hooks\Handlers\BlockEditors;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\App\Vite;
 use FluentCart\Framework\Support\Arr;
+use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Models\Product;
+use FluentCart\App\Services\Renderer\ProductRenderer;
 
 class SaleBadgeBlockEditor extends BlockEditor
 {
@@ -21,6 +23,12 @@ class SaleBadgeBlockEditor extends BlockEditor
             // A standalone Product Card holds its own image, so the badges can be added back there.
             'fluent-cart/product-card',
         ];
+    }
+
+    // A badge in a card stays one badge: the card has its own picks.
+    public function useContext(): array
+    {
+        return array_merge(parent::useContext(), ['fluent-cart/product-card-loop', 'fluent-cart/price_format']);
     }
 
     public function supports(): array
@@ -133,27 +141,49 @@ class SaleBadgeBlockEditor extends BlockEditor
         // 3. Determine sale status based on price_source setting
         $isOnSale = false;
         $discountPercent = 0;
+        $percentOff = function ($variant) {
+            return max(0, min(100, round((($variant->compare_price - $variant->item_price) / $variant->compare_price) * 100)));
+        };
 
         if ($priceSource === 'default_variant') {
-            $defaultVariantId = $product->detail->default_variation_id ?? null;
-            
-            $variant = $defaultVariantId
-                ? ($product->variants->firstWhere('id', $defaultVariantId) ?? $product->variants->first())
-                : $product->variants->first();
+            // The variant the product page starts on.
+            $startVariant = ProductRenderer::startingVariant($product);
+            $inCard = static::hasBlockContext($block, 'fluent-cart/product-card-loop') || static::hasBlockContext($block, 'fluent-cart/price_format');
+            // A product part may load the variant switch after this badge, so any singular page qualifies; where nothing
+            // switches, only the starting badge shows anyway. Emails, feeds and REST previews get one badge.
+            $canSwitch = !is_feed() && !doing_filter('fluent_cart/parse_email_block_content')
+                && (is_singular() || did_action('fluent_cart/advanced_variation/enqueue_assets'));
+            // As startingVariant(): an advanced product never shows an inactive variant.
+            $isAdvanced = $product->detail->variation_type === Helper::PRODUCT_TYPE_ADVANCE_VARIATION;
 
-            if ($variant && $variant->compare_price > $variant->item_price && $variant->compare_price > 0) {
+            // On a product page, a badge per variant on sale: the variant switch shows the shown variant's.
+            if ($product->variants->count() > 1 && !$inCard && $canSwitch) {
+                $html = '';
+                foreach ($product->variants as $variant) {
+                    if ($variant->compare_price > $variant->item_price && $variant->compare_price > 0 && (!$isAdvanced || $variant->item_status === 'active')) {
+                        $shown = $startVariant && $startVariant->id == $variant->id;
+                        // `hidden` as well: on classic themes the stylesheet behind is-hidden loads in the footer.
+                        $html .= $this->badgeHtml($percentOff($variant), $showPercentage, $badgeText, $percentageText, $badgeStyle, $badgePosition, [
+                            'class'             => 'fluent-cart-product-variation-content' . ($shown ? '' : ' is-hidden'),
+                            'data-product-id'   => $product->ID,
+                            'data-variation-id' => $variant->id,
+                        ] + ($shown ? [] : ['hidden' => '']));
+                    }
+                }
+
+                return $html;
+            }
+
+            if ($startVariant && $startVariant->compare_price > $startVariant->item_price && $startVariant->compare_price > 0) {
                 $isOnSale = true;
-                $discountPercent = max(0, min(100, round((($variant->compare_price - $variant->item_price) / $variant->compare_price) * 100)));
+                $discountPercent = $percentOff($startVariant);
             }
         } else {
             // best_discount — scan all variants, use highest discount
             foreach ($product->variants as $variant) {
                 if ($variant->compare_price > $variant->item_price && $variant->compare_price > 0) {
                     $isOnSale = true;
-                    $discount = max(0, min(100, round((($variant->compare_price - $variant->item_price) / $variant->compare_price) * 100)));
-                    if ($discount > $discountPercent) {
-                        $discountPercent = $discount;
-                    }
+                    $discountPercent = max($discountPercent, $percentOff($variant));
                 }
             }
         }
@@ -163,6 +193,11 @@ class SaleBadgeBlockEditor extends BlockEditor
             return '';
         }
 
+        return $this->badgeHtml($discountPercent, $showPercentage, $badgeText, $percentageText, $badgeStyle, $badgePosition);
+    }
+
+    private function badgeHtml($discountPercent, $showPercentage, $badgeText, $percentageText, $badgeStyle, $badgePosition, array $extra = []): string
+    {
         // 5. Build badge text
         if ($showPercentage && $discountPercent > 0) {
             $displayText = str_replace('{percent}', $discountPercent, $percentageText);
@@ -176,10 +211,13 @@ class SaleBadgeBlockEditor extends BlockEditor
         if ($badgePosition) {
             $classes[] = 'fct-sale-badge--' . esc_attr($badgePosition);
         }
+        if (!empty($extra['class'])) {
+            $classes[] = $extra['class'];
+        }
 
-        $wrapper_attributes = get_block_wrapper_attributes([
+        $wrapper_attributes = get_block_wrapper_attributes(array_merge($extra, [
             'class' => implode(' ', $classes),
-        ]);
+        ]));
 
         return sprintf(
             '<span %s>%s</span>',

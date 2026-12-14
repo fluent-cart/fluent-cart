@@ -396,19 +396,49 @@ class ProductPartialUpdateTest extends RestTestCase
     }
 
     // =========================================================================
-    // Spec 260: post_title max 200 chars on partial path
+    // Spec 260: post_title max 255 chars on partial path
     // =========================================================================
 
-    public function test_partial_update_rejects_post_title_exceeding_200_chars(): void
+    public function test_partial_update_rejects_post_title_exceeding_255_chars(): void
     {
         $product = $this->productFactory->create();
 
         $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/' . $product->ID . '/pricing');
-        $request->set_body_params(['post_title' => str_repeat('A', 201)]);
+        $request->set_body_params(['post_title' => str_repeat('A', 256)]);
 
         $response = $this->dispatchRequestSilently($request);
 
         $this->assertGreaterThanOrEqual(422, $response->get_status());
+    }
+
+    public function test_partial_update_accepts_a_255_character_post_title(): void
+    {
+        \FluentCart\Database\Migrations\ProductVariationMigrator::widenVariationTitleColumn();
+        $product = $this->productFactory->create();
+        $title = str_repeat('A', 255);
+
+        $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/' . $product->ID . '/pricing');
+        $request->set_body_params(['post_title' => $title]);
+
+        $response = $this->dispatchRequestSilently($request);
+
+        $this->assertLessThan(400, $response->get_status());
+        $this->assertSame($title, get_post($product->ID)->post_title);
+    }
+
+    public function test_partial_update_counts_title_characters_not_bytes(): void
+    {
+        \FluentCart\Database\Migrations\ProductVariationMigrator::widenVariationTitleColumn();
+        $product = $this->productFactory->create();
+        $title = str_repeat('é', 230); // 460 bytes, 230 characters
+
+        $request = new \WP_REST_Request('POST', '/fluent-cart/v2/products/' . $product->ID . '/pricing');
+        $request->set_body_params(['post_title' => $title]);
+
+        $response = $this->dispatchRequestSilently($request);
+
+        $this->assertLessThan(400, $response->get_status());
+        $this->assertSame($title, get_post($product->ID)->post_title);
     }
 
     // =========================================================================

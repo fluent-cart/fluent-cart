@@ -790,6 +790,7 @@ class CheckoutProcessor
 
             if (isset($cartItem['recurring_discounts'])) {
                 $item['recurring_discounts'] = $cartItem['recurring_discounts'];
+                $item['other_info']['recurring_discounts'] = $cartItem['recurring_discounts'];
             }
 
             $childItem = null;
@@ -947,7 +948,12 @@ class CheckoutProcessor
             return;
         }
 
+        // An order holds one subscription. Paths that skip the cart rule (order bump) must not bill a second plan once.
         if (count($subscriptionItems) > 1) {
+            $this->validationError = new \WP_Error(
+                'subscription_items_can_not_combined',
+                __("Subscription items can't be combined with other products in the cart.", 'fluent-cart')
+            );
             return;
         }
 
@@ -1447,6 +1453,7 @@ class CheckoutProcessor
             if ($trialDays > 0 && $signupFee > 0) {
                 $result['signup_fee'] = max(0, $signupFee - $totalDiscount);
                 $result['manage_setup_fee'] = 'yes';
+                $recurringAmount -= $recurringDiscount;
 
                 if ($isAdditiveTax && $firstIterationTax) {
                     $result['signup_fee'] += $firstIterationTax;
@@ -1493,6 +1500,7 @@ class CheckoutProcessor
 
         } else {
             $result['signup_fee'] = $signupFee;
+            $recurringAmount -= $recurringDiscount;
 
             if ($isAdditiveTax) {
                 if ($signupFeeTax) {

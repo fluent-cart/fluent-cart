@@ -371,6 +371,12 @@ body:not(.fluent-cart-no-colors) {
   }
 }
 
+.fct_input_wrapper fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
 /*====== checkout inner =======*/
 .fct_checkout_inner {
   @apply flex gap-x-7.5;
@@ -410,9 +416,18 @@ body:not(.fluent-cart-no-colors) {
       @apply hidden;
     }
   }
-  h4 {
+  // h4 kept for custom markup written against the old heading level
+  h4,
+  .fct_form_section_header_label {
     color: var(--fct-checkout-primary-text-color);
     @apply my-0 font-semibold text-base leading-[22px];
+  }
+  .fct_form_section_header_subtitle {
+    color: var(--fct-checkout-secondary-text-color);
+    @apply mt-1 mb-0 text-sm;
+  }
+  .fct_form_section_header_subtitle:first-child {
+    @apply mt-0;
   }
 }
 
@@ -584,11 +599,14 @@ body:not(.fluent-cart-no-colors) {
   }
 }
 
-// First/last VISIBLE field: State is hidden in place (with [hidden]) for some countries.
+// First/last VISIBLE field: State is hidden in place (with [hidden]) for some countries; a live custom field closes (.fct-collapse).
 // Sibling/:has() checks restyle when a sibling hides (:nth-child(of S) did not in Chrome);
 // :where() adds no specificity and keeps :first/last-child where :has() is unsupported.
-$fct-first-visible: ':where(:first-child, :not(:not([hidden]) ~ *))';
-$fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
+$fct-closed: ':is([hidden], .fct-collapse:not(.is-open))';
+$fct-first-visible: ':where(:first-child, :not(:not(#{$fct-closed}) ~ *))';
+$fct-last-visible: ':where(:last-child, :not(:has(~ :not(#{$fct-closed}))))';
+// A live field's controls sit one level down, in its .fct-collapse__inner.
+$fct-in: '> .fct-collapse__inner >';
 
 .fct_add_new_address_form {
   @apply grid-cols-1 hidden;
@@ -697,6 +715,13 @@ $fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
     }
   }
 
+  // block: an inline textarea leaves a baseline gap. The base rounds every corner; here only first/last do.
+  > .fct_input_wrapper > textarea,
+  > .fct_input_wrapper #{$fct-in} textarea {
+    display: block;
+    border-radius: 0;
+  }
+
   .fct_form_sub_section_wrapper {
     .fct_input_wrapper {
       input {
@@ -781,7 +806,11 @@ $fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
 
       // !important: the half-border rules above use :not(#id) selectors, which carry ID specificity.
       > input:not([type=checkbox], [type=radio], [type=hidden]),
-      > .fct-nice-select {
+      > select,
+      > .fct-nice-select,
+      #{$fct-in} input:not([type=checkbox], [type=radio], [type=hidden]),
+      #{$fct-in} select,
+      #{$fct-in} .fct-nice-select {
         border-width: 1px !important;
       }
 
@@ -791,8 +820,27 @@ $fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
         z-index: 1;
       }
 
-      &:has(> .fct-nice-select.open) {
+      &:has(> .fct-nice-select.open, #{$fct-in} .fct-nice-select.open) {
         z-index: 2;
+      }
+    }
+
+    // a native select on its empty option reads as a placeholder, like an empty input
+    select:not(.hidden-select):has(> option[value=""]:checked) {
+      font-size: 14px;
+      color: var(--fct-checkout-input-placeholder-text-color);
+
+      option {
+        color: var(--fct-checkout-input-text-color);
+      }
+    }
+
+    // an empty searchable select reads as a placeholder too
+    .fct-select-empty > .fct-nice-select {
+      .current,
+      .multiple-options {
+        font-size: 14px;
+        color: var(--fct-checkout-input-placeholder-text-color);
       }
     }
 
@@ -846,7 +894,7 @@ $fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
   }
 
   // hidden while focused, so typing gets the full width and the caret is never covered
-  &:has(> input:not(:placeholder-shown)):not(:focus-within)::after {
+  &:has(> input:not(:placeholder-shown), #{$fct-in} input:not(:placeholder-shown)):not(:focus-within)::after {
     opacity: 1;
   }
 
@@ -893,43 +941,85 @@ $fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
       border-radius: 0;
     }
 
-    &:has(> .fct-nice-select.open)::after {
+    &:has(> .fct-nice-select.open, #{$fct-in} .fct-nice-select.open)::after {
       opacity: 0;
     }
 
-    > .fct-nice-select {
+    > .fct-nice-select,
+    > select,
+    #{$fct-in} .fct-nice-select,
+    #{$fct-in} select {
       padding-inline-end: 36px;
     }
+
+    // the empty option already shows the name
+    &:has(> select:not(.hidden-select) > option[value=""]:checked, #{$fct-in} select:not(.hidden-select) > option[value=""]:checked)::after,
+    &.fct-select-empty::after {
+      opacity: 0;
+    }
+  }
+}
+
+// A textarea has no spare edge for the name: reserve a top strip and keep the name in it once filled, focused or not.
+.fct-field-labels-docked [data-fct-label][data-fct-field="textarea"] {
+  > textarea,
+  #{$fct-in} textarea {
+    padding-top: 28px;
+  }
+
+  &::after {
+    top: 1px;
+    bottom: auto;
+    align-content: normal;
+    padding-block: 8px 0;
+    padding-inline-start: 0;
+    background: none;
+    border-radius: 0;
+  }
+
+  &:has(> textarea:not(:placeholder-shown), #{$fct-in} textarea:not(:placeholder-shown))::after {
+    opacity: 1;
   }
 }
 
 // Own rules: a browser without :autofill would otherwise drop the whole selector list.
 // Paint the field colour back over the autofill tint so the label box matches the field.
-.fct-field-labels-docked [data-fct-label] > input:autofill {
+.fct-field-labels-docked [data-fct-label] > input:autofill,
+.fct-field-labels-docked [data-fct-label] #{$fct-in} input:autofill {
   box-shadow: 0 0 0 1000px var(--fct-checkout-input-bg-color, #fff) inset;
   -webkit-text-fill-color: var(--fct-checkout-input-text-color);
 }
 
-.fct-field-labels-docked [data-fct-label]:has(> input:autofill):not(:focus-within)::after {
+.fct-field-labels-docked [data-fct-label]:has(> input:autofill, #{$fct-in} input:autofill):not(:focus-within)::after {
   opacity: 1;
 }
 
 // Floating: the name sits where the placeholder was and shrinks to the top on focus or once filled.
 .fct-field-labels-floating [data-fct-label] {
   > input:not([type=checkbox], [type=radio], [type=hidden]),
-  > .fct-nice-select {
+  > textarea,
+  > select,
+  > .fct-nice-select,
+  #{$fct-in} input:not([type=checkbox], [type=radio], [type=hidden]),
+  #{$fct-in} textarea,
+  #{$fct-in} select,
+  #{$fct-in} .fct-nice-select {
     min-height: 48px;
     padding-top: 21px;
     padding-bottom: 7px;
   }
 
-  > .fct-nice-select {
+  > .fct-nice-select,
+  #{$fct-in} .fct-nice-select {
     height: 48px;
     line-height: 20px;
   }
 
   // opacity, not color: the popup's colour rules set a more specific placeholder color
-  > input::placeholder {
+  > input::placeholder,
+  > textarea::placeholder,
+  #{$fct-in} input::placeholder,
+  #{$fct-in} textarea::placeholder {
     opacity: 0;
   }
 
@@ -951,7 +1041,8 @@ $fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
   }
 
   &:focus-within::after,
-  &:has(> input:not(:placeholder-shown))::after,
+  &:has(> input:not(:placeholder-shown), #{$fct-in} input:not(:placeholder-shown))::after,
+  &:has(> textarea:not(:placeholder-shown), #{$fct-in} textarea:not(:placeholder-shown))::after,
   &[data-fct-field="select"]::after {
     top: 7px;
     transform: none;
@@ -962,9 +1053,32 @@ $fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
   &.has-error::after {
     color: theme('colors.red.500');
   }
+
+  // empty native select: the name sits where the empty option text was, as on an empty input
+  &[data-fct-field="select"]:is(:has(> select:not(.hidden-select) > option[value=""]:checked, #{$fct-in} select:not(.hidden-select) > option[value=""]:checked), .fct-select-empty):not(:focus-within) {
+    &::after {
+      top: 24px;
+      transform: translateY(-50%);
+      font-size: 14px;
+      color: var(--fct-checkout-input-placeholder-text-color);
+    }
+
+    &.has-error::after {
+      color: theme('colors.red.500');
+    }
+
+    > select,
+    > .fct-nice-select .current,
+    > .fct-nice-select .multiple-options,
+    #{$fct-in} select,
+    #{$fct-in} .fct-nice-select .current,
+    #{$fct-in} .fct-nice-select .multiple-options {
+      color: transparent;
+    }
+  }
 }
 
-.fct-field-labels-floating [data-fct-label]:has(> input:autofill)::after {
+.fct-field-labels-floating [data-fct-label]:has(> input:autofill, #{$fct-in} input:autofill)::after {
   top: 7px;
   transform: none;
   font-size: 12px;
@@ -1001,6 +1115,10 @@ $fct-last-visible: ':where(:last-child, :not(:has(~ :not([hidden]))))';
 .fct_summary {
   .fct_toggle_content {
     @apply inline-flex items-center gap-2 cursor-pointer;
+    &:focus-visible {
+      outline: 2px solid var(--fct-checkout-primary-text-color);
+      outline-offset: 2px;
+    }
     svg {
       position: relative;
       top: -1px;
@@ -1496,6 +1614,11 @@ ul.fct_summary_items_list {
   min-height: 0;
 }
 
+// An open dropdown must not be clipped; the panel is already open once the shopper opens it.
+.fct-collapse.is-open > .fct-collapse__inner:has(.fct-nice-select.open) {
+  overflow: visible;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fct-collapse {
     transition: none;
@@ -1863,6 +1986,13 @@ ul.fct_summary_items_list {
       @apply rounded-tl-none rounded-tr-none [border-top-width:0.5px] [border-bottom-width:1px];
       border-bottom-left-radius: var(--fct-input-radius, theme('borderRadius.DEFAULT'));
       border-bottom-right-radius: var(--fct-input-radius, theme('borderRadius.DEFAULT'));
+    }
+  }
+
+  // Custom business inputs can follow it in the same group.
+  .fct_checkout_input_group .fct_tax_field:not(:last-child) {
+    input[type=text] {
+      @apply rounded-bl-none rounded-br-none [border-bottom-width:0.5px];
     }
   }
 }
@@ -2238,6 +2368,7 @@ ul.fct_summary_items_list {
 }
 
 
+.wp-block-fluent-cart-checkout-fields,
 .wp-block-fluent-cart-checkout-name-fields {
   border-radius: var(--fct-container-radius, theme('borderRadius.DEFAULT'));
   &.has-background {
@@ -2434,5 +2565,377 @@ body:not(.fluent-cart-no-colors) {
 @media only screen and (max-width: 1280px){
   .fluent-cart-checkout-page{
     @apply px-5;
+  }
+}
+
+/*== Custom field groups (radio, checkbox group, multi-select) ==*/
+// Each input group or standalone field is its own block in the section body; its errors sit right under it.
+// In the business section, custom fields follow the built-in fields' input group.
+// Closed fields above it (or a group of only closed fields) leave no gap.
+$fct-group-closed: '.fct_custom_field_group:not(:has(> :not(#{$fct-closed})))';
+.fct_form_section_body > :is(.fct_custom_field_group, .fct_custom_field, .fct_custom_field_error) + :not(.fct_custom_field_error):where(:not(#{$fct-closed}, #{$fct-group-closed}) ~ *),
+.fct_b2b_business_section .fct_form_section_body > .fct_checkout_input_group + * {
+  margin-top: theme('spacing.4');
+}
+
+// The gap eases with the fields opening and closing (a .fct-collapse has its own transition).
+.fct_form_section_body > :is(.fct_custom_field_group, .fct_custom_field):not(.fct-collapse) {
+  transition: margin 0.2s ease-out;
+}
+
+// Outranks the spacing rules above (block checkout: 24px under a card or terms field).
+.fct_form_section_body > #{$fct-group-closed},
+.fct_checkout_form_section.fct-collapse:not(.is-open),
+.fct_input_wrapper.fct-collapse:not(.is-open) {
+  margin-block: 0;
+}
+
+// The block checkout makes a terms field flex; a collapse needs its grid to animate.
+.fct_checkout_agree_terms.fct-collapse {
+  display: grid;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fct_form_section_body > :is(.fct_custom_field_group, .fct_custom_field) {
+    transition: none;
+  }
+}
+
+.fct_input_wrapper .fct_input_group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+
+  .fct_input_label_radio,
+  .fct_input_label_checkbox_group {
+    flex: 0 0 100%;
+    float: none;
+    padding: 0;
+    margin: 0;
+    @apply text-sm font-medium text-[var(--fct-checkout-primary-text-color)];
+  }
+
+  .fct_input_label_checkbox {
+    flex: 0 0 auto;
+    min-height: 0;
+    white-space: nowrap;
+  }
+
+  input[type=radio] {
+    flex-shrink: 0;
+    width: 1rem;
+    height: 1rem;
+    min-height: 0;
+    margin: 0;
+  }
+}
+
+.fct_required_mark {
+  @apply text-red-500;
+}
+
+.fct_input_wrapper select[multiple] {
+  height: auto;
+  background-image: none;
+  padding-inline-end: 12px;
+}
+
+/*== Custom file field ==*/
+// A 48px dashed drop box: upload icon, status text, then a "Choose" label that covers the whole box.
+.fct_input_wrapper_file {
+  .fct_input_label_file {
+    display: block;
+    margin-block-end: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--fct-checkout-primary-text-color);
+  }
+
+  .fct_file_control {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-block-size: 48px;
+    padding-block: 7px;
+    padding-inline: 14px 8px;
+    border: 1px dashed var(--fct-checkout-input-border-color);
+    border-radius: var(--fct-input-radius, theme('borderRadius.DEFAULT'));
+    background: var(--fct-checkout-input-bg-color);
+    color: var(--fct-checkout-input-text-color);
+    transition: border-color .2s, background-color .2s, box-shadow .2s;
+
+    &:not(.is-full):not(:has(.fct-input-file:disabled)):hover,
+    &.is-dragover {
+      background: var(--fct-checkout-secondary-bg-color);
+
+      .fct_file_button {
+        border-color: var(--fct-checkout-btn-hover-bg-color, #253241);
+        background-color: var(--fct-checkout-btn-hover-bg-color, #253241);
+        color: var(--fct-checkout-btn-hover-text-color, #fff);
+      }
+    }
+
+    &.is-dragover {
+      border-color: var(--fct-checkout-active-border-color);
+      box-shadow: inset 0 0 0 1px var(--fct-checkout-active-border-color);
+    }
+
+    &:has(.fct-input-file:focus-visible) {
+      border-color: var(--fct-checkout-active-border-color);
+      outline: 2px solid var(--fct-checkout-primary-text-color);
+      outline-offset: 2px;
+    }
+
+    // Full: no longer a drop target, so the dash goes solid and the button goes (Remove frees a slot).
+    &.is-full {
+      border-style: solid;
+
+      .fct_file_button {
+        display: none;
+      }
+    }
+
+    &:has(.fct-input-file:disabled):not(.is-full) {
+      background: var(--fct-checkout-input-disabled-bg-color);
+      cursor: not-allowed;
+
+      .fct_file_icon,
+      .fct_file_hint {
+        opacity: .6;
+      }
+    }
+  }
+
+  &:has(.fct-input-file[aria-invalid="true"]) .fct_file_control {
+    @apply border-red-500;
+  }
+
+  // Not display:none, so it stays focusable and the label opens it.
+  .fct-input-file {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    min-block-size: 0;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+
+  .fct_file_icon {
+    flex: none;
+    inline-size: 20px;
+    block-size: 20px;
+    color: var(--fct-checkout-secondary-text-color);
+  }
+
+  .fct_file_hint {
+    flex: 1 1 0;
+    min-inline-size: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--fct-checkout-secondary-text-color);
+  }
+
+  .fct_file_button {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-block-size: 32px;
+    padding: 0 14px;
+    // Theme button colours, as on Place order.
+    border: 1px solid var(--fct-checkout-btn-bg-color, #253241);
+    border-radius: 6px;
+    background-color: var(--fct-checkout-btn-bg-color, #253241);
+    color: var(--fct-checkout-btn-text-color, #fff);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color .2s, color .2s;
+
+    // The whole box opens the picker, with no second hit target for assistive tech.
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+    }
+  }
+
+  .fct-input-file:disabled ~ .fct_file_button {
+    opacity: .5;
+    pointer-events: none;
+
+    &::after {
+      display: none;
+    }
+  }
+
+  .fct_file_help {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--fct-checkout-secondary-text-color);
+  }
+
+  // One box, rows split by the input border, like an input group.
+  .fct_file_list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    // Not :empty: the server prints whitespace inside an empty list.
+    &:has(> .fct_file_item) {
+      margin-block-start: 8px;
+      border: 1px solid var(--fct-checkout-input-border-color);
+      border-radius: var(--fct-input-radius, theme('borderRadius.DEFAULT'));
+      background: var(--fct-checkout-input-bg-color);
+    }
+  }
+
+  .fct_file_kept {
+    margin: 8px 0 0;
+    font-size: 14px;
+    color: var(--fct-checkout-secondary-text-color);
+  }
+
+  // An upload replaces the kept file, so its note goes while the list holds or posts one (a failed remove still posts).
+  .fct_file_list:has(.fct_file_item:not(.has-error), input[type="hidden"]) + .fct_file_kept {
+    display: none;
+  }
+
+  .fct_file_item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 6px 10px;
+    min-block-size: 40px;
+    margin: 0;
+    padding: 10px 14px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--fct-checkout-input-text-color);
+
+    & + .fct_file_item {
+      border-block-start: 1px solid var(--fct-checkout-input-border-color);
+    }
+  }
+
+  .fct_file_doc {
+    grid-row: 1;
+    inline-size: 16px;
+    block-size: 16px;
+    color: var(--fct-checkout-secondary-text-color);
+  }
+
+  .fct_file_item.has-error .fct_file_doc {
+    @apply text-red-500;
+  }
+
+  .fct_file_name {
+    grid-row: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  // Row 1 pinned: the JS puts the progress bar before them.
+  .fct_file_size {
+    grid-row: 1;
+    grid-column: 3;
+    font-size: 12px;
+    white-space: nowrap;
+    color: var(--fct-checkout-secondary-text-color);
+  }
+
+  .fct_file_item progress,
+  .fct_file_error {
+    grid-column: 2 / -1;
+  }
+
+  .fct_file_item progress {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 4px;
+    border: 0;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--fct-checkout-border-color);
+
+    &::-webkit-progress-bar {
+      background: var(--fct-checkout-border-color);
+    }
+
+    &::-webkit-progress-value {
+      background: var(--fct-checkout-btn-bg-color);
+      transition: width .2s;
+    }
+
+    &::-moz-progress-bar {
+      background: var(--fct-checkout-btn-bg-color);
+    }
+  }
+
+  .fct_file_error {
+    font-size: 12px;
+    line-height: 1.5;
+    @apply text-red-500;
+  }
+
+  .fct_file_remove {
+    @apply text-red-500;
+    grid-row: 1;
+    grid-column: 4;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+
+    // Beats the checkout's filled button hover and focus.
+    &:hover,
+    &:focus {
+      background: transparent;
+      @apply text-red-500;
+    }
+
+    &:hover {
+      text-decoration: underline;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--fct-checkout-primary-text-color);
+      outline-offset: 2px;
+    }
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      text-decoration: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .fct_file_control,
+    .fct_file_button,
+    .fct_file_item progress::-webkit-progress-value {
+      transition: none;
+    }
   }
 }

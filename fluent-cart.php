@@ -30,7 +30,8 @@ if (!defined('FLUENTCART_PLUGIN_PATH')) {
     //    carrier section render sites (carrier_<slug>_<section key> admin components), the
     //    layout components (Page, Section, SettingRow, SortableList, ...) in @fluent-cart/ui, and
     //    the fct-* components (fct-button, fct-input, ...) registered on the admin and portal apps.
-    define('FLUENTCART_MODULE_API', 3);
+    // 4: SettingsPage and useSaveShortcut in @fluent-cart/ui (for add-on settings screens).
+    define('FLUENTCART_MODULE_API', 4);
 }
 
 register_activation_hook(__FILE__, function () {

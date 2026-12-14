@@ -1,3 +1,5 @@
+import productVariationContent, {cartButtonText, productElements, stockBadgeAsRendered, updateSku} from './productVariationContent.js';
+
 // The selector running on each wrapper. Keyed by the element itself, not an attribute: an
 // innerHTML copy keeps attributes but is a new element.
 const activeSelectors = new WeakMap();
@@ -9,6 +11,7 @@ export default class AdvancedVariationSelector {
     #variantData;
     #groupTermMap; // { "groupId": [termId, ...] } — authoritative ownership from data-attribute-config
     #productId;
+    #owner = null;
     #selectorStyle;
     #selectedTerms; // { groupId: termId }
     #groupIds; // ordered list of group IDs
@@ -28,7 +31,31 @@ export default class AdvancedVariationSelector {
      * calls it after its own setup, which writes the store-wide default stock over ours.
      */
     refreshVariantDisplay() {
-        this.#resolveVariant();
+        this.#resolveVariant(false);
+    }
+
+    /** Stock count for the Quantity cap: a number, 'unlimited', or undefined in older markup (no cap). */
+    availableStock(variantId) {
+        return this.#variantData[variantId]?.available_stock;
+    }
+
+    paymentType(variantId) {
+        return this.#variantData[variantId]?.payment_type;
+    }
+
+    /** Select the terms of variantId, as a shopper's click would. Does nothing when this picker has no such variant. */
+    selectVariant(variantId) {
+        const identifier = Object.keys(this.#variationMap).find(key => String(this.#variationMap[key]) === String(variantId));
+        if (identifier === undefined || identifier === this.#buildIdentifier()) return;
+        const termIds = identifier.split('_').map(Number);
+        this.#groupIds.forEach(groupId => {
+            const ownTermIds = new Set(this.#groupTermMap[String(groupId)] || []);
+            const termId = termIds.find(id => ownTermIds.has(id));
+            if (termId) this.#selectedTerms[groupId] = termId;
+        });
+        // Brings put-away terms back first, so the UI below finds them.
+        this.#onSelectionChange();
+        this.#groupIds.forEach(groupId => this.#applySelectionUI(groupId, this.#selectedTerms[groupId]));
     }
 
     /** Register a listener that dispose() removes. */
@@ -36,7 +63,7 @@ export default class AdvancedVariationSelector {
         target.addEventListener(type, handler, { signal: this.#abortController.signal });
     }
 
-    init(container) {
+    init(container, owner = null) {
         // A second init on a wrapper (reinit) replaces the first selector instead of running beside
         // it: two would each keep their own picks. Disposing first means the new init binds to the
         // markup that is there now, whether the host kept the nodes or replaced what is inside.
@@ -45,6 +72,7 @@ export default class AdvancedVariationSelector {
         activeSelectors.set(container, this);
 
         this.#container = container;
+        this.#owner = owner;
         this.#pricingSection = container.closest('[data-fluent-cart-product-pricing-section]');
         this.#productId = container.getAttribute('data-product-id');
         this.#selectorStyle = container.getAttribute('data-selector-style') || 'dropdown';
@@ -91,10 +119,9 @@ export default class AdvancedVariationSelector {
      * Resolution order:
      *   1. ?selected=<variant id> (a product card swatch link), when it is
      *      one of this product's variants.
-     *   2. data-default-variation-id (ProductDetail.default_variation_id)
-     *      reverse-mapped against variationMap to recover its identifier.
-     *   3. The combination with the lowest serial_index, regardless of stock,
-     *      matching what the server rendered.
+     *   2. data-default-variation-id: the server's starting variant (the default,
+     *      else the first in stock), reverse-mapped against variationMap.
+     *   3. Markup without it: the lowest serial_index, as that markup was rendered.
      */
     #applyDefaultSelection() {
         if (this.#groupIds.length === 0) return;
@@ -103,24 +130,23 @@ export default class AdvancedVariationSelector {
         if (identifiers.length === 0) return;
 
         let chosenIdentifier = null;
+        let pickedInUrl = false;
 
         // ?selected= (from a product card swatch) wins when it is one of this product's variants.
-        const urlVariationId = parseInt(new URL(window.location.href).searchParams.get('selected') || '0', 10);
+        const selected = new URL(window.location.href).searchParams.get('selected') || '';
+        const urlVariationId = /^\d+$/.test(selected) ? Number(selected) : 0;
         const defaultVariationId = parseInt(this.#container.getAttribute('data-default-variation-id') || '0', 10);
         for (const candidateId of [urlVariationId, defaultVariationId]) {
             const entry = candidateId && Object.entries(this.#variationMap).find(([, variantId]) => Number(variantId) === candidateId);
             if (entry) {
                 chosenIdentifier = entry[0];
+                pickedInUrl = candidateId === urlVariationId;
                 break;
             }
         }
 
         if (!chosenIdentifier) {
-            // No stored default_variation_id — select the first combination by
-            // serial_index, regardless of stock (matches the server-side default
-            // rule). Previously this picked the first IN-STOCK combination, which
-            // diverged from what the server rendered the price/stock/button for,
-            // so on load the highlighted variant and the shown stock disagreed.
+            // No usable id (older markup): that server render started on the first by serial_index.
             let lowestSerial = Infinity;
             identifiers.forEach(id => {
                 const serial = this.#variantData[this.#variationMap[id]]?.serial_index ?? Infinity;
@@ -143,7 +169,7 @@ export default class AdvancedVariationSelector {
             }
         });
 
-        this.#onSelectionChange();
+        this.#onSelectionChange(pickedInUrl);
     }
 
     /**
@@ -536,7 +562,7 @@ export default class AdvancedVariationSelector {
         });
     }
 
-    #onSelectionChange() {
+    #onSelectionChange(fromPick = true) {
         const movedGroupIds = this.#reconcilePicks();
         this.#syncOfferedTerms();
         movedGroupIds.forEach(groupId => this.#applySelectionUI(groupId, this.#selectedTerms[groupId]));
@@ -551,7 +577,7 @@ export default class AdvancedVariationSelector {
                 .filter(Boolean)
                 .join(' · ');
         }
-        this.#resolveVariant();
+        this.#resolveVariant(fromPick);
     }
 
     #buildIdentifier() {
@@ -564,7 +590,8 @@ export default class AdvancedVariationSelector {
         return termIds.join('_');
     }
 
-    #resolveVariant() {
+    // fromPick false: a startup selection, which leaves a SKU pinned to another variant as rendered.
+    #resolveVariant(fromPick = true) {
         const identifier = this.#buildIdentifier();
 
         if (!identifier) {
@@ -584,13 +611,24 @@ export default class AdvancedVariationSelector {
             return;
         }
 
-        this.#updatePriceDisplay(variantId, variant);
+        this.#updatePriceDisplay(variantId, fromPick);
         this.#updateCartButtons(variantId, variant);
-        this.#updateStockBadge(variant);
+        this.#updateStockBadge(variant, fromPick);
+        // The same SKU update the simple variation path makes on a pick.
+        if (fromPick) {
+            const productScope = this.#container.closest('.fct-product-summary') || this.#container.closest('.product-info-block-wrapper') || this.#container.parentElement;
+            updateSku(productScope, this.#productId, variant.sku || '');
+        }
     }
 
-    #updatePriceDisplay(variantId) {
-        window.fluentCartSingleProduct?.selectVariation(variantId);
+    #updatePriceDisplay(variantId, fromPick) {
+        // The global is the last product set up on the page; it stays only for callers that pass no owner.
+        const owner = this.#owner || window.fluentCartSingleProduct;
+        if (fromPick) {
+            owner?.selectVariation(variantId);
+        } else {
+            owner?.selectVariation(variantId, false);
+        }
     }
 
     #updateCartButtons(variantId, variant) {
@@ -606,8 +644,8 @@ export default class AdvancedVariationSelector {
         //   OOS  → Add to Cart visible, disabled, .out-of-stock,
         //          <span class="text"> swapped to out_of_stock_button_text
         //          ("Not Available") — shown even for subscriptions; Buy Now hidden.
-        //   IN   → non-subscription: Add to Cart re-enabled, text reset to
-        //          cart_button_text. subscription: Add to Cart hidden
+        //   IN   → non-subscription: Add to Cart re-enabled, text back to
+        //          the button's own text. subscription: Add to Cart hidden
         //          (subscriptions are Buy Now only). Buy Now visible with the
         //          correct instant-checkout href.
         // Same affordance the simple flow renders, just driven by the
@@ -615,6 +653,7 @@ export default class AdvancedVariationSelector {
         addToCartButtons.forEach(button => {
             button.setAttribute('data-cart-id', variantId);
             const textEl = button.querySelector('.text');
+            const ownText = cartButtonText(button);
 
             if (outOfStock) {
                 button.setAttribute('disabled', 'disabled');
@@ -628,7 +667,7 @@ export default class AdvancedVariationSelector {
                 button.classList.remove('out-of-stock');
                 button.classList.toggle('is-hidden', isSubscription);
                 if (textEl && window.fluentcart_single_product_vars) {
-                    textEl.textContent = window.fluentcart_single_product_vars.cart_button_text;
+                    textEl.textContent = ownText;
                 }
             }
 
@@ -679,16 +718,11 @@ export default class AdvancedVariationSelector {
      *      between `in-stock` / `out-of-stock` so any wrapper-level rules
      *      (border colour, etc.) keep up.
      */
-    #updateStockBadge(variant) {
+    #updateStockBadge(variant, fromPick = true) {
         const productScope =
             this.#container.closest('.fct-product-summary') ||
             this.#container.closest('.product-info-block-wrapper') ||
             this.#container.parentElement;
-        if (!productScope) return;
-
-        const badge = productScope.querySelector('[data-fluent-cart-product-stock]');
-        if (!badge) return;
-
         const vars = window.fluentcart_single_product_vars || {};
         const inStockStatus = vars.in_stock_status || 'in-stock';
         const outOfStockStatus = vars.out_of_stock_status || 'out-of-stock';
@@ -700,22 +734,25 @@ export default class AdvancedVariationSelector {
         const titleCased = status
             .replace(/-/g, ' ')
             .replace(/\b\w/g, c => c.toUpperCase());
-        // Prefer a per-status custom label (e.g. from the Bricks Product Stock
-        // element) when present; otherwise fall back to the generic label map.
-        const customText = status === outOfStockStatus
-            ? badge.getAttribute('data-out-of-stock-text')
-            : badge.getAttribute('data-in-stock-text');
-        badge.textContent = customText || labelMap[titleCased] || titleCased;
 
-        badge.className = badge.className.replace(/fct_status_badge_[\w-]+/g, '').trim();
-        badge.classList.add('fct_status_badge_' + status);
+        productElements(productScope, this.#productId, '[data-fluent-cart-product-stock]').filter(badge => fromPick || !stockBadgeAsRendered(badge, status)).forEach(badge => {
+            // Prefer a per-status custom label (e.g. from the Bricks Product Stock
+            // element) when present; otherwise fall back to the generic label map.
+            const customText = status === outOfStockStatus
+                ? badge.getAttribute('data-out-of-stock-text')
+                : badge.getAttribute('data-in-stock-text');
+            badge.textContent = customText || labelMap[titleCased] || titleCased;
 
-        const wrapper = badge.closest('.fct-product-stock');
-        if (wrapper) {
-            // Re-show the badge if a prior unresolved selection hid it (see #clearVariantDisplay).
-            wrapper.classList.remove('is-hidden', inStockStatus, outOfStockStatus, 'in-stock', 'out-of-stock');
-            wrapper.classList.add(status);
-        }
+            badge.className = badge.className.replace(/fct_status_badge_[\w-]+/g, '').trim();
+            badge.classList.add('fct_status_badge_' + status);
+
+            const wrapper = badge.closest('.fct-product-stock');
+            if (wrapper) {
+                // Re-show the badge if a prior unresolved selection hid it (see #clearVariantDisplay).
+                wrapper.classList.remove('is-hidden', inStockStatus, outOfStockStatus, 'in-stock', 'out-of-stock');
+                wrapper.classList.add(status);
+            }
+        });
     }
 
     #clearVariantDisplay() {
@@ -744,19 +781,15 @@ export default class AdvancedVariationSelector {
             this.#container.closest('.fct-product-summary') ||
             this.#container.closest('.product-info-block-wrapper') ||
             this.#container.parentElement;
+        productVariationContent(productScope, this.#productId).forEach(el => el.classList.add('is-hidden'));
         if (productScope) {
-            productScope
-                .querySelectorAll('.fluent-cart-product-variation-content[data-variation-id]')
-                .forEach(el => el.classList.add('is-hidden'));
             productScope
                 .querySelectorAll('.fct-price-range')
                 .forEach(el => el.classList.remove('is-hidden'));
-
-            const stockWrapper = productScope.querySelector('.fct-product-stock');
-            if (stockWrapper) {
-                stockWrapper.classList.add('is-hidden');
-            }
         }
+        // The same wrapper #updateStockBadge re-shows.
+        productElements(productScope, this.#productId, '[data-fluent-cart-product-stock]')
+            .forEach(badge => badge.closest('.fct-product-stock')?.classList.add('is-hidden'));
     }
 
     /**

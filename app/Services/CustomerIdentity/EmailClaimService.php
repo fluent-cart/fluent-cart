@@ -91,7 +91,7 @@ class EmailClaimService
             return null;
         }
 
-        if (CustomerMerger::hasRecoverableCustomers(static::unclaimedRecordsHolding($to, $customerId))) {
+        if (CustomerRecoveryService::hasRecoverableSources($to, $customerId)) {
             return ['customer' => $customer, 'from' => $customer ? $customer->email : '', 'to' => $to, 'reason' => 'recovery'];
         }
 
@@ -322,27 +322,34 @@ class EmailClaimService
             throw new \RuntimeException('Unable to create the verified customer.');
         }
 
-        // Unlink this account's other records at the proven address so the guest merge below absorbs them.
-        $siblingIds = Customer::query()->where('email', $email)->where('id', '!=', (int) $customer->id)
-            ->where('user_id', $userId)->pluck('id')->toArray();
+        // Historical addresses on this login need the same handoff as its current address.
+        $siblingIds = Customer::query()->where('id', '!=', (int) $customer->id)
+            ->where('user_id', $userId)->lockForUpdate()->pluck('id')->toArray();
         if ($siblingIds) {
-            Customer::query()->whereIn('id', $siblingIds)->update(['user_id' => null]);
+            Customer::query()->whereIn('id', $siblingIds)->where('user_id', $userId)->update(['user_id' => null]);
+            foreach ($siblingIds as $siblingId) {
+                CustomerMergeState::record((int) $siblingId, (int) $customer->id);
+            }
         }
 
-        $sources = static::unclaimedRecordsHolding($email, (int) $customer->id)
+        $sources = CustomerRecoveryService::sources($email, (int) $customer->id)
             ->limit(CustomerRecoveryService::FOREGROUND_SOURCES + 1)->lockForUpdate()->get();
         $queued = $sources->count() > CustomerRecoveryService::FOREGROUND_SOURCES
             || !CustomerMerger::fitsForeground($sources->pluck('id')->toArray());
         $incomplete = false;
         if ($queued) {
-            CustomerRecoveryService::start($userId, $customer, $email);
+            CustomerRecoveryService::start($userId, $customer, $email, $siblingIds);
         } else {
-            delete_user_meta($userId, CustomerRecoveryService::META_KEY);
             foreach ($sources as $source) {
                 if (!CustomerMerger::absorb($source, $customer)) {
                     $incomplete = true;
                 }
             }
+            update_user_meta($userId, CustomerRecoveryService::META_KEY, [
+                'customer_id' => (int) $customer->id,
+                'email' => $email,
+                'status' => $incomplete ? 'incomplete' : 'completed',
+            ]);
         }
 
         if (!static::isSame($customer->email, $email)) {
@@ -470,13 +477,12 @@ class EmailClaimService
 
         // Inbox proof has been validated inside the confirmation transaction.
         // Claim the existing guest row so its purchases keep the same customer ID.
-        $customer = Customer::query()->where('email', $email)->unclaimed()->orderBy('id')->lockForUpdate()->first();
+        $customer = CustomerMergeState::unmapped(Customer::query())->where('email', $email)->unclaimed()->orderBy('id')->lockForUpdate()->first();
         if ($customer) {
-            $customer->user_id = $userId;
-            if (!$customer->save()) {
+            if (!CustomerMergeState::setUser((int) $customer->id, $userId, $email)) {
                 throw new \RuntimeException('Unable to link the verified customer.');
             }
-            return $customer;
+            return $customer->fresh();
         }
         if (static::heldByLinkedCustomer($email, 0, $userId)) {
             throw new \RuntimeException('The customer was linked to another account.');

@@ -7,6 +7,7 @@ import ErrorBoundary from "@/BlockEditor/Components/ErrorBoundary";
 import {convertToTemplateCard, convertedCardTemplate} from "./productCardDefaults";
 import {availableTemplate} from "@/BlockEditor/ShopApp/InnerBlocks/ProductCardLayoutPresets";
 import safeProductId from '../Components/safeProductId.js';
+import {isSoldOut} from "@/BlockEditor/ShopApp/InnerBlocks/cardButtonState";
 
 
 const { useBlockProps, InspectorControls } = wp.blockEditor;
@@ -59,7 +60,7 @@ export default function LegacyProductCard({attributes, setAttributes, clientId, 
         return selectedProduct?.detail?.variation_type === "simple_variations";
     };
 
-    const isOutOfStock = selectedProduct?.detail?.stock_availability === 'out-of-stock';
+    const isOutOfStock = isSoldOut(selectedProduct);
 
     // A slower earlier request must not overwrite the product picked after it.
     useEffect(() => {

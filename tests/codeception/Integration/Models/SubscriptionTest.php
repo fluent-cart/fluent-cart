@@ -24,10 +24,12 @@ use Tests\Support\Factory\ProductFactory;
 use Tests\Support\Factory\SubscriptionFactory;
 use Tests\Support\Factory\SubscriptionMetaFactory;
 use Tests\Support\Traits\ConfiguresStoreOrderMode;
+use Tests\Support\Traits\ConfiguresStripeTestMode;
 
 class SubscriptionTest extends DatabaseTestCase
 {
     use ConfiguresStoreOrderMode;
+    use ConfiguresStripeTestMode;
 
     private CustomerFactory $customerFactory;
     private ProductFactory $productFactory;
@@ -1300,6 +1302,135 @@ class SubscriptionTest extends DatabaseTestCase
 
         $refreshedOrder = Order::query()->find($order->id);
         $this->assertSame('custom note here', $refreshedOrder->note);
+    }
+
+    public function test_cancel_of_store_billed_subscription_never_calls_the_gateway(): void
+    {
+        ['sub' => $sub, 'order' => $order] = $this->makeSubscription([
+            'status'                 => Status::SUBSCRIPTION_ACTIVE,
+            'collection_method'      => 'system',
+            'current_payment_method' => 'stripe',
+            'vendor_subscription_id' => '4521',
+            'config'                 => ['_init' => true],
+        ]);
+        $this->enableStripeTestMode();
+        $order->update(['mode' => Status::ORDER_MODE_TEST]);
+
+        $calls = [];
+        $httpMock = function ($pre, $args, $url) use (&$calls) {
+            $calls[] = $url;
+            return [
+                'response' => ['code' => 404, 'message' => 'Not Found'],
+                'body'     => wp_json_encode(['error' => ['message' => 'No such subscription: 4521']]),
+                'headers'  => [],
+                'cookies'  => [],
+            ];
+        };
+        add_filter('pre_http_request', $httpMock, 10, 3);
+
+        try {
+            $result = Subscription::query()->find($sub->id)->cancelRemoteSubscription(['reason' => 'x', 'fire_hooks' => false]);
+        } finally {
+            remove_filter('pre_http_request', $httpMock, 10);
+        }
+
+        $this->assertFalse(is_wp_error($result));
+        $this->assertSame([], $calls);
+        $this->assertSame(Status::SUBSCRIPTION_CANCELED, Subscription::query()->find($sub->id)->status);
+    }
+
+    public function test_cancel_of_store_billed_subscription_mid_conversion_tries_the_gateway_and_still_cancels(): void
+    {
+        ['sub' => $sub, 'order' => $order] = $this->makeSubscription([
+            'status'                 => Status::SUBSCRIPTION_ACTIVE,
+            'collection_method'      => 'system',
+            'current_payment_method' => 'stripe',
+            'vendor_subscription_id' => 'sub_abandoned',
+            'config'                 => ['_init' => true],
+        ]);
+        $this->enableStripeTestMode();
+        $order->update(['mode' => Status::ORDER_MODE_TEST]);
+        $this->txnFactory->create($order->id, [
+            'subscription_id' => $sub->id,
+            'status'          => Status::TRANSACTION_PENDING,
+            'payment_method'  => 'stripe',
+            'meta'            => ['convert_to_automatic' => 'system'],
+        ]);
+
+        $calls = [];
+        $httpMock = function ($pre, $args, $url) use (&$calls) {
+            $calls[] = $url;
+            return [
+                'response' => ['code' => 404, 'message' => 'Not Found'],
+                'body'     => wp_json_encode(['error' => ['message' => 'No such subscription: sub_abandoned']]),
+                'headers'  => [],
+                'cookies'  => [],
+            ];
+        };
+        add_filter('pre_http_request', $httpMock, 10, 3);
+
+        try {
+            $result = Subscription::query()->find($sub->id)->cancelRemoteSubscription(['reason' => 'x', 'fire_hooks' => false]);
+        } finally {
+            remove_filter('pre_http_request', $httpMock, 10);
+        }
+
+        $this->assertFalse(is_wp_error($result));
+        $this->assertCount(1, $calls);
+        $this->assertStringContainsString('subscriptions/sub_abandoned', $calls[0]);
+        $this->assertSame(Status::SUBSCRIPTION_CANCELED, Subscription::query()->find($sub->id)->status);
+        $this->assertSame(1, \FluentCart\App\Models\Activity::query()
+            ->where('module_name', 'subscription')
+            ->where('module_id', $sub->id)
+            ->where('status', 'warning')
+            ->count());
+    }
+
+    public function test_cancel_mid_conversion_uses_the_gateway_of_the_conversion_payment(): void
+    {
+        ['sub' => $sub, 'order' => $order] = $this->makeSubscription([
+            'status'                 => Status::SUBSCRIPTION_ACTIVE,
+            'collection_method'      => 'manual',
+            'current_payment_method' => 'offline_payment',
+            'vendor_subscription_id' => 'sub_abandoned',
+            'config'                 => ['_init' => true],
+        ]);
+        $this->enableStripeTestMode();
+        $order->update(['mode' => Status::ORDER_MODE_TEST]);
+        $this->txnFactory->create($order->id, [
+            'subscription_id' => $sub->id,
+            'status'          => Status::TRANSACTION_PENDING,
+            'payment_method'  => 'stripe',
+            'meta'            => ['convert_to_automatic' => 'manual'],
+        ]);
+
+        $calls = [];
+        $httpMock = function ($pre, $args, $url) use (&$calls) {
+            $calls[] = $url;
+            return [
+                'response' => ['code' => 200, 'message' => 'OK'],
+                'body'     => wp_json_encode(['id' => 'sub_abandoned', 'status' => 'canceled']),
+                'headers'  => [],
+                'cookies'  => [],
+            ];
+        };
+        add_filter('pre_http_request', $httpMock, 10, 3);
+
+        try {
+            $result = Subscription::query()->find($sub->id)->cancelRemoteSubscription(['reason' => 'x', 'fire_hooks' => false]);
+        } finally {
+            remove_filter('pre_http_request', $httpMock, 10);
+        }
+
+        $this->assertFalse(is_wp_error($result));
+        $this->assertCount(1, $calls);
+        $this->assertStringContainsString('subscriptions/sub_abandoned', $calls[0]);
+        $this->assertSame(Status::SUBSCRIPTION_CANCELED, Subscription::query()->find($sub->id)->status);
+        $this->assertSame(0, \FluentCart\App\Models\Activity::query()
+            ->where('module_name', 'subscription')
+            ->where('module_id', $sub->id)
+            ->where('status', 'warning')
+            ->count());
     }
 
     // =========================================================================

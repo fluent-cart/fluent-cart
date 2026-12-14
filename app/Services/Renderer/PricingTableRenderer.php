@@ -111,6 +111,10 @@ class PricingTableRenderer
             $activeIndex = 0;
         }
         $activeKey = $groupKeys[$activeIndex];
+        $paneIds = [];
+        foreach ($groupKeys as $key) {
+            $paneIds[$key] = RenderHelper::uniqueId($key);
+        }
         $activeVariantMap = Arr::get($this->viewData, 'active_variant', []);
         if (!\is_array($activeVariantMap)) {
             $activeVariantMap = [];
@@ -126,7 +130,12 @@ class PricingTableRenderer
                             $isActive = $key === $activeKey;
                             ?>
                             <div class="fluent-cart-pricing-table-tab-nav-item<?php echo $isActive ? ' active' : ''; ?>"
-                                 data-tab="<?php echo esc_attr($key); ?>">
+                                 data-tab="<?php echo esc_attr($key); ?>"
+                                 role="tab"
+                                 tabindex="<?php echo $isActive ? '0' : '-1'; ?>"
+                                 id="<?php echo esc_attr($paneIds[$key] . '-tab'); ?>"
+                                 aria-controls="<?php echo esc_attr($paneIds[$key]); ?>"
+                                 aria-selected="<?php echo $isActive ? 'true' : 'false'; ?>">
                                 <?php echo esc_html($this->getTabLabel($key)); ?>
                             </div>
                         <?php endforeach; ?>
@@ -138,11 +147,12 @@ class PricingTableRenderer
                     $isActive = $key === $activeKey;
                     $currentActiveVariant = Arr::get($activeVariantMap, $key, '');
                     ?>
-                    <div id="<?php echo esc_attr($key); ?>"
+                    <div id="<?php echo esc_attr($paneIds[$key]); ?>"
                          class="fluent-cart-pricing-table-tab-pane<?php echo $isActive ? ' active' : ''; ?>"
-                         data-tab-content
+                         data-tab-content="<?php echo esc_attr($key); ?>"
                          data-active_variant="<?php echo esc_attr($currentActiveVariant); ?>"
-                         role="tabpanel">
+                         role="tabpanel"
+                         aria-labelledby="<?php echo esc_attr($paneIds[$key] . '-tab'); ?>">
                         <div 
                             class="fluent-cart-pricing-table-variants-iterator" 
                             role="list"

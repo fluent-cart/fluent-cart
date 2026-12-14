@@ -1,0 +1,36 @@
+.fct-customer-filter-tabs {
+  @apply relative flex flex-wrap items-center gap-1;
+}
+
+// Physical left/top: the pill is placed by measured x/y, in RTL too.
+.fct-customer-filter-tabs-pill {
+  @apply absolute left-0 top-0 rounded-sm pointer-events-none bg-[var(--fct-customer-dashboard-soft-hover-bg,#F0F0F1)];
+
+  .is-animated > & {
+    transition: transform 250ms cubic-bezier(0.4, 0, 0.2, 1), width 250ms cubic-bezier(0.4, 0, 0.2, 1), height 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .is-animated > & {
+      transition: none;
+    }
+  }
+}
+
+// Two classes so theme `button` rules (Astra) don't add a border or shadow.
+.fct-customer-filter-tabs .fct-customer-filter-tab {
+  @apply relative m-0 px-3 py-1.5 rounded-sm border-0 shadow-none bg-transparent cursor-pointer text-sm font-medium leading-5 transition duration-100 text-[var(--fct-customer-dashboard-text-color,#565865)] hover:bg-transparent hover:text-[var(--fct-customer-dashboard-primary-text-color,#2F3448)];
+
+  &:focus-visible {
+    @apply outline-2 outline-offset-2 outline-solid outline-[color:var(--fct-customer-dashboard-primary-text-color,#2F3448)];
+  }
+
+  &.is-active {
+    @apply text-[var(--fct-customer-dashboard-primary-text-color,#2F3448)];
+  }
+}
+
+// Until the pill is measured, the active tab paints its own background.
+.fct-customer-filter-tabs:not(.has-pill) .fct-customer-filter-tab.is-active {
+  @apply bg-[var(--fct-customer-dashboard-soft-hover-bg,#F0F0F1)];
+}

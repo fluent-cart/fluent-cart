@@ -9,6 +9,7 @@ use FluentCart\App\Modules\FluentPlayer\ProductVideoSettings;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Http\Rules\RequiredWhenRule;
 use FluentCart\Framework\Foundation\RequestGuard;
+use FluentCart\Database\Migrations\ProductVariationMigrator;
 use FluentCart\Framework\Support\Arr;
 
 class ProductUpdateRequest extends RequestGuard
@@ -48,6 +49,11 @@ class ProductUpdateRequest extends RequestGuard
                 foreach ($subscriptionFields as $field) {
                     unset($data['variants'][$index]['other_info'][$field]);
                 }
+            }
+
+            // A null type means no type was sent; unset it so the stored value stays.
+            if (is_array($variant) && Arr::get($variant, 'fulfillment_type', '') === null) {
+                unset($data['variants'][$index]['fulfillment_type']);
             }
         }
 
@@ -285,7 +291,7 @@ class ProductUpdateRequest extends RequestGuard
         if (!$hasDetail && !$hasVariants) {
             $rules = [];
             if (isset($data['post_title'])) {
-                $rules['post_title'] = 'sanitizeText|maxLength:200';
+                $rules['post_title'] = 'sanitizeText|' . ProductVariationMigrator::titleLengthRule();
             }
             if (isset($data['post_excerpt'])) {
                 $rules['post_excerpt'] = ['nullable', 'string'];
@@ -308,7 +314,7 @@ class ProductUpdateRequest extends RequestGuard
 
         $variationType = Arr::get($data, 'detail.variation_type', 'simple');
         $rules = [
-            'post_title'                          => 'required|sanitizeText|maxLength:200',
+            'post_title'                          => 'required|sanitizeText|' . ProductVariationMigrator::titleLengthRule(),
             'post_excerpt'                        => [
                 'nullable',
                 'string',
@@ -356,8 +362,12 @@ class ProductUpdateRequest extends RequestGuard
             'product_terms.*.*'                   => 'nullable|numeric',
 
             // 'variants' => 'required_if:post_status,publish,future',
-            'variants.*.variation_title'          => 'required|sanitizeText|maxLength:200',
+            'variants.*.variation_title'          => 'required|sanitizeText|' . ProductVariationMigrator::titleLengthRule(),
             'variants.*.fulfillment_type'         => ['sanitizeText', function ($attribute, $value) {
+                // Omitted: the stored value stays.
+                if ($value === null) {
+                    return null;
+                }
                 if (!in_array($value, ['physical', 'digital'])) {
                     return __('Invalid fulfillment type.', 'fluent-cart');
                 }
@@ -537,12 +547,12 @@ class ProductUpdateRequest extends RequestGuard
     {
         $messages = [
             'post_title.required'                 => esc_html__('Title is required.', 'fluent-cart'),
-            'post_title.max'                      => esc_html__('Title may not be greater than 200 characters.', 'fluent-cart'),
+            'post_title.max'                      => esc_html__('Title may not be greater than 255 characters.', 'fluent-cart'),
             'detail.fulfillment_type.required'    => esc_html__('Fulfilment Type is required.', 'fluent-cart'),
             'detail.variation_type.required'      => esc_html__('Variation Type is required.', 'fluent-cart'),
             'variants.required_if'                => esc_html__('Pricing is required when status is publish or scheduled.', 'fluent-cart'),
             'variants.*.variation_title.required' => esc_html__('Title is required.', 'fluent-cart'),
-            'variants.*.variation_title.max'      => esc_html__('Title may not be greater than 200 characters.', 'fluent-cart'),
+            'variants.*.variation_title.max'      => esc_html__('Title may not be greater than 255 characters.', 'fluent-cart'),
             'variants.*.item_price.required'      => esc_html__('Price is required.', 'fluent-cart'),
             'variants.*.item_price.numeric'       => esc_html__('Price must be a number.', 'fluent-cart'),
             'variants.*.item_price.min'           => esc_html__('Price must be a positive number greater than 0.', 'fluent-cart'),

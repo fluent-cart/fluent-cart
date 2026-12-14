@@ -18,6 +18,10 @@ class CheckoutFieldsController extends Controller
                 'billing_address'  => CheckoutFieldsSchema::getAddressFieldOrder('billing_address'),
                 'shipping_address' => CheckoutFieldsSchema::getAddressFieldOrder('shipping_address'),
             ],
+            'section_order' => CheckoutFieldsSchema::getSectionOrder(),
+            // Custom cards an add-on stores (fluent_cart/checkout/custom_sections), so the page can list them.
+            'custom_sections' => CheckoutFieldsSchema::getCustomSections(),
+            'field_order'     => CheckoutFieldsSchema::getFieldOrders(),
         ];
     }
 
@@ -48,6 +52,12 @@ class CheckoutFieldsController extends Controller
 
         fluent_cart_update_option('_fc_checkout_fields', $settings);
 
+        // Field order inside the cards; add-on fields are saved before this request, so their names are known.
+        $fieldOrder = $request->get('field_order');
+        if (is_array($fieldOrder)) {
+            update_option(CheckoutFieldsSchema::FIELD_ORDER_KEY, CheckoutFieldsSchema::mergeFieldOrder(CheckoutFieldsSchema::sanitizeFieldOrder($fieldOrder)));
+        }
+
         return [
             'message' => __('Checkout fields has been updated successfully.', 'fluent-cart'),
         ];
@@ -56,6 +66,17 @@ class CheckoutFieldsController extends Controller
     public function saveFieldOrder(Request $request)
     {
         $section = sanitize_key($request->get('section', ''));
+        // 'section' is the card order: which checkout section comes first.
+        if ($section === 'section') {
+            $order = CheckoutFieldsSchema::mergeSectionOrder($request->get('order', []));
+            update_option(CheckoutFieldsSchema::addressFieldOrderKey('section'), $order);
+
+            return [
+                'message' => __('Card order has been saved.', 'fluent-cart'),
+                'order'   => $order,
+            ];
+        }
+
         if (!in_array($section, ['billing_address', 'shipping_address'], true)) {
             return $this->sendError([
                 'message' => __('Invalid address section.', 'fluent-cart'),

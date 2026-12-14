@@ -96,8 +96,8 @@
 - [x] 59. `calculateDiscountPercent()` for fixed coupon with amount >= total returns 100.0 (caps at item total)
 - [x] 60. `calculateDiscountPercent()` for percentage coupon returns the coupon amount clamped to [0, 100]
 - [ ] 61. `applyDiscountToItems()` distributes discount proportionally across items based on remaining total after existing discounts
-- [ ] 62. `applyDiscountToItems()` for subscription items without trial_days applies recurring discount when coupon.isRecurringDiscount()
-- [ ] 63. `applyDiscountToItems()` for subscription items with trial_days > 0 does NOT apply recurring discount
+- [ ] 62. `applyDiscountToItems()` for subscription items applies recurring discount when coupon.isRecurringDiscount(), with or without trial_days
+- [x] 63. A trial with no signup fee (nothing due today) accepts a recurring coupon, which discounts each renewal; a first-payment-only coupon is rejected with `trial_nothing_due`
 - [ ] 64. `correctFixedCouponRounding()` adds remaining cents when rounding left discount short of coupon amount
 - [ ] 65. `correctFixedCouponRounding()` removes excess cents when rounding exceeded coupon amount
 - [x] 66. `updateItemTotals()` sets discount_total = manual_discount + coupon_discount and line_total = subtotal - discount_total (clamped to 0)

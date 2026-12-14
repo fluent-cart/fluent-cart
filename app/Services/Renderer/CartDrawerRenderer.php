@@ -104,7 +104,7 @@ class CartDrawerRenderer
         ?>
 
         <div class="fct-cart-drawer-header">
-            <h5 class="title">
+            <h3 class="title">
                 <?php esc_html_e('Shopping Cart', 'fluent-cart'); ?>
                 <span>
                         &#40;
@@ -116,7 +116,7 @@ class CartDrawerRenderer
                         <?php esc_html_e('Items', 'fluent-cart'); ?>
                         &#41;
                     </span>
-            </h5>
+            </h3>
 
             <button data-fluent-cart-cart-collapse-button
                     class="fct-cart-drawer-close-button"

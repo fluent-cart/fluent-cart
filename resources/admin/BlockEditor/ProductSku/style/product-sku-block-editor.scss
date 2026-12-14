@@ -1,21 +1,15 @@
-@import "tailwindcss/theme.css" theme(reference inline);
-@config "./product-sku-block-editor.config.mjs";
-@import "tailwindcss/utilities.css" source(none);
-
-.fct-product-sku {
-    &__preview {
-        @apply inline-flex items-center gap-1.5 py-2 px-3 rounded-md bg-gray-25 border border-solid border-gray-outline;
+// The preview skips the block supports in its markup (they sit on the editor wrapper), so mirror the
+// storefront's "Text colour, font size and weight reach both parts" rules from that wrapper.
+.wp-block-fluent-cart-product-sku {
+    &.has-text-color {
+        .fct-product-sku__label { color: var(--fct-sku-label-color, inherit); }
+        .fct-product-sku__value { color: var(--fct-sku-value-color, inherit); }
     }
-
-    &__label {
-        @apply text-sm font-semibold text-system-dark;
+    &:is([class*="-font-size"], [style*="font-size:"]) {
+        .fct-product-sku__label { font-size: var(--fct-sku-label-size, inherit); }
+        .fct-product-sku__value { font-size: var(--fct-sku-value-size, inherit); }
     }
-
-    &__value {
-        @apply text-sm font-medium text-system-mid bg-white py-0.5 px-2 rounded leading-tight border border-solid border-gray-divider;
+    &[style*="font-weight:"] :is(.fct-product-sku__label, .fct-product-sku__value) {
+        font-weight: inherit;
     }
-}
-
-.fct-product-sku-info {
-    @apply py-1.5 px-3 rounded text-xs font-medium bg-gray-25 text-system-mid;
 }

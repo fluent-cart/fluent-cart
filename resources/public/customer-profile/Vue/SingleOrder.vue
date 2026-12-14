@@ -471,6 +471,24 @@
                 </div>
             </article>
 
+            <article v-if="order.custom_fields && order.custom_fields.length" class="fct-single-order-box" role="region" aria-labelledby="custom-fields-title">
+                <header class="fct-single-order-header">
+                    <h2 id="custom-fields-title" class="title">{{ $t('Additional Details') }}</h2>
+                </header>
+                <div class="fct-single-order-body">
+                    <dl class="fct-single-order-box-inner fct-order-custom-fields">
+                        <div
+                            v-for="(answer, index) in order.custom_fields"
+                            :key="index"
+                            :class="['fct-order-custom-fields__row', {'is-stacked': answer.type === 'textarea'}]"
+                        >
+                            <dt>{{ answer.label }}</dt>
+                            <dd>{{ answer.value }}</dd>
+                        </div>
+                    </dl>
+                </div>
+            </article>
+
             <div v-if="sectionParts.end_of_order" v-html="sectionParts.end_of_order"></div>
 
         </template>

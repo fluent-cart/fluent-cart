@@ -12,6 +12,7 @@ use FluentCart\App\Modules\Data\ProductDataSetup;
 use FluentCart\App\Modules\Templating\TemplateLoader;
 use FluentCart\App\Services\TemplateService;
 use FluentCart\App\Services\Renderer\ProductCardLayoutPresets;
+use FluentCart\App\Services\Renderer\RenderHelper;
 use FluentCart\App\Services\Renderer\ShopAppRenderer;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Pagination\CursorPaginator;
@@ -95,6 +96,9 @@ class InnerBlocks
                     // Only card containers set the current product; the Products root also holds filters.
                     'ancestor'        => $isCardElement ? array_merge($block['parent'] ?? [], ['fluent-cart/product-card']) : [],
                     'render_callback' => $block['callback'],
+                    // Callbacks render their own inner blocks and never read $content: a core pre-pass would
+                    // render them twice and take the plain ids. The spinner has no callback, so it keeps its saved HTML.
+                    'skip_inner_blocks' => is_callable($block['callback']),
                     'supports'        => Arr::get($block, 'supports', []),
                     'attributes'      => Arr::get($block, 'attributes', []),
                     'uses_context'    => Arr::get($block, 'uses_context', []),
@@ -540,7 +544,7 @@ class InnerBlocks
             foreach ($block->inner_blocks as $inner_block) {
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $instance->context['filter_renderer'] = $renderer;
                     $innerBlocksContent .= $instance->render();
                 }
@@ -592,7 +596,7 @@ class InnerBlocks
             foreach ($block->inner_blocks as $inner_block) {
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $innerBlocksContent .= $instance->render();
                 }
             }
@@ -699,7 +703,7 @@ class InnerBlocks
             foreach ($block->inner_blocks as $inner_block) {
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $innerBlocksContent .= $instance->render();
                 }
             }
@@ -747,7 +751,7 @@ class InnerBlocks
             foreach ($block->inner_blocks as $inner_block) {
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $innerBlocksContent .= $instance->render();
                 }
             }
@@ -765,7 +769,7 @@ class InnerBlocks
             foreach ($block->inner_blocks as $inner_block) {
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $innerBlocksContent .= $instance->render();
                 }
             }
@@ -847,7 +851,7 @@ class InnerBlocks
             foreach ($block->inner_blocks as $inner_block) {
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $innerBlocksContent .= $instance->render();
                 }
             }
@@ -972,7 +976,7 @@ class InnerBlocks
                 foreach ($block->inner_blocks as $inner_block) {
                     if (isset($inner_block->parsed_block)) {
                         $innerContext = array_merge($inner_block->context, $blockContext);
-                        $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                        $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                         $innerBlocksContent .= $instance->render();
                     }
                 }
@@ -1130,7 +1134,7 @@ class InnerBlocks
 
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $innerBlocksContent .= $instance->render();
                 }
 
@@ -1224,7 +1228,7 @@ class InnerBlocks
             foreach ($block->inner_blocks as $inner_block) {
                 if (isset($inner_block->parsed_block)) {
                     $innerContext = array_merge($inner_block->context, $blockContext);
-                    $instance = new \WP_Block($inner_block->parsed_block, $innerContext);
+                    $instance = RenderHelper::buildInnerBlock($inner_block->parsed_block, $block, $innerContext);
                     $innerBlocksContent .= $instance->render();
                 }
             }

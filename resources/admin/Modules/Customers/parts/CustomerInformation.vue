@@ -67,23 +67,29 @@
             </a>
             </div>
 
-            <template v-if="customer.unverified_email">
-              <el-tag type="warning" size="small" round :title="translate('The account changed its email without an inbox check.')">
+            <template v-if="customer.merge?.status !== 'pending' && (customer.unverified_email || customer.merge?.has_linked_duplicates || customer.merge?.has_recoverable_history)">
+              <el-tag v-if="customer.unverified_email" type="warning" size="small" round :title="translate('The account changed its email without an inbox check.')">
                 {{ translate('Email unverified') }}
+              </el-tag>
+              <el-tag v-else-if="customer.merge?.has_linked_duplicates" type="warning" size="small" round>
+                {{ translate('Multiple customer profiles') }}
+              </el-tag>
+              <el-tag v-else type="warning" size="small" round>
+                {{ translate('History needs recovery') }}
               </el-tag>
 
               <UserCan permission="customers/manage">
                 <fct-popover
                     confirm
                     :width="300"
-                    :confirm-button-text="translate('Mark verified')"
+                    :confirm-button-text="customer.unverified_email ? translate('Mark verified') : (customer.merge.has_linked_duplicates ? translate('Merge profiles') : translate('Recover history'))"
                     :cancel-button-text="translate('Cancel')"
-                    :title="translate('Customer_Confirmed_Person', customer.unverified_email)"
+                    :title="translate('Customer_Confirmed_Person', customer.unverified_email || customer.merge.account_email)"
                     @confirm="markEmailVerified"
                 >
                   <template #reference>
                     <fct-button link type="primary" size="small" :loading="verifyingEmail">
-                      {{ translate('Mark verified') }}
+                      {{ customer.unverified_email ? translate('Mark verified') : (customer.merge.has_linked_duplicates ? translate('Merge profiles') : translate('Recover history')) }}
                     </fct-button>
                   </template>
                 </fct-popover>

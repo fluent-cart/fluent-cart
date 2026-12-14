@@ -7,6 +7,7 @@ use FluentCart\App\Hooks\Handlers\BlockEditors\ProductReviewList\InnerBlocks\Inn
 use FluentCart\App\Modules\Templating\AssetLoader;
 use FluentCart\App\Services\Renderer\ProductReviewRenderer;
 use FluentCart\App\Services\Renderer\ReviewListRenderer;
+use FluentCart\App\Services\Renderer\RenderHelper;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\App\Vite;
 use FluentCart\Framework\Support\Arr;
@@ -600,15 +601,16 @@ class ProductReviewListBlockEditor extends BlockEditor
      */
     protected static function composedRowsRenderer(array $childBlocks, $block, array $listAttributes = [], bool $rowsOnly = false)
     {
-        $blockContext = $block instanceof \WP_Block ? $block->context : [];
-        $attributes = $block instanceof \WP_Block ? $block->attributes : $listAttributes;
+        $parent = $block instanceof \WP_Block ? $block : null;
+        $blockContext = $parent ? $block->context : [];
+        $attributes = $parent ? $block->attributes : $listAttributes;
 
         // The list's own attributes, under the names provideContext() gives
         // them — what WordPress would have handed the children itself, had it
         // been the one building them.
         $provided = static::providedContext((array) $attributes);
 
-        return function (array $reviews, array $listContext = []) use ($childBlocks, $blockContext, $provided, $rowsOnly) {
+        return function (array $reviews, array $listContext = []) use ($childBlocks, $parent, $blockContext, $provided, $rowsOnly) {
             // The page's reviews, handed to the children as block context —
             // the way ShopApp hands its blocks what they draw. Nothing to save
             // and restore: context belongs to the blocks built with it, so a
@@ -628,7 +630,7 @@ class ProductReviewListBlockEditor extends BlockEditor
 
             $html = '';
             foreach ($childBlocks as $parsedBlock) {
-                $html .= (new \WP_Block($parsedBlock, $context))->render();
+                $html .= RenderHelper::buildInnerBlock($parsedBlock, $parent, $context)->render();
             }
 
             InnerBlocks::endDrawnPass();

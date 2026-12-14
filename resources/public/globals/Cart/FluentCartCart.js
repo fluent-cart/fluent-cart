@@ -112,6 +112,9 @@ export default class FluentCartCart {
             document.querySelectorAll('[data-fluent-cart-hide-when-empty]').forEach(el => {
                 el.style.display = '';
             });
+            if (cartData.length) {
+                document.querySelectorAll('[data-fluent-cart-cart-expand-button]').forEach(el => el.classList.remove('is-hidden'));
+            }
 
             const distinctCount = this.#syncCartCounts(cartData);
             document.querySelectorAll('.fct-cart-badge-count').forEach(el => {

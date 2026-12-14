@@ -3,6 +3,7 @@
 namespace Tests\Integration\Services;
 
 use FluentCart\App\Services\Email\EmailPreviewService;
+use FluentCart\App\Services\TemplateService;
 use lucatume\WPBrowser\TestCase\WPTestCase;
 
 class EmailPreviewServiceTest extends WPTestCase
@@ -118,5 +119,30 @@ class EmailPreviewServiceTest extends WPTestCase
         $this->assertEqualsWithDelta(2 * 86400, $dueAt - $now, 60);
         $this->assertEqualsWithDelta(30 * 86400, $billing - $now, 60);
         $this->assertEqualsWithDelta(3 * 86400, $trialEnd - $now, 60);
+    }
+
+    public function buyerGreetingTemplates(): array
+    {
+        return [
+            'placed'    => ['order.placed.customer'],
+            'paid'      => ['order.paid.customer'],
+            'shipped'   => ['order.shipped.customer'],
+            'shipment'  => ['order.shipment.customer'],
+            'delivered' => ['order.delivered.customer'],
+            'refunded'  => ['order.refunded.customer'],
+        ];
+    }
+
+    /**
+     * The preview hands templates a stand-in order, so it must support every order
+     * method the default templates call.
+     *
+     * @dataProvider buyerGreetingTemplates
+     */
+    public function test_order_templates_render_the_buyer_greeting_with_preview_data(string $template): void
+    {
+        $html = TemplateService::getTemplateByPathName($template, (new EmailPreviewService())->getPreviewData($template));
+
+        $this->assertStringContainsString('Hello John Doe,', $html, $template . ' preview must greet the sample buyer');
     }
 }

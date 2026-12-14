@@ -2853,6 +2853,15 @@ body.fluent-cart-custom:not(.fluent-cart-no-colors) {
     }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    .fct-review-form-modal-overlay,
+    .fct-review-form-modal,
+    .fct-review-drawer-overlay,
+    .fct-review-drawer {
+        transition: none;
+    }
+}
+
 /* ─── Standalone container ──────────────────────────────────
    The form printed straight onto the page: no trigger, no
    overlay. Works with either layout — a stepped card walks the

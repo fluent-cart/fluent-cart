@@ -1,18 +1,20 @@
+import {tabForKey} from "../../globals/utils/tabKeys.js";
+
+// A pane's id is unique per copy on the page; data-tab-content holds its tab key (older markup: the id).
+const paneKey = pane => pane.getAttribute('data-tab-content') || pane.getAttribute('id');
+
 export default class FluentCartSingleProductPriceTab {
     #tabButtons;
     #container;
-    #itemPrice;
-    #paymentType;
-    #quantity;
-    #addToCartBtn;
+    // Hidden on a tab switch; every copy, as a section can hold several of each block.
+    #hiddenOnSwitch;
 
     constructor(container) {
         this.#container = container;
         this.#tabButtons = this.#container.querySelectorAll('[data-tab]');
-        this.#itemPrice = this.#container.querySelector('[data-fluent-cart-product-item-price]');
-        this.#paymentType = this.#container.querySelector('[data-fluent-cart-product-payment-type]');
-        this.#quantity = this.#container.querySelector('[data-fluent-cart-product-quantity-container]');
-        this.#addToCartBtn = this.#container.querySelector('[data-fluent-cart-add-to-cart-button]');
+        this.#hiddenOnSwitch = this.#container.querySelectorAll(
+            '[data-fluent-cart-product-item-price], [data-fluent-cart-product-payment-type], [data-fluent-cart-product-quantity-container], [data-fluent-cart-add-to-cart-button]'
+        );
     }
 
     init() {
@@ -27,117 +29,54 @@ export default class FluentCartSingleProductPriceTab {
             });
 
             button.addEventListener('keydown', (event) => {
-                const tabs = Array.from(this.#tabButtons);
-                const currentIndex = tabs.indexOf(button);
-                let targetIndex = -1;
-                let key = event.key;
-
-                // Left/right swap meaning on RTL pages.
-                if (getComputedStyle(button).direction === 'rtl' && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-                    key = key === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft';
-                }
-
-                switch (key) {
-                    case 'Enter':
-                    case ' ':
-                        event.preventDefault();
-                        this.#changeTab(button);
-                        return;
-                    case 'ArrowRight':
-                        event.preventDefault();
-                        targetIndex = (currentIndex + 1) % tabs.length;
-                        break;
-                    case 'ArrowLeft':
-                        event.preventDefault();
-                        targetIndex = (currentIndex - 1 + tabs.length) % tabs.length;
-                        break;
-                    case 'Home':
-                        event.preventDefault();
-                        targetIndex = 0;
-                        break;
-                    case 'End':
-                        event.preventDefault();
-                        targetIndex = tabs.length - 1;
-                        break;
-                    default:
-                        return;
-                }
-
-                if (targetIndex >= 0) {
-                    tabs[targetIndex].focus();
-                    this.#changeTab(tabs[targetIndex]);
+                const target = tabForKey(event, button);
+                if (target) {
+                    target.focus();
+                    this.#changeTab(target);
                 }
             });
         });
     }
 
+    /** Show the tab that holds variationButton, without picking that tab's default variant. */
     handleVariationChange(variationButton) {
-        const parentTabContainer = variationButton.closest('[data-tab-content]');
-
-        if (parentTabContainer) {
-            // console.log(parentTabContainer.id)
+        const pane = variationButton.closest('[data-tab-content]');
+        const tab = pane && Array.from(this.#tabButtons).find(button => button.dataset.tab === paneKey(pane));
+        if (tab && !tab.classList.contains('active')) {
+            this.#changeTab(tab, true);
         }
     }
 
     #initializeActiveBar() {
-        // Find the currently active tab button from the list of tab buttons
-        const activeTab = Array.from(this.#tabButtons).find(button =>
-            button.classList.contains('active')
-        );
-
-        // Check if an active tab button exists
-        if (activeTab) {
-            // Update the position and size of the active border based on the active tab button
-            this.#updateActiveBar(activeTab);
-        }
+        this.#tabButtons.forEach(button => {
+            if (button.classList.contains('active')) this.#updateActiveBar(button);
+        });
     }
 
     #changeTab(button, quite = false) {
-        if (this.#itemPrice) {
-            this.#itemPrice.classList.add('is-hidden');
-        }
+        this.#hiddenOnSwitch.forEach(element => element.classList.add('is-hidden'));
 
-        if (this.#paymentType) {
-            this.#paymentType.classList.add('is-hidden');
-        }
-
-        if (this.#quantity) {
-            this.#quantity.classList.add('is-hidden');
-        }
-        if (this.#addToCartBtn) {
-            this.#addToCartBtn.classList.add('is-hidden');
-        }
-
-        // Remove active class and update ARIA states for all tabs
+        // Every Variation Selector in the section prints these tabs; switch them all.
+        const activeTabId = button.dataset.tab;
         this.#tabButtons.forEach(tab => {
-            tab.classList.remove('active');
-            tab.setAttribute('aria-selected', 'false');
-            tab.setAttribute('tabindex', '-1');
+            const isActive = tab.dataset.tab === activeTabId;
+            tab.classList.toggle('active', isActive);
+            tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            tab.setAttribute('tabindex', isActive ? '0' : '-1');
+            if (isActive) this.#updateActiveBar(tab);
         });
 
-        // Hide all tab contents
-        const tabContents = this.#container.querySelectorAll('[data-tab-content]');
-        tabContents.forEach(content => {
+        let activeTab = null;
+        this.#container.querySelectorAll('[data-tab-content]').forEach(content => {
             content.classList.remove('active');
             content.style.display = 'none';
+            if (paneKey(content) === activeTabId) {
+                activeTab = activeTab || content;
+                content.classList.add('active');
+                this.#fadeIn(content, 400);
+            }
         });
 
-        // Add active class to the clicked tab and update ARIA
-        button.classList.add('active');
-        button.setAttribute('aria-selected', 'true');
-        button.setAttribute('tabindex', '0');
-
-        // Get the associated content and show it with animation
-        const activeTabId = button.dataset.tab;
-        const activeTab = this.#container.querySelector(`#${activeTabId}`);
-
-        if (activeTab) {
-            activeTab.classList.add('active');
-            this.#fadeIn(activeTab, 400);
-        }
-
-        // Update active border position and size
-        this.#updateActiveBar(button);
         let variationButton = activeTab?.querySelector(
             '[data-fluent-cart-product-variant][data-item-stock="in-stock"]'
         );
@@ -148,7 +87,7 @@ export default class FluentCartSingleProductPriceTab {
             );
         }
 
-        if (variationButton) {
+        if (variationButton && !quite) {
             variationButton.click();
         }
     }
@@ -174,8 +113,8 @@ export default class FluentCartSingleProductPriceTab {
     }
 
     #updateActiveBar(button) {
-        // Select the active border element
-        const activeBorder = this.#container.querySelector('[data-tab-active-bar]');
+        // The bar of this tab's own tab list.
+        const activeBorder = button.parentElement.querySelector('[data-tab-active-bar]');
 
         if (!activeBorder) return;
 

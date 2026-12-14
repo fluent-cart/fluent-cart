@@ -252,7 +252,6 @@ const deleteSavedView = async (viewId) => {
               repositionTabIndicator();
             }
           }"
-          class="w-[120px]"
           :class="{'active':selectedExtraTab}"
           popper-class="fct-fluid-tab-select"
           :options="Object.entries(tabsData.excludedTabs).map(([viewKey, viewLabel]) => ({

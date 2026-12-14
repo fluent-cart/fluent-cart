@@ -104,7 +104,7 @@ describe('Buy Section editor loading a saved product', () => {
         const cleanups = [];
         const lastDeps = [];
         let slot = 0;
-        const state = {insideParent: false};
+        const state = {insideParent: false, parentName: 'fluent-cart/product-info'};
 
         vi.doMock('@wordpress/api-fetch', () => ({default: apiFetchImpl}));
         vi.doMock('@wordpress/url', () => ({addQueryArgs: (url) => url}));
@@ -125,7 +125,8 @@ describe('Buy Section editor loading a saved product', () => {
         };
         globalThis.wp = {
             blocks: {registerBlockType: (name, settings) => { registered = settings; }},
-            blockEditor: {useBlockProps: () => ({}), store: 'core/block-editor'},
+            blockEditor: {useBlockProps: () => ({}), store: 'core/block-editor', BlockControls: passThrough, InspectorControls: passThrough, InnerBlocks: Object.assign(() => null, {ButtonBlockAppender: () => null, Content: () => null})},
+            components: {PanelBody: passThrough, Button: passThrough, ToolbarGroup: passThrough, ToolbarButton: passThrough, Notice: passThrough},
             element: {
                 createContext: React.createContext,
                 useContext: React.useContext,
@@ -140,7 +141,14 @@ describe('Buy Section editor loading a saved product', () => {
                 },
                 useEffect: (effect, deps) => { effects.push({effect, deps}); },
             },
-            data: {useSelect: () => state.insideParent},
+            // Inside a parent the canvas shows the empty layout; outside, one child.
+            data: {useSelect: (selector) => selector(() => ({
+                getBlockParents: () => (state.insideParent ? ['parent'] : []),
+                getBlockName: () => state.parentName,
+                getBlockCount: () => (state.insideParent ? 0 : 1),
+                getBlockAttributes: () => ({}),
+                getBlocks: () => (state.insideParent ? [] : [{name: 'fluent-cart/buy-now-button', innerBlocks: []}]),
+            }))},
         };
 
         // The provider Product Info, cards, loops and the carousel all use.
@@ -316,5 +324,15 @@ describe('Buy Section editor loading a saved product', () => {
         await editor.settle({...custom, provided: fullRecord});
 
         expect(editor.seen.markup).toContain('Large Size');
+    });
+
+    it('inside another Buy Section it shows only the notice', async () => {
+        const editor = await createEditor(() => Promise.resolve({}));
+        editor.state.insideParent = true;
+        editor.state.parentName = 'fluent-cart/buy-section';
+
+        await editor.settle({...custom, provided: {ID: 77, post_title: 'Parent Product'}});
+
+        expect(editor.seen.markup).toBe('<div><p class="fct-admin-notice">A Buy Section cannot go inside another Buy Section.</p></div>');
     });
 });

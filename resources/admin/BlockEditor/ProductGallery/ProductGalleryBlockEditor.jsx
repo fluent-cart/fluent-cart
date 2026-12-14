@@ -4,13 +4,17 @@ import blocktranslate from "@/BlockEditor/BlockEditorTranslator";
 import apiFetch from "@wordpress/api-fetch";
 import {addQueryArgs} from "@wordpress/url";
 import InspectorSettings from "@/BlockEditor/ProductGallery/Components/InspectorSettings";
-import {useSingleProductData} from "@/BlockEditor/ShopApp/Context/SingleProductContext";
+import {useSingleProductData, SingleProductDataProvider} from "@/BlockEditor/ShopApp/Context/SingleProductContext";
+import {CONTENT, CONTROLS, GALLERY, firstChildLayout, isConfigured, keepInsertedBlock, seedAttributes} from "@/BlockEditor/ProductGallery/galleryLayout";
 import ProductGalleryPreview from "./ProductGallery.png";
 import safeProductId from '../Components/safeProductId.js';
 
-const {useBlockProps} = wp.blockEditor;
+const blockDefaults = (name) => Object.fromEntries(Object.entries(wp.blocks.getBlockType(name).attributes)
+    .map(([key, definition]) => [key, definition.default]));
+
+const {useBlockProps, InnerBlocks} = wp.blockEditor;
 const {registerBlockType} = wp.blocks;
-const {useEffect, useState} = wp.element;
+const {useEffect, useRef, useState} = wp.element;
 
 
 const blockEditorData = window.fluent_cart_product_gallery_data;
@@ -73,6 +77,10 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
         maxThumbnails: {
             type: 'string',
             default: ''
+        },
+        thumbnailMode: {
+            type: 'string',
+            default: 'all'
         }
     },
     edit: ({attributes, setAttributes, clientId}) => {
@@ -122,6 +130,53 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
             });
         }, [attributes.product_id, isInsideProductInfo]);
 
+        const innerBlocks = useSelect((select) => select(blockEditorStore).getBlocks(clientId), [clientId]);
+        const innerBlockNames = innerBlocks.map((block) => block.name);
+        const hasInnerBlocks = innerBlockNames.length > 0;
+
+        // The first Gallery Content or Controls brings the layout the saved settings drew, so the look does not change.
+        const previousCount = useRef(innerBlockNames.length);
+        useEffect(() => {
+            const wasEmpty = previousCount.current === 0;
+            previousCount.current = innerBlockNames.length;
+            const layout = wasEmpty ? firstChildLayout(attributes, innerBlockNames) : null;
+            if (!layout) return;
+            const {replaceInnerBlocks, __unstableMarkNextChangeAsNotPersistent} = wp.data.dispatch(blockEditorStore);
+            // One Undo step with the insert.
+            __unstableMarkNextChangeAsNotPersistent?.();
+            const inserted = innerBlocks[0];
+            replaceInnerBlocks(clientId, keepInsertedBlock(wp.blocks.createBlocksFromInnerBlocksTemplate(layout), inserted, blockDefaults(inserted.name)), false);
+        }, [innerBlockNames.length]);
+
+        // This gallery's Gallery Content / Controls at any depth, as a string so useSelect can compare it.
+        const childIds = useSelect((select) => {
+            const {getClientIdsOfDescendants, getBlockName, getBlockParentsByBlockName} = select(blockEditorStore);
+            return getClientIdsOfDescendants([clientId])
+                .filter((id) => [CONTENT, CONTROLS].includes(getBlockName(id))
+                    && getBlockParentsByBlockName(id, GALLERY, true)[0] === clientId)
+                .join(',');
+        }, [clientId]);
+
+        // A child inserted later takes the gallery's saved settings once; children already there are left alone.
+        const knownChildren = useRef(null);
+        useEffect(() => {
+            const ids = childIds ? childIds.split(',') : [];
+            const known = knownChildren.current;
+            knownChildren.current = new Set(ids);
+            if (!known) return;
+
+            const {getBlockName, getBlockAttributes} = wp.data.select(blockEditorStore);
+            const {updateBlockAttributes, __unstableMarkNextChangeAsNotPersistent} = wp.data.dispatch(blockEditorStore);
+            ids.filter((id) => !known.has(id)).forEach((id) => {
+                // A pasted or moved block keeps its own settings.
+                if (isConfigured(getBlockAttributes(id), blockDefaults(getBlockName(id)))) return;
+                const seed = seedAttributes(attributes, getBlockName(id), getBlockAttributes(id));
+                if (!seed) return;
+                // One Undo step with the insert.
+                __unstableMarkNextChangeAsNotPersistent?.();
+                updateBlockAttributes(id, seed);
+            });
+        }, [childIds]);
 
         return (
             <div {...blockProps}>
@@ -131,11 +186,12 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
                     selectedProduct={selectedProduct}
                     setSelectedProduct={setSelectedProduct}
                     isInsideProductInfo={isInsideProductInfo}
+                    hasInnerBlocks={hasInnerBlocks}
                 />
 
 
-                {selectedProduct?.ID ? (
-                    <div className="fct-product-gallery-wrapper">
+                {hasInnerBlocks ? null : selectedProduct?.ID ? (
+                    <div className="fct-product-gallery-wrapper fct-gallery-editor-preview">
                         <div className="fct-product-gallery-thumb">
                             <img src={selectedProduct?.detail?.featured_media?.url ?? placeholderImage} alt=""/>
                         </div>
@@ -162,11 +218,14 @@ registerBlockType(blockEditorData.slug + '/' + blockEditorData.name, {
                     </div>
                 )}
 
+                <SingleProductDataProvider value={{product: selectedProduct?.ID ? selectedProduct : null}}>
+                    {!hasInnerBlocks && <p className="fct-product-gallery-hint">{blocktranslate('Add blocks to build your own layout. Leave it empty to show the default layout.')}</p>}
+                    <InnerBlocks templateLock={false} renderAppender={InnerBlocks.ButtonBlockAppender}/>
+                </SingleProductDataProvider>
             </div>
         );
     },
 
-    save: function (props) {
-        return null;
-    },
+    // A saved gallery without inner blocks saves nothing, as before.
+    save: () => <InnerBlocks.Content/>,
 });

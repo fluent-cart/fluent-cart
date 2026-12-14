@@ -35,14 +35,37 @@
                                 </span>
                         <?php endif; ?>
 
-                        <?php if (!empty($subs->next_billing_date)) : ?>
+                        <?php if (!empty($subs->next_billing_date) && $subs->willRenew()) : ?>
                             <p style="font-size:12px;color:rgb(75,85,99);line-height:20px;margin: 3px 0 0 0;">
                                 <?php
+                                // A manual subscription renews only when the customer pays the invoice.
+                                if ($subs->isManual()) :
+                                    printf(
+                                        /* translators: %1$s is the due date and time of the next manual payment */
+                                        esc_html__('- Next payment due on %1$s', 'fluent-cart'),
+                                        esc_html(
+                                            \FluentCart\App\Services\DateTime\DateFormatter::format($subs->next_billing_date, true, $order)
+                                        )
+                                    );
+                                else :
                                 printf(
                                     /* translators: %s is the auto-renewal date and time */
                                     esc_html__('- Auto renews on %s', 'fluent-cart'),
                                     esc_html(
                                         \FluentCart\App\Services\DateTime\DateFormatter::format($subs->next_billing_date, true, $order)
+                                    )
+                                );
+                                endif;
+                                ?>
+                            </p>
+                        <?php elseif ($subs->accessValidUntil()) : ?>
+                            <p style="font-size:12px;color:rgb(75,85,99);line-height:20px;margin: 3px 0 0 0;">
+                                <?php
+                                printf(
+                                    /* translators: %1$s is the date the customer's access ends */
+                                    esc_html__('- Access valid until %1$s', 'fluent-cart'),
+                                    esc_html(
+                                        \FluentCart\App\Services\DateTime\DateFormatter::format($subs->accessValidUntil(), false, $order)
                                     )
                                 );
                                 ?>

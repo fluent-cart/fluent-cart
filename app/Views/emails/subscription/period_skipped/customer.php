@@ -13,9 +13,7 @@ $manageUrl = (new \FluentCart\Api\StoreSettings())->getCustomerProfilePage()
     ? \FluentCart\App\Services\URL::getCustomerDashboardUrl('subscription/' . $subscription->uuid)
     : '';
 
-$formattedResumeDate = $subscription->next_billing_date
-    ? \FluentCart\App\Services\DateTime\DateTime::gmtToTimezone($subscription->next_billing_date)->format(get_option('date_format'))
-    : '';
+$formattedResumeDate = \FluentCart\App\Services\DateTime\DateFormatter::format($subscription->next_billing_date, false, $order);
 ?>
 
 <div class="space_bottom_30">

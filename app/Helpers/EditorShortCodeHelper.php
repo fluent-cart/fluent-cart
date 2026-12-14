@@ -4,6 +4,8 @@ namespace FluentCart\App\Helpers;
 
 use FluentCart\Api\ModuleSettings;
 use FluentCart\App\App;
+use FluentCart\App\Services\CheckoutCustomFieldService;
+use FluentCart\Framework\Support\Arr;
 
 class EditorShortCodeHelper
 {
@@ -300,7 +302,35 @@ class EditorShortCodeHelper
             'license'      => static::getLicenseShortCodes(),
             'shipment'     => static::getShipmentShortCodes(),
         ];
+
+        $customFields = static::getCustomFieldShortCodes();
+        if ($customFields) {
+            $shortCodes['custom_fields'] = $customFields;
+        }
+
         return apply_filters('fluent_cart/editor_shortcodes', $shortCodes);
+    }
+
+    public static function getCustomFieldShortCodes(): array
+    {
+        $codes = [];
+        foreach (CheckoutCustomFieldService::getFields() as $field) {
+            // shortcut: file answers have no display yet; list them once uploads ship, as getEnabledFields() does.
+            if (Arr::get($field, 'type') === 'file') {
+                continue;
+            }
+            $codes['{{order.custom_field.' . $field['name'] . '}}'] = (string) (Arr::get($field, 'label') ?: $field['name']);
+        }
+
+        if (!$codes) {
+            return [];
+        }
+
+        return [
+            'title'      => __('Custom Fields', 'fluent-cart'),
+            'key'        => 'custom_fields',
+            'shortcodes' => array_merge(['{{order.custom_fields}}' => __('All Custom Field Answers', 'fluent-cart')], $codes),
+        ];
     }
 
 

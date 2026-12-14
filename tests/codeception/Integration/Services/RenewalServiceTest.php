@@ -10,6 +10,7 @@ use FluentCart\App\Modules\StoreManagedRenewal\Services\RenewalService;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionManagementMode;
 use FluentCart\App\Modules\Subscriptions\Services\SystemChargeService;
 use FluentCart\App\Modules\Subscriptions\Services\SubscriptionService;
+use FluentCart\App\Services\Payments\SubscriptionHelper;
 use Tests\Support\DatabaseTestCase;
 use Tests\Support\FakeSystemGateway;
 use Tests\Support\Factory\CustomerFactory;
@@ -96,6 +97,27 @@ class RenewalServiceTest extends DatabaseTestCase
         $this->assertSame('VAT-LEGACY-456', $invoice->getMeta('vat_tax_id'));
         $this->assertSame('Acme Inc.', $invoice->getMeta('business_info')['company_name']);
         $this->assertSame('SELLER-123', $invoice->getMeta('store_business_info')['seller_tax_id']);
+    }
+
+    public function test_create_renewal_invoice_copies_parent_custom_field_answers(): void
+    {
+        ['subscription' => $subscription, 'order' => $order] = $this->makeSubscriptionSetup([
+            'collection_method' => 'manual',
+            'billing_interval'  => 'daily',
+            'next_billing_date' => gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS),
+        ]);
+
+        $answers = [
+            'note'   => ['label' => 'Note', 'type' => 'text', 'value' => 'Leave at door'],
+            'ref'    => ['label' => 'Ref', 'type' => 'hidden', 'value' => 'partner-7'],
+            'upload' => ['label' => 'Upload', 'type' => 'file', 'value' => [['file' => 'cartA/upload/x-photo.png', 'name' => 'photo.png', 'size' => 1]]],
+        ];
+        $order->updateMeta('custom_fields_data', $answers);
+
+        $created = RenewalService::createRenewalOrders($subscription);
+
+        $this->assertFalse(is_wp_error($created));
+        $this->assertSame($answers, Order::query()->find($created[0]->id)->getMeta('custom_fields_data'));
     }
 
     public function test_process_due_subscriptions_ignores_non_ready_and_automatic_subscriptions(): void
@@ -651,6 +673,150 @@ class RenewalServiceTest extends DatabaseTestCase
         $this->assertSame(Status::ORDER_COMPLETED, $invoice->status);
         $this->assertEquals(1, $invoice->getMeta('renewal_processed'));
         $this->assertGreaterThan(strtotime($dueDate), strtotime(Subscription::query()->find($subscription->id)->next_billing_date));
+    }
+
+    public function test_a_due_zero_total_renewal_completes_once_and_advances_the_date(): void
+    {
+        ['subscription' => $subscription] = $this->makeSubscriptionSetup([
+            'collection_method' => 'manual',
+            'status'            => Status::SUBSCRIPTION_PAST_DUE,
+        ]);
+        $dueDate = gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS);
+        $invoice = $this->makeZeroTotalInvoice($subscription, $dueDate);
+        ['subscription' => $notDueSubscription] = $this->makeSubscriptionSetup(['collection_method' => 'manual']);
+        $notDue = $this->makeZeroTotalInvoice($notDueSubscription, gmdate('Y-m-d H:i:s', time() + 3 * DAY_IN_SECONDS));
+
+        $renewed = 0;
+        $countRenewed = function ($data) use (&$renewed, $invoice) {
+            if ((int) $data['order']->id === (int) $invoice->id) {
+                $renewed++;
+            }
+        };
+        add_action('fluent_cart/subscription_renewed', $countRenewed);
+        RenewalService::processNoChargeRenewals(100);
+        RenewalService::processNoChargeRenewals(100);
+        remove_action('fluent_cart/subscription_renewed', $countRenewed);
+
+        $invoice = Order::query()->find($invoice->id);
+        $this->assertSame(Status::PAYMENT_PAID, $invoice->payment_status);
+        $this->assertSame(Status::ORDER_COMPLETED, $invoice->status);
+        $transaction = OrderTransaction::query()->where('order_id', $invoice->id)->first();
+        $this->assertSame(Status::TRANSACTION_SUCCEEDED, $transaction->status);
+        $this->assertTrue($transaction->meta['no_charge_renewal']);
+        $this->assertSame(1, $renewed, 'the renewal-paid lifecycle runs once');
+
+        $subscription = Subscription::query()->find($subscription->id);
+        $this->assertSame(Status::SUBSCRIPTION_ACTIVE, $subscription->status);
+        $this->assertSame(
+            gmdate('Y-m-d H:i:s', SubscriptionHelper::addBillingInterval($dueDate, 'monthly', SubscriptionHelper::getBillingSchedule($subscription))),
+            $subscription->next_billing_date,
+            'a late zero-total invoice keeps the due-date cadence'
+        );
+        $this->assertSame(1, (int) $subscription->bill_count);
+        $this->assertSame(Status::PAYMENT_PENDING, Order::query()->find($notDue->id)->payment_status, 'not due yet');
+    }
+
+    public function test_a_zero_total_final_installment_completes_the_subscription(): void
+    {
+        ['subscription' => $subscription, 'order' => $parent] = $this->makeSubscriptionSetup([
+            'collection_method' => 'manual',
+            'status'            => Status::SUBSCRIPTION_ACTIVE,
+            'bill_times'        => 2,
+        ]);
+        $this->markPaid($parent, $subscription);
+        $invoice = $this->makeZeroTotalInvoice($subscription, gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS));
+
+        $this->assertTrue(RenewalService::completeNoChargeRenewal($invoice));
+
+        $subscription = Subscription::query()->find($subscription->id);
+        $this->assertSame(Status::SUBSCRIPTION_COMPLETED, $subscription->status);
+        $this->assertSame(2, (int) $subscription->bill_count);
+    }
+
+    public function test_a_zero_total_system_renewal_is_never_sent_to_the_gateway(): void
+    {
+        FakeSystemGateway::register();
+        ['subscription' => $subscription] = $this->makeSubscriptionSetup([
+            'collection_method'      => 'system',
+            'status'                 => Status::SUBSCRIPTION_ACTIVE,
+            'current_payment_method' => FakeSystemGateway::SLUG,
+        ]);
+        $invoice = $this->makeZeroTotalInvoice($subscription, gmdate('Y-m-d H:i:s', time() - 60), Status::PAYMENT_SCHEDULED);
+
+        (new SystemChargeService())->executeCharge($invoice->id, 1);
+        $chargeCalls = FakeSystemGateway::$chargeCalls;
+        FakeSystemGateway::remove();
+
+        $this->assertSame(0, $chargeCalls);
+        $this->assertSame(Status::PAYMENT_PAID, Order::query()->find($invoice->id)->payment_status);
+        $this->assertGreaterThan(time(), strtotime(Subscription::query()->find($subscription->id)->next_billing_date));
+    }
+
+    public function test_a_no_charge_renewal_cut_off_before_the_claim_is_finished_on_the_next_run(): void
+    {
+        ['subscription' => $subscription] = $this->makeSubscriptionSetup(['collection_method' => 'manual']);
+        $invoice = $this->makeZeroTotalInvoice($subscription, gmdate('Y-m-d H:i:s', time() - HOUR_IN_SECONDS));
+        OrderTransaction::query()->where('order_id', $invoice->id)->update([
+            'status' => Status::TRANSACTION_SUCCEEDED,
+            'meta'   => json_encode(['no_charge_renewal' => true]),
+        ]);
+
+        $this->assertTrue(RenewalService::completeNoChargeRenewal($invoice));
+        $this->assertSame(Status::PAYMENT_PAID, Order::query()->find($invoice->id)->payment_status);
+    }
+
+    public function test_a_zero_total_invoice_does_not_revive_an_expired_subscription(): void
+    {
+        ['subscription' => $subscription] = $this->makeSubscriptionSetup([
+            'collection_method' => 'manual',
+            'status'            => Status::SUBSCRIPTION_EXPIRED,
+        ]);
+        $invoice = $this->makeZeroTotalInvoice($subscription, gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS));
+
+        $this->assertFalse(RenewalService::completeNoChargeRenewal($invoice));
+        $this->assertSame(Status::PAYMENT_PENDING, Order::query()->find($invoice->id)->payment_status);
+        $this->assertSame(Status::SUBSCRIPTION_EXPIRED, Subscription::query()->find($subscription->id)->status);
+    }
+
+    public function test_the_overdue_sweep_never_marks_a_zero_total_invoice_past_due(): void
+    {
+        ['subscription' => $subscription] = $this->makeSubscriptionSetup([
+            'collection_method' => 'manual',
+            'status'            => Status::SUBSCRIPTION_ACTIVE,
+        ]);
+        $this->makeZeroTotalInvoice($subscription, gmdate('Y-m-d H:i:s', time() - DAY_IN_SECONDS));
+
+        $results = RenewalService::processOverdueRenewals(20);
+
+        $this->assertSame(0, $results['past_due']);
+        $this->assertSame(Status::SUBSCRIPTION_ACTIVE, Subscription::query()->find($subscription->id)->status);
+    }
+
+    private function makeZeroTotalInvoice(Subscription $subscription, string $dueDate, string $paymentStatus = Status::PAYMENT_PENDING): Order
+    {
+        $invoice = $this->orderFactory->create([
+            'customer_id'    => $subscription->customer_id,
+            'parent_id'      => $subscription->parent_order_id,
+            'type'           => Status::ORDER_TYPE_RENEWAL,
+            'status'         => Status::ORDER_ON_HOLD,
+            'payment_status' => $paymentStatus,
+            'payment_method' => $subscription->current_payment_method,
+            'total_amount'   => 0,
+            'total_paid'     => 0,
+        ]);
+        OrderTransaction::query()->create([
+            'order_id'         => $invoice->id,
+            'subscription_id'  => $subscription->id,
+            'order_type'       => Status::ORDER_TYPE_RENEWAL,
+            'transaction_type' => Status::TRANSACTION_TYPE_CHARGE,
+            'payment_method'   => $subscription->current_payment_method,
+            'status'           => Status::TRANSACTION_PENDING,
+            'total'            => 0,
+            'uuid'             => wp_generate_uuid4(),
+        ]);
+        $invoice->updateMeta('due_date', $dueDate);
+
+        return Order::query()->find($invoice->id);
     }
 
     private function markPaid(Order $order, Subscription $subscription): void

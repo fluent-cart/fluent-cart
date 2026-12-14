@@ -10,6 +10,7 @@ use FluentCart\App\Models\OrderTransaction;
 use FluentCart\App\Models\Subscription;
 use FluentCart\App\Modules\PaymentMethods\StripeGateway\SubscriptionsManager;
 use FluentCart\App\Modules\Subscriptions\Services\EarlyPaymentFeature;
+use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Services\OrderService;
 use FluentCart\Framework\Http\Request\Request;
 use FluentCart\Framework\Support\Arr;
@@ -50,13 +51,44 @@ class CustomerSubscriptionController extends BaseFrontendController
         }
 
 
-        // Query the Subscription model to retrieve subscriptions for the logged-in customer
-        // Include associated order and product data using 'with' for eager loading
-        // Sort the results by 'id' in descending order and fetch the data
+        // Allow-lists only: an unknown status lists every subscription. The sort field and
+        // direction fall back on their own: an unknown field is date, an unknown direction is DESC.
+        $status = (string)$request->getSafe('status', 'sanitize_text_field');
+        $sortColumns = ['date' => 'created_at', 'next_billing_date' => 'next_billing_date', 'amount' => 'recurring_total'];
+        $sortBy = (string)$request->getSafe('sort_by', 'sanitize_text_field');
+        $sortType = strtoupper((string)$request->getSafe('sort_type', 'sanitize_text_field'));
+        if (!isset($sortColumns[$sortBy])) {
+            $sortBy = 'date';
+        }
+        if (!in_array($sortType, ['ASC', 'DESC'], true)) {
+            $sortType = 'DESC';
+        }
+        $sortColumn = $sortColumns[$sortBy];
+
         $subscriptions = Subscription::visibleToCustomer()
             ->where('customer_id', $customer->id)
+            ->when(array_key_exists($status, Status::getSubscriptionStatuses()), function ($query) use ($status) {
+                $query->shownAs($status);
+            })
             ->with(['product'])
-            ->orderBy('id', 'desc')
+            // Plans that will not renew (Subscription::willRenew()) can keep a date; list them last both ways,
+            // with undated ones (NULL or the zero date the model reads as null).
+            ->when($sortBy === 'next_billing_date', function ($query) {
+                $query->orderByRaw(
+                    'CASE WHEN next_billing_date IS NULL OR next_billing_date <= ? OR status IN (?, ?, ?, ?) OR (status <> ? AND canceled_at > ?) THEN 1 ELSE 0 END',
+                    [
+                        '0000-00-00 00:00:00',
+                        Status::SUBSCRIPTION_CANCELED,
+                        Status::SUBSCRIPTION_PAUSED,
+                        Status::SUBSCRIPTION_EXPIRED,
+                        Status::SUBSCRIPTION_COMPLETED,
+                        Status::SUBSCRIPTION_PAST_DUE,
+                        DateTime::gmtNow()->format('Y-m-d H:i:s'),
+                    ]
+                );
+            })
+            ->orderBy($sortColumn, $sortType)
+            ->orderBy('id', $sortType)
             ->paginate($perPage, ['*'], 'page', $page);
 
 
@@ -113,6 +145,7 @@ class CustomerSubscriptionController extends BaseFrontendController
             'next_billing_date'         => $subscription->next_billing_date,
             'canceled_at'               => $subscription->canceled_at,
             'cancel_scheduled'          => $subscription->isCancelScheduled(),
+            'access_valid_until'        => $subscription->accessValidUntil(),
             'billing_info'              => $subscription->billingInfo,
             'current_payment_method'    => $subscription->current_payment_method,
             'payment_method'            => $subscription->payment_method,

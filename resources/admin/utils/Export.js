@@ -7,14 +7,26 @@ const formatHeader = (header) => {
         .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+// A cell starting with = + - @ (after any leading whitespace), tab or CR runs as a formula in a spreadsheet; a plain
+// number such as a refund's "-10.00" never does. Every writer here applies it, so callers cannot forget it.
+export const csvSafe = (value) => {
+    const text = value === null || value === undefined ? '' : String(value);
+
+    if (/^-?\d+(\.\d+)?$/.test(text)) {
+        return text;
+    }
+
+    return /^[\t\r]|^[\x00-\x20]*[=+\-@]/.test(text) ? "'" + text : text;
+};
+
 const csvCell = (value) => {
-    const text = String(value);
-    return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+    const text = csvSafe(value);
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
 }
 
 const convertToCSV = (data) => {
     const keys = Object.keys(data[0]);
-    const headers = keys.map(formatHeader);
+    const headers = keys.map((key) => csvCell(formatHeader(key)));
 
     const csvRows = [headers.join(",")];
 
@@ -29,7 +41,7 @@ const convertToCSV = (data) => {
 
             // Escape quotes & commas
             if (typeof val === "string") {
-                val = `"${val.replace(/"/g, '""')}"`;
+                val = `"${csvSafe(val).replace(/"/g, '""')}"`;
             }
 
             return val;
@@ -73,14 +85,6 @@ export const exportCSV = (data, filename = "export.csv") => {
         }
     });
 }
-
-// A value starting with = + - @ would run as a formula in a spreadsheet; use on any column holding text a visitor or
-// customer typed (UTM tags, city names, product names, refund reasons)
-export const csvSafe = (value) => {
-    const text = value === null || value === undefined ? '' : String(value);
-
-    return /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
-};
 
 /**
  * Export data to CSV using explicit column definitions.

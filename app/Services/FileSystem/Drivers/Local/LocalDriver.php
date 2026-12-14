@@ -55,6 +55,21 @@ class LocalDriver extends BaseDriver
     }
 
 
+    // Paid files are only served through the signed PHP download, never by a direct URL.
+    private function guardDirectory()
+    {
+        global $wp_filesystem;
+        $dir = $this->getDefaultDirPath();
+
+        if (!$wp_filesystem->exists($dir . '/.htaccess')) {
+            $wp_filesystem->put_contents($dir . '/.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n", FS_CHMOD_FILE);
+        }
+
+        if (!$wp_filesystem->exists($dir . '/index.php')) {
+            $wp_filesystem->put_contents($dir . '/index.php', "<?php\n// Silence is golden.\n", FS_CHMOD_FILE);
+        }
+    }
+
     public function listFiles(array $params = []): array
     {
         $filesArray = [];
@@ -143,8 +158,11 @@ class LocalDriver extends BaseDriver
             );
         }
 
-        // Generate unique filename
-        $uploadToFilePath = $uploadToFilePath . '__fluent-cart__.' . time() . '.' . $file->getClientOriginalExtension();
+        $this->guardDirectory();
+
+        // Random part, not time(), so the name can't be guessed where .htaccess is ignored (Nginx).
+        // Same length as a timestamp, so long names still fit the 185-char download row limit.
+        $uploadToFilePath = $uploadToFilePath . '__fluent-cart__.' . wp_generate_password(10, false) . '.' . $file->getClientOriginalExtension();
 
         // Define destination
         $destination = trailingslashit( $this->getDefaultDirPath() ) . $uploadToFilePath;

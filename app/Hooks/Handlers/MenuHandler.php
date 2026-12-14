@@ -262,7 +262,8 @@ class MenuHandler
             $capability = PermissionManager::ADMIN_CAP;
         }
 
-        if (!current_user_can($capability)) {
+        // The role meta is what REST trusts; a leftover cap without a shop role must not open the app.
+        if (!current_user_can($capability) || !PermissionManager::getUserPermissions()) {
             return;
         }
 
@@ -746,7 +747,7 @@ class MenuHandler
             'country_tax_titles'               => TaxModule::taxTitleLists(),
             'site_url'                         => site_url(),
             'store_logo'                       => (new \FluentCart\Api\StoreSettings())->get('store_logo.url', ''),
-            'modules_settings'                 => ModuleSettings::getAllSettings(),
+            'modules_settings'                 => ModuleSettings::getAdminAppSettings(),
             'purchase_fluent_cart_link'        => 'https://fluentcart.com/',
             'admin_notices'                    => apply_filters('fluent_cart/admin_notices', []),
             // POSTs data-backfills/run until done; endpoint requires manage_options

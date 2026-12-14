@@ -2,8 +2,6 @@
 
 namespace FluentCart\App\Services\Renderer;
 
-use FluentCart\App\CPT\FluentProducts;
-use FluentCart\App\Modules\Templating\TemplateActions;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Models\ProductReview;
@@ -321,11 +319,8 @@ class ProductReviewRenderer
      * Whether this product's reviews should be rendered.
      *
      * Reviews have to be enabled — the store switch and the product's own
-     * toggle. On a single product page the page's display switch applies as
-     * well, so turning it off clears the section however the page renders
-     * it. Elsewhere the switch does not apply: a review block on another page
-     * is a deliberate placement, which is how the relevant-products shortcode
-     * behaves too.
+     * toggle. "Show Reviews In Single Page" is not checked here: it hides only
+     * the section TemplateActions appends, never a placed block or shortcode.
      *
      * @return bool
      */
@@ -354,10 +349,8 @@ class ProductReviewRenderer
     }
 
     /**
-     * Whether the current page shows a product's reviews at all. The one
-     * policy for everything that speaks about reviews on a page — the list
-     * and the form here, the JSON-LD in ProductSchema — so none of them can
-     * name a review the page does not render.
+     * Whether a product takes reviews: the store switch and its own toggle.
+     * Builder add-ons ask this too, so a placed widget follows the same rule.
      *
      * @param int $postId
      */
@@ -365,15 +358,7 @@ class ProductReviewRenderer
     {
         // isReviewEnabledForProduct checks Enable Product Reviews — the module
         // switch in store settings — first, then the product's own toggle.
-        if (!ProductReviewService::isReviewEnabledForProduct($postId)) {
-            return false;
-        }
-
-        if (is_singular(FluentProducts::CPT_NAME)) {
-            return TemplateActions::shouldShowReviewsOnProductPage($postId);
-        }
-
-        return true;
+        return ProductReviewService::isReviewEnabledForProduct($postId);
     }
 
     public function render()

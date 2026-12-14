@@ -29,9 +29,9 @@ class ShippingMethodsRender
         <div class="fct_shipping_methods" id="shipping_methods" data-fluent-cart-checkout-page-shipping-methods-wrapper>
             <div class="fct_checkout_form_section" aria-describedby="<?php echo esc_attr($errorId); ?>">
                 <div class="fct_form_section_header">
-                    <h4 id="shipping-methods-title" class="fct_form_section_header_label">
+                    <h2 id="shipping-methods-title" class="fct_form_section_header_label">
                         <?php echo esc_html__('Shipping Options', 'fluent-cart') ?>
-                    </h4>
+                    </h2>
                 </div>
                 <div class="fct_form_section_body">
                     <?php $this->renderBody(); ?>

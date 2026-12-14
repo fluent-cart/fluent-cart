@@ -2,6 +2,7 @@
 
 namespace FluentCart\App\Hooks\Handlers\ShortCodes;
 
+use FluentCart\Api\ModuleSettings;
 use FluentCart\Api\StoreSettings;
 use FluentCart\App\App;
 use FluentCart\App\Helpers\Helper;
@@ -59,13 +60,17 @@ class PricingTableShortCode extends ShortCode
         $variantIds = explode(',', $variantIds);
         $variants = ProductVariation::query()
             ->whereIn('id', $variantIds)
-            ->with('product.licensesMeta')
-            ->get()
-            ->map(function (ProductVariation $productVariation) {
-                $productVariation = $productVariation->toArray();
-                $productVariation['price'] = $productVariation['formatted_total'];
-                return $productVariation;
-            });
+            ->with(['product.licensesMeta', 'product.detail'])
+            ->get();
+        $children = ModuleSettings::isActive('stock_management') ? ProductVariation::loadBundleChildren($variants) : null;
+        $variants = $variants->map(function (ProductVariation $productVariation) use ($children) {
+            $sells = $productVariation->product && $productVariation->product->stockAllowsSale($productVariation, $children);
+            $productVariation = $productVariation->toArray();
+            $productVariation['price'] = $productVariation['formatted_total'];
+            // The buttons read this: the stock checkout sells by, not the raw record.
+            $productVariation['stock_status'] = $sells ? Helper::IN_STOCK : Helper::OUT_OF_STOCK;
+            return $productVariation;
+        });
 
         $activeVariants = [];
         $activeVariantItems = array_filter(explode(',', Arr::get($shortcodeAttributes, 'active_variant', '')));

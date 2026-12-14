@@ -868,6 +868,20 @@ class Order extends Model
         return (string) Arr::get($orderTaxRate->meta ?? [], 'vat_reverse.name', '');
     }
 
+    /**
+     * The name typed for this order. A guest order can join an existing customer by
+     * email alone, so the customer's stored name must not be shown to the buyer.
+     */
+    public function getBuyerName(): string
+    {
+        $name = $this->billing_address ? trim((string) $this->billing_address->name) : '';
+        if ($name !== '') {
+            return $name;
+        }
+
+        return $this->customer ? (string) $this->customer->full_name : '';
+    }
+
     public function getTotalPaidAmount()
     {
         return $this->transactions()->where('status', Status::TRANSACTION_SUCCEEDED)->sum('total');

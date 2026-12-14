@@ -381,13 +381,13 @@ $variation($ordersId, 'table advanced filters', [
     'user_tz'          => 'UTC',
 ], 'resources/admin/utils/table-new/Table.js', 457);
 $declare($api, 564, 'orders/currencies');
-$orderDetailsId = $declare($api, 580, 'orders/{order_id}', ['needs' => 'order']);
+$orderDetailsId = $declare($api, 584, 'orders/{order_id}', ['needs' => 'order']);
 $variation($orderDetailsId, 'single order widgets relation', [
     'with' => ['widgets'],
 ], 'resources/admin/Modules/Orders/SingleOrder.vue', 1701, ['needs' => 'order']);
-$declare($api, 625, 'orders/{order}/transactions', ['needs' => 'order']);
-$declare($api, 633, 'orders/{id}/transactions/{transaction_id}', ['needs' => 'order_transaction']);
-$shippingMethodsId = $declare($api, 655, 'orders/shipping_methods', [
+$declare($api, 629, 'orders/{order}/transactions', ['needs' => 'order']);
+$declare($api, 637, 'orders/{id}/transactions/{transaction_id}', ['needs' => 'order_transaction']);
+$shippingMethodsId = $declare($api, 659, 'orders/shipping_methods', [
     'params' => ['country_code' => 'US', 'order_items' => []],
 ]);
 $variation($shippingMethodsId, 'country and state selection', [
@@ -395,19 +395,21 @@ $variation($shippingMethodsId, 'country and state selection', [
     'state'        => 'CA',
     'order_items'  => [],
 ], 'resources/admin/Modules/Orders/SingleOrder.vue', 1901);
-$declare($api, 663, 'orders/{order_id}/shipments', ['needs' => 'order']);
+$declare($api, 667, 'orders/{order_id}/shipments', ['needs' => 'order']);
 // 404 when the shipment has no stored label PDF.
-$declare($api, 733, 'orders/{order_id}/shipments/{shipment_id}/label', ['needs' => 'shipment', 'ok' => [200, 404]]);
-$renewalsId = $declare($api, 743, 'renewals', ['params' => ['page' => 1]]);
+$declare($api, 737, 'orders/{order_id}/shipments/{shipment_id}/label', ['needs' => 'shipment', 'ok' => [200, 404]]);
+// 404 unless the order has a checkout custom field upload at that field and index.
+$declare($api, 1123, 'orders/{order_id}/custom-field-file', ['needs' => 'order', 'params' => ['field' => 'upload', 'index' => 0], 'ok' => [200, 404]]);
+$renewalsId = $declare($api, 747, 'renewals', ['params' => ['page' => 1]]);
 $variation($renewalsId, 'payment, parent, and customer filters', [
     'payment_status' => 'pending',
     'parent_id'      => '{order_id}',
     'customer_id'    => 0,
 ], 'app/Http/Controllers/RenewalController.php', 27, ['needs' => 'order']);
-$declare($api, 747, 'renewals/{id}', ['needs' => 'renewal']);
-$declare($api, 761, 'labels');
+$declare($api, 751, 'renewals/{id}', ['needs' => 'renewal']);
+$declare($api, 765, 'labels');
 
-$customersId = $declare($api, 773, 'customers', [
+$customersId = $declare($api, 777, 'customers', [
     'params' => [
         'per_page'    => 10,
         'page'        => 1,
@@ -449,14 +451,14 @@ $variation($customersId, 'table advanced filters', [
     'advanced_filters' => '[[]]',
     'user_tz'          => 'UTC',
 ], 'resources/admin/utils/table-new/Table.js', 457);
-$declare($api, 781, 'customers/get-stats/{customer}', ['needs' => 'customer']);
-$declare($api, 785, 'customers/attachable-user');
-$customerDetailsId = $declare($api, 797, 'customers/{customerId}', ['needs' => 'customer']);
+$declare($api, 785, 'customers/get-stats/{customer}', ['needs' => 'customer']);
+$declare($api, 789, 'customers/attachable-user');
+$customerDetailsId = $declare($api, 801, 'customers/{customerId}', ['needs' => 'customer']);
 $variation($customerDetailsId, 'single customer relations', [
     'with' => ['shipping_address', 'billing_address', 'labels', 'subscriptions'],
 ], 'resources/admin/Modules/Customers/SingleCustomer.vue', 274, ['needs' => 'customer']);
-$declare($api, 801, 'customers/{customerId}/order', ['needs' => 'customer']);
-$customerOrdersId = $declare($api, 817, 'customers/{customerId}/orders', ['needs' => 'customer']);
+$declare($api, 805, 'customers/{customerId}/order', ['needs' => 'customer']);
+$customerOrdersId = $declare($api, 821, 'customers/{customerId}/orders', ['needs' => 'customer']);
 $variation($customerOrdersId, 'customer orders pagination/search/order', [
     'per_page'  => 10,
     'page'      => 1,
@@ -465,7 +467,7 @@ $variation($customerOrdersId, 'customer orders pagination/search/order', [
     'order_by'  => 'id',
     'order_type'=> 'DESC',
 ], 'resources/admin/Modules/Customers/SingleCustomer.vue', 307, ['needs' => 'customer']);
-$customerAddressId = $declare($api, 821, 'customers/{customerId}/address', ['needs' => 'customer']);
+$customerAddressId = $declare($api, 825, 'customers/{customerId}/address', ['needs' => 'customer']);
 $variation($customerAddressId, 'billing address type', [
     'type' => 'billing',
 ], 'resources/admin/Modules/Customers/Modals/AddOrEditAddressModal.vue', 296, ['needs' => 'customer']);
@@ -473,16 +475,16 @@ $variation($customerAddressId, 'shipping address type', [
     'type' => 'shipping',
 ], 'resources/admin/Modules/Customers/Modals/ManageOrderAddressModal.vue', 199, ['needs' => 'customer']);
 
-$declare($api, 854, 'onboarding');
-$declare($api, 861, 'email-notification');
-$declare($api, 862, 'email-notification/get-short-codes');
-$declare($api, 863, 'email-notification/get-settings');
-$declare($api, 865, 'email-notification/reminders');
-$declare($api, 867, 'email-notification/digest-settings');
-$declare($api, 873, 'email-notification/{notification}', ['needs' => 'notification']);
-$declare($api, 879, 'templates/print-templates');
-$declare($api, 885, 'coupons/listCoupons');
-$couponsId = $declare($api, 889, 'coupons', [
+$declare($api, 858, 'onboarding');
+$declare($api, 865, 'email-notification');
+$declare($api, 866, 'email-notification/get-short-codes');
+$declare($api, 867, 'email-notification/get-settings');
+$declare($api, 869, 'email-notification/reminders');
+$declare($api, 871, 'email-notification/digest-settings');
+$declare($api, 877, 'email-notification/{notification}', ['needs' => 'notification']);
+$declare($api, 883, 'templates/print-templates');
+$declare($api, 889, 'coupons/listCoupons');
+$couponsId = $declare($api, 893, 'coupons', [
     'params' => [
         'per_page'    => 10,
         'page'        => 1,
@@ -522,9 +524,9 @@ $variation($couponsId, 'table code search and expiry ordering', [
     'search'      => '__fc_smoke__',
     'user_tz'     => 'UTC',
 ], 'resources/admin/utils/table-new/Table.js', 457);
-$declare($api, 892, 'coupons/getSettings');
-$declare($api, 895, 'coupons/{id}', ['needs' => 'coupon']);
-$filesId = $declare($api, 929, 'files', [
+$declare($api, 896, 'coupons/getSettings');
+$declare($api, 899, 'coupons/{id}', ['needs' => 'coupon']);
+$filesId = $declare($api, 933, 'files', [
     'needs'  => 'local_storage',
     'params' => ['driver' => '{driver}', 'search' => ''],
 ]);
@@ -534,17 +536,17 @@ $variation($filesId, 'storage file search', [
 ], 'resources/admin/Bits/Components/DownloadableFileSelector/StorageDriverModel.js', 110, [
     'needs' => 'local_storage',
 ]);
-$declare($api, 931, 'files/bucket-list', [
+$declare($api, 935, 'files/bucket-list', [
     'needs'  => 'local_storage',
     'params' => ['driver' => '{driver}'],
 ]);
-$declare($api, 942, 'app/init');
-$declare($api, 943, 'app/attachments', [
+$declare($api, 946, 'app/init');
+$declare($api, 947, 'app/attachments', [
     'ok' => [200, 423],
     'empty_response' => ['status' => 422, 'message' => 'No Images Found'],
 ]);
 
-$activityId = $declare($api, 948, 'activity', [
+$activityId = $declare($api, 952, 'activity', [
     'params' => [
         'per_page'    => 10,
         'page'        => 1,
@@ -579,7 +581,7 @@ $variation($activityId, 'table content search and date ordering', [
     'user_tz'     => 'UTC',
 ], 'resources/admin/utils/table-new/Table.js', 457);
 
-$taxesId = $declare($api, 954, 'taxes', [
+$taxesId = $declare($api, 958, 'taxes', [
     'params' => [
         'per_page'    => 10,
         'page'        => 1,
@@ -620,21 +622,21 @@ $variation($taxesId, 'table country ordering and advanced filter', [
     'user_tz'          => 'UTC',
 ], 'resources/admin/utils/table-new/Table.js', 457);
 
-$declare($api, 959, 'address-info/countries');
-$countryInfoId = $declare($api, 960, 'address-info/get-country-info', [
+$declare($api, 963, 'address-info/countries');
+$countryInfoId = $declare($api, 964, 'address-info/get-country-info', [
     'params' => ['country_code' => 'US'],
 ]);
 $variation($countryInfoId, 'store/customer address country selection', [
     'country_code' => 'GB',
 ], 'resources/admin/Bits/Components/Address/AddressComponent.vue', 55);
-$declare($api, 966, 'products/{product_id}/integrations/{integration_name}/settings', [
+$declare($api, 970, 'products/{product_id}/integrations/{integration_name}/settings', [
     'needs'    => 'product_integration',
     'requires' => 'pro',
 ]);
-$declare($api, 982, 'products/{productId}/integrations', ['needs' => 'product']);
-$declare($api, 992, 'tax/classes');
-$declare($api, 1003, 'tax/rates');
-$taxCountryRatesId = $declare($api, 1006, 'tax/rates/country/rates/{country_code}', [
+$declare($api, 986, 'products/{productId}/integrations', ['needs' => 'product']);
+$declare($api, 996, 'tax/classes');
+$declare($api, 1007, 'tax/rates');
+$taxCountryRatesId = $declare($api, 1010, 'tax/rates/country/rates/{country_code}', [
     'route' => 'tax/rates/country/rates/US',
 ]);
 $variation($taxCountryRatesId, 'tax class rate selection', [
@@ -642,17 +644,17 @@ $variation($taxCountryRatesId, 'tax class rate selection', [
 ], 'resources/admin/Modules/Tax/Components/EUVatTaxOverrideModal.vue', 137, [
     'route' => 'tax/rates/country/rates/US',
 ]);
-$declare($api, 1027, 'tax/country-tax-id/{country_code}', [
+$declare($api, 1031, 'tax/country-tax-id/{country_code}', [
     'route' => 'tax/country-tax-id/US',
 ]);
-$declare($api, 1035, 'tax/product-overrides/{country_code}', [
+$declare($api, 1039, 'tax/product-overrides/{country_code}', [
     'route' => 'tax/product-overrides/US',
 ]);
-$declare($api, 1048, 'tax/configuration/rates');
-$declare($api, 1054, 'tax/configuration/settings');
-$declare($api, 1066, 'tax/configuration/settings/eu-vat/product-overrides');
-$declare($api, 1069, 'tax/configuration/settings/eu-vat/oss-rates');
-$declare($api, 1078, 'checkout-fields/get-fields');
+$declare($api, 1052, 'tax/configuration/rates');
+$declare($api, 1058, 'tax/configuration/settings');
+$declare($api, 1070, 'tax/configuration/settings/eu-vat/product-overrides');
+$declare($api, 1073, 'tax/configuration/settings/eu-vat/oss-rates');
+$declare($api, 1082, 'checkout-fields/get-fields');
 
 $reports = 'app/Http/Routes/reports.php';
 $reportParams = [
@@ -811,7 +813,7 @@ $declare($advance, 25, 'forms/search_options', [
     'params' => ['search_by' => '__fc_smoke__', 'search_for' => 'store_country'],
 ]);
 
-$declare($api, 1088, 'reviews/stats');
+$declare($api, 1092, 'reviews/stats');
 
 $frontend = 'app/Http/Routes/frontend_routes.php';
 $publicProductsId = $declare($frontend, 21, 'public/products', [
@@ -920,7 +922,15 @@ $downloadsId = $declare($frontend, 65, 'customer-profile/downloads', [
 $variation($downloadsId, 'download pagination', [
     'per_page' => 5,
     'page'     => 2,
-], 'resources/public/customer-profile/Vue/Downloads.vue', 86, [
+], 'resources/public/customer-profile/Vue/Downloads.vue', 134, [
+    'auth'  => 'customer',
+    'needs' => 'customer_context',
+]);
+$variation($downloadsId, 'downloads search', [
+    'per_page' => 10,
+    'page'     => 1,
+    'search'   => '__fc_smoke__',
+], 'resources/public/customer-profile/Vue/Downloads.vue', 134, [
     'auth'  => 'customer',
     'needs' => 'customer_context',
 ]);

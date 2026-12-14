@@ -13,6 +13,9 @@ import AddressService from "./AddressService";
 import DataWatcher from "./DataWatcher";
 import CheckoutUIService from "./CheckoutUIService";
 import TaxService from "./TaxService";
+import NiceSelect from "../components/select/NiceSelect";
+import {applyFieldConditions, clearCustomFieldError} from "./customFieldConditions";
+import {initFileFields} from "./customFieldFiles";
 
 import TurnstileHandler from './TurnstileHandler';
 
@@ -113,6 +116,14 @@ class FluentCartCheckoutHandler {
         this.#turnstileHandler = new TurnstileHandler(this);
 
         new AddressField(this).init();
+        this.initSearchableSelects();
+        // A re-rendered custom card brings new selects; ones already set up are skipped.
+        window.addEventListener('fluentCartFragmentsReplaced', () => this.initSearchableSelects());
+        CheckoutHelper.watchComposition();
+        // Conditions on another field's answer follow the typing, with no server round trip.
+        applyFieldConditions(this.form);
+        ['input', 'change'].forEach((name) => this.form.addEventListener(name, () => applyFieldConditions(this.form)));
+        initFileFields(this.form);
         new CouponService(this.form).init();
 
         if (!this.isAllDigital) {
@@ -246,6 +257,36 @@ class FluentCartCheckoutHandler {
                 error.remove();
                 container.appendChild(cloned);
             });
+        });
+    }
+
+    // Custom-field dropdowns marked searchable; the native select stays the form value.
+    initSearchableSelects() {
+        this.form.querySelectorAll('select[data-fct-searchable="yes"]').forEach((select) => {
+            if (select._niceSelect) {
+                return;
+            }
+            select.nextElementSibling?.classList?.contains('fct-nice-select') && select.nextElementSibling.remove();
+
+            const emptyOption = select.querySelector('option[value=""]');
+            // NiceSelect would list the empty option as a choice, so hand it the real options.
+            const data = Array.from(select.options)
+                .filter((option) => option.value !== '')
+                .map((option) => ({value: option.value, text: option.textContent.trim(), selected: option.defaultSelected}));
+            new NiceSelect(select, {
+                placeholder: emptyOption?.textContent.trim() || (select.getAttribute('aria-label') || '') + (select.required ? ' *' : ''),
+                // the chip list NiceSelect draws above a multi-select is unstyled here; the header shows the picks
+                showSelectedItems: false,
+                // an optional single select can go back to no answer
+                clearable: !select.required && !select.multiple,
+                data
+            });
+
+            // CSS can't see an empty multi-select, so the wrapper carries the state.
+            const wrapper = select.closest('[data-fct-field="select"]');
+            const syncEmpty = () => wrapper?.classList.toggle('fct-select-empty', Array.from(select.selectedOptions).every((option) => option.value === ''));
+            select.addEventListener('change', syncEmpty);
+            syncEmpty();
         });
     }
 
@@ -459,6 +500,7 @@ class FluentCartCheckoutHandler {
                     if (shippingErrors && typeof shippingErrors === 'object') {
                         showShippingMethodError(this.form, Object.values(shippingErrors)[0]);
                     }
+                    this.showCustomFieldErrors(data.errors);
                     new Toastify({
                         text: message,
                         className: "warning",
@@ -561,7 +603,53 @@ class FluentCartCheckoutHandler {
         return messages;
     }
 
+    // Custom fields sit outside #errorConfig, so each error goes right under its field.
+    showCustomFieldErrors(errors) {
+        Object.entries(errors).forEach(([name, fieldErrors]) => {
+            // The error key is the input name; multi-value inputs add `[]`.
+            // A file field may have no stored file yet, so its picker stands in.
+            const input = name.startsWith('custom_fields[') && this.form.querySelector(`[name="${CSS.escape(name)}"], [name="${CSS.escape(name + '[]')}"], [data-fct-file-input="${CSS.escape(name)}"]`);
+            const wrapper = input && input.closest('.fct_custom_field');
+            if (!wrapper || !fieldErrors || typeof fieldErrors !== 'object') return;
+
+            const errorEl = document.createElement('div');
+            errorEl.id = `${wrapper.id}_error`;
+            errorEl.className = 'fct_form_error show_error fct_custom_field_error';
+            errorEl.setAttribute('role', 'alert');
+            errorEl.dataset.fctCustomFieldError = name;
+            if (fieldErrors.required) {
+                // The page drops it when a live rule makes the field optional.
+                errorEl.dataset.fctRequiredError = '';
+            }
+            const message = document.createElement('span');
+            message.textContent = fieldErrors.required || Object.values(fieldErrors)[0];
+            errorEl.appendChild(message);
+
+            // Below the joined input group, so the error does not split its borders.
+            let anchor = wrapper.closest('.fct_checkout_input_group') || wrapper;
+            while (anchor.nextElementSibling?.matches('.fct_custom_field_error')) {
+                anchor = anchor.nextElementSibling;
+            }
+            anchor.after(errorEl);
+
+            wrapper.querySelectorAll('input, select, textarea').forEach(input => {
+                input.setAttribute('aria-invalid', 'true');
+                const describedBy = (input.getAttribute('aria-describedby') || '').split(' ').filter(Boolean);
+                input.setAttribute('aria-describedby', [...describedBy, errorEl.id].join(' '));
+            });
+        });
+    }
+
+    clearCustomFieldError(name) {
+        clearCustomFieldError(this.form, name);
+    }
+
     clearFieldError(fieldName) {
+        if (fieldName.startsWith('custom_fields[')) {
+            this.clearCustomFieldError(fieldName.replace(/\[\]$/, ''));
+            return;
+        }
+
         Object.entries(this.#errorConfig).forEach(([selector, fields]) => {
             if (!fields.includes(fieldName)) return;
 
@@ -595,7 +683,8 @@ class FluentCartCheckoutHandler {
         const handler = (e) => {
             const field = e.target;
             if (!field.name) return;
-            if (!field.value?.trim()) return;
+            // A cleared custom answer drops its error too; core fields keep theirs until refilled.
+            if (!field.value?.trim() && !field.name.startsWith('custom_fields[')) return;
 
             this.clearFieldError(field.name);
         };
@@ -648,7 +737,7 @@ class FluentCartCheckoutHandler {
         const addedKeys = new Set();
 
         for (const [key, value] of formData.entries()) {
-            if (!addedKeys.has(key)) {
+            if (key.endsWith('[]') || !addedKeys.has(key)) {
                 params.append(key, value);
                 addedKeys.add(key);
             }
@@ -743,6 +832,9 @@ class FluentCartCheckoutHandler {
     }
 
     removeValidationErrors() {
+        this.form.querySelectorAll('[data-fct-custom-field-error]').forEach(el => {
+            this.clearCustomFieldError(el.dataset.fctCustomFieldError);
+        });
         document.querySelectorAll("[data-fluent-cart-checkout-page-form-input-wrapper]").forEach(el => {
             el.classList.remove("has-error");
         });
@@ -847,9 +939,25 @@ class FluentCartCheckoutHandler {
     }
 
     handleCartItemsCollapse() {
+        const toggleItems = () => {
+            const wrapper = this.form.querySelector("[data-fluent-cart-checkout-page-cart-items-wrapper]");
+            wrapper.classList.toggle('box_closed');
+            CheckoutHelper.syncCartItemsState(wrapper);
+        };
+
         this.form.addEventListener('click', (e) => {
-            if (e.target.closest('[data-fluent-cart-checkout-cart-items-toggle]')) {
-                this.form.querySelector("[data-fluent-cart-checkout-page-cart-items-wrapper]").classList.toggle('box_closed');
+            const toggle = e.target.closest('[data-fluent-cart-checkout-cart-items-toggle]');
+            if (toggle) {
+                toggleItems();
+            }
+        });
+
+        // The toggle is a div with role="button", so the keys a <button> gets are added here
+        this.form.addEventListener('keydown', (e) => {
+            const toggle = e.target.closest('[data-fluent-cart-checkout-cart-items-toggle]');
+            if (toggle && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                toggleItems();
             }
         });
     }

@@ -159,6 +159,50 @@ class UpdateCustomerCest
     }
 
     /**
+     * "Admin can update a customer and keep the email, with the customer ID only in the URL."
+     */
+    public function updatingCustomerWithOwnEmailAndNoBodyIdSucceeds(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $email    = 'own-email-' . uniqid('', true) . '@example.test';
+        $customer = (new CustomerFactory())->create(['email' => $email, 'first_name' => 'Original']);
+
+        [$status, $body] = $I->put('/fluent-cart/v2/customers/' . (int) $customer->id, [
+            'full_name' => 'Live Bee',
+            'email'     => $email,
+        ]);
+
+        Assert::assertSame(200, $status, 'the customer\'s own email must not count as a duplicate. Body: ' . wp_json_encode($body));
+        $row = Customer::query()->find((int) $customer->id);
+        Assert::assertSame('Live', (string) $row->first_name, 'the update must be saved');
+        Assert::assertSame($email, (string) $row->email, 'the email must stay the same');
+    }
+
+    /**
+     * "Admin is rejected when a body ID that names another customer is used to take that customer's email."
+     */
+    public function bodyIdOfAnotherCustomerDoesNotBypassDuplicateEmailCheck(FunctionalTester $I): void
+    {
+        $I->loginAsSuperAdmin();
+        $factory  = new CustomerFactory();
+        $taken    = 'body-id-taken-' . uniqid('', true) . '@example.test';
+        $original = 'body-id-original-' . uniqid('', true) . '@example.test';
+        $other    = $factory->create(['email' => $taken, 'first_name' => 'Owner']);
+        $target   = $factory->create(['email' => $original, 'first_name' => 'Target']);
+
+        [$status, $body] = $I->put('/fluent-cart/v2/customers/' . (int) $target->id, [
+            'id'         => (int) $other->id,
+            'customerId' => (int) $other->id,
+            'full_name'  => 'Target Person',
+            'email'      => $taken,
+        ]);
+
+        Assert::assertSame(422, $status, 'the customer in the URL is the one being updated, so the email is a duplicate. Body: ' . wp_json_encode($body));
+        Assert::assertArrayHasKey('exist', (array) ($body['email'] ?? []), 'the rejection must come from the duplicate-email rule. Body: ' . wp_json_encode($body));
+        Assert::assertSame($original, (string) Customer::query()->find((int) $target->id)->email, 'the target customer\'s email must not change');
+    }
+
+    /**
      * Spec: Cases/Functional/customers.md [27]
      *   "Admin can update the labels assigned to a customer."
      */

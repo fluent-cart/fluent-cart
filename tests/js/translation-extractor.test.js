@@ -136,6 +136,14 @@ describe('generated PHP round-trips the string the JS runtime asks for', () => {
         expect(php).not.toContain('Skip');
     });
 
+    it('keeps the plain entry that _x() falls back to', () => {
+        // Without it, a string that gains a context loses the translation it already had.
+        const php = generate(dir, `<template><p>{{ _x('Customize', 'Order bump template') }}</p></template>`);
+
+        expect(php).toContain(`"Order bump template\\x04Customize" => _x('Customize', 'Order bump template', 'fluent-cart'),`);
+        expect(php).toContain(`'Customize' => __('Customize', 'fluent-cart'),`);
+    });
+
     it('extracts both halves of a pluralizeTranslate call with quotes intact', () => {
         const php = generate(dir, `<template><p>{{ pluralizeTranslate('%s item\\'s', '%s items"', count) }}</p></template>`);
 
@@ -158,5 +166,24 @@ describe('generated PHP round-trips the string the JS runtime asks for', () => {
         const {translations} = Helper.extractTranslations([file], makeTranslationRegex(), [], []);
 
         expect(Object.keys(translations)).toEqual(['Bundle Of']);
+    });
+});
+
+describe('generated translation maps', () => {
+    it('give every contextual entry the plain entry _x() falls back to', () => {
+        const mapsDir = new URL('../../app/Services/Translations/', import.meta.url);
+        const missing = [];
+
+        fs.readdirSync(mapsDir).filter(file => file.endsWith('-translation.php')).forEach(file => {
+            const php = fs.readFileSync(new URL(file, mapsDir), 'utf8');
+
+            for (const [, text] of php.matchAll(/^ {4}"[^"]*\\x04[^"]*" => _x\(('(?:[^'\\]|\\.)*'), /gm)) {
+                if (!php.includes(`\n    ${text} => __(${text}, 'fluent-cart'),`)) {
+                    missing.push(`${file}: ${text}`);
+                }
+            }
+        });
+
+        expect(missing).toEqual([]);
     });
 });

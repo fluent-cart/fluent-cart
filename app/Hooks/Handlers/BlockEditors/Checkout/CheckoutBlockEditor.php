@@ -170,9 +170,17 @@ class CheckoutBlockEditor extends BlockEditor
         // Inner blocks resolve their cart through CheckoutRenderContext rather
         // than each re-reading the device's cart, so a checkout rendering from
         // a cart supplied by the filter above stays coherent all the way down.
+        $innerTree = $block instanceof \WP_Block ? (array) Arr::get($block->parsed_block, 'innerBlocks', []) : [];
+
         return CheckoutRenderContext::rendering(
                 $cart,
-                ['surface' => 'checkout-block', 'attributes' => $shortCodeAttribute],
+                [
+                    'surface'          => 'checkout-block',
+                    'attributes'       => $shortCodeAttribute,
+                    'has_fields_block'      => self::hasFieldsBlock($innerTree),
+                    'has_legacy_form_block' => self::hasLegacyFormBlock($innerTree),
+                    'field_titles'          => self::legacyFieldTitles($innerTree),
+                ],
                 function () use ($cart, $block, $formAttributes, $labelStyle) {
                     ob_start();
                     (new CheckoutRenderer($cart, ['field_label_style' => $labelStyle]))->wrapperStart();
@@ -210,6 +218,50 @@ class CheckoutBlockEditor extends BlockEditor
                     return $wrapperStartHtml . $innerBlocksContent . $wrapperEndHtml;
                 }
         );
+    }
+
+    // First parsed block named $name anywhere in the tree.
+    public static function findBlock(array $blocks, $name)
+    {
+        foreach ($blocks as $block) {
+            if (Arr::get($block, 'blockName') === $name) {
+                return $block;
+            }
+            $found = self::findBlock((array) Arr::get($block, 'innerBlocks', []), $name);
+            if ($found) {
+                return $found;
+            }
+        }
+
+        return null;
+    }
+
+    // A fields or name block anywhere in the checkout owns custom cards, wherever it sits.
+    public static function hasFieldsBlock(array $blocks)
+    {
+        return self::findBlock($blocks, 'fluent-cart/checkout-fields') || self::findBlock($blocks, 'fluent-cart/checkout-name-fields');
+    }
+
+    // Without a fields block, an old address or terms block renders the form, so it owns custom cards too.
+    public static function hasLegacyFormBlock(array $blocks)
+    {
+        return self::findBlock($blocks, 'fluent-cart/checkout-address-fields') || self::findBlock($blocks, 'fluent-cart/checkout-agree-terms-field');
+    }
+
+    // Titles customised on the deprecated field blocks, so the form keeps the merchant's text.
+    public static function legacyFieldTitles(array $blocks)
+    {
+        $title = function ($name, $key) use ($blocks) {
+            $value = Arr::get((array) self::findBlock($blocks, 'fluent-cart/' . $name), 'attrs.' . $key, '');
+            return is_string($value) ? $value : '';
+        };
+
+        return array_filter([
+            'terms'             => $title('checkout-agree-terms-field', 'terms_title'),
+            'billing'           => $title('checkout-billing-address-field', 'addressTitle'),
+            'shipping'          => $title('checkout-shipping-address-field', 'addressTitle'),
+            'ship_to_different' => $title('checkout-ship-to-different-field', 'ship_to_different_title'),
+        ]);
     }
 
     /**

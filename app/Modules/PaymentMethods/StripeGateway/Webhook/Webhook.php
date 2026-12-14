@@ -457,7 +457,8 @@ class Webhook
             }
         }
 
-        if ($createdTransaction) {
+        // Any WP_Error means nothing was recorded here; usually a parallel delivery recorded it first.
+        if ($createdTransaction && !is_wp_error($createdTransaction)) {
             return $createdTransaction->order;
         }
 

@@ -9,6 +9,7 @@ use FluentCart\App\Models\Customer;
 use FluentCart\App\Models\CustomerAddresses;
 use FluentCart\App\Models\CustomerMeta;
 use FluentCart\App\Models\LabelRelationship;
+use FluentCart\App\Models\Meta;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\OrderDownloadPermission;
 use FluentCart\App\Models\Subscription;
@@ -40,7 +41,7 @@ class CustomerMerger
         static $coreTables = null;
         if ($coreTables === null) {
             $coreTables = [];
-            foreach ([Customer::class, Order::class, Subscription::class, OrderDownloadPermission::class, Cart::class, CustomerAddresses::class, CustomerMeta::class, LabelRelationship::class, Activity::class] as $model) {
+            foreach ([Customer::class, Order::class, Subscription::class, OrderDownloadPermission::class, Cart::class, CustomerAddresses::class, CustomerMeta::class, LabelRelationship::class, Activity::class, Meta::class] as $model) {
                 $coreTables[] = (new $model())->getTable();
             }
         }
@@ -60,9 +61,14 @@ class CustomerMerger
             }
             $required[] = $table;
         }
-        $required = array_values(array_unique($required));
-        $optional = $wpdb->prefix . 'fct_licenses';
-        $tables = array_values(array_unique(array_merge($required, [$optional])));
+        return static::tablesSupportTransactions($required, [$wpdb->prefix . 'fct_licenses']);
+    }
+
+    /** Table names include the WordPress prefix. Optional tables are checked when present. */
+    public static function tablesSupportTransactions(array $required, array $optional = []): bool
+    {
+        global $wpdb;
+        $tables = array_values(array_unique(array_merge($required, $optional)));
         $placeholders = implode(', ', array_fill(0, count($tables), '%s'));
         $rows = $wpdb->get_results($wpdb->prepare(
             "SELECT TABLE_NAME, ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ($placeholders)",
@@ -77,7 +83,12 @@ class CustomerMerger
                 return false;
             }
         }
-        return !isset($engines[$optional]) || $engines[$optional] === 'innodb';
+        foreach ($optional as $table) {
+            if (isset($engines[$table]) && $engines[$table] !== 'innodb') {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -95,6 +106,16 @@ class CustomerMerger
         return Customer::query()->getConnection()->transaction(function () use ($source, $target, &$needsAnotherBatch) {
             $sourceId = (int) $source->id;
             $targetId = (int) $target->id;
+            $target = Customer::query()->where('id', $targetId)->where('user_id', $target->user_id)->lockForUpdate()->first();
+            $source = Customer::query()->where('id', $sourceId)->lockForUpdate()->first();
+            if (!$source || !$target || $source->user_id || CustomerMergeState::targetId($targetId, true)) {
+                return false;
+            }
+            $ownerId = CustomerMergeState::targetId($sourceId, true);
+            if ($ownerId && $ownerId !== $targetId) {
+                return false;
+            }
+            CustomerMergeState::record($sourceId, $targetId);
 
             static::moveRows(Order::query()->where('customer_id', $sourceId), 'customer_id', $targetId);
             static::moveRows(Subscription::query()->where('customer_id', $sourceId), 'customer_id', $targetId);
@@ -106,6 +127,7 @@ class CustomerMerger
 
             static::moveRows(LabelRelationship::query()->where('labelable_type', Customer::class)->where('labelable_id', $sourceId), 'labelable_id', $targetId);
             static::moveRows(Activity::query()->where('module_type', Customer::class)->where('module_id', $sourceId), 'module_id', $targetId);
+            $source->recountStat();
 
             if (static::hasCoreResources($sourceId)) {
                 $needsAnotherBatch = true;
@@ -213,6 +235,11 @@ class CustomerMerger
     /** Empty retained source rows are not a reason to request inbox proof again. */
     public static function hasRecoverableCustomers(Builder $customers): bool
     {
+        return static::withRecoverableResources(clone $customers)->exists();
+    }
+
+    public static function withRecoverableResources(Builder $customers): Builder
+    {
         $resources = [];
         foreach ([Order::class, Subscription::class, OrderDownloadPermission::class, Cart::class, CustomerAddresses::class, CustomerMeta::class] as $model) {
             $resources[] = [(new $model())->getTable(), 'customer_id', null];
@@ -223,7 +250,7 @@ class CustomerMerger
             $resources[] = ['fct_licenses', 'customer_id', null];
         }
         $customerTable = $customers->getModel()->getTable();
-        return (clone $customers)->where(function ($query) use ($resources, $customerTable) {
+        return $customers->where(function ($query) use ($resources, $customerTable) {
             foreach ($resources as [$table, $column, $type]) {
                 $query->orWhereExists(function ($resource) use ($table, $column, $type, $customerTable) {
                     $resource->selectRaw('1')->from($table)->whereColumn($table . '.' . $column, $customerTable . '.id');
@@ -232,7 +259,7 @@ class CustomerMerger
                     }
                 });
             }
-        })->exists();
+        });
     }
 
     /** A small foreground recovery has a fixed source and resource budget. */

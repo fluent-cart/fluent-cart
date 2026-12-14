@@ -108,6 +108,63 @@ class PayPalHelper
     }
 
     /**
+     * The client id is public, so a buyer can create a PayPal order that names a store
+     * transaction. Only an order id the store saved counts.
+     */
+    public static function isStoreOrder($transaction, $paypalOrderId): bool
+    {
+        $meta = (array) ($transaction->meta ?? []);
+
+        $storeOrderIds = array_filter(array_merge((array) Arr::get($meta, 'paypal_order_ids', []), [
+            Arr::get($meta, 'paypal_order_id', ''),
+            Arr::get($meta, 'paypal_vault_order_id', ''),
+        ]));
+
+        return $paypalOrderId !== '' && in_array((string) $paypalOrderId, $storeOrderIds, true);
+    }
+
+    /**
+     * False only when PayPal names a receiving account and it is not the store's connected one.
+     * With API keys the saved account id can be empty or left from an earlier connection,
+     * so the saved order id is the only proof there.
+     */
+    public static function paysStore($paypalOrder): bool
+    {
+        $settings = new PayPalSettingsBase();
+        $storeAccountId = (string) $settings->getMerchantId();
+        if ($storeAccountId === '' || $settings->getProviderType() !== 'connect') {
+            return true;
+        }
+
+        foreach ((array) Arr::get($paypalOrder, 'purchase_units', []) as $unit) {
+            $payee = (string) Arr::get($unit, 'payee.merchant_id', '');
+            if ($payee !== '' && $payee !== $storeAccountId) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * A buyer can create a PayPal subscription that names a store subscription. It counts
+     * only on the plan the store saved for that subscription. A row the store already tied
+     * to this PayPal subscription is refused only when both plans are known and differ.
+     */
+    public static function isStorePlan($subscription, $paypalSubscription): bool
+    {
+        $storePlanId = (string) $subscription->vendor_plan_id;
+        $paypalPlanId = (string) Arr::get($paypalSubscription, 'plan_id', '');
+
+        $storeSubscriptionId = (string) $subscription->vendor_subscription_id;
+        if ($storeSubscriptionId !== '' && $storeSubscriptionId === (string) Arr::get($paypalSubscription, 'id', '')) {
+            return $storePlanId === '' || $paypalPlanId === '' || $storePlanId === $paypalPlanId;
+        }
+
+        return $storePlanId !== '' && $storePlanId === (string) Arr::get($paypalSubscription, 'plan_id', '');
+    }
+
+    /**
      * Get or create a Stripe pricing plan for a product variation.
      *
      * @param array $data {

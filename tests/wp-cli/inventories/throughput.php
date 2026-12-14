@@ -18,7 +18,7 @@ return [
             'source_checks' => [
                 [
                     'file'   => 'app/Http/Controllers/OrderController.php',
-                    'line'   => 68,
+                    'line'   => 70,
                     'needle' => 'OrderFilter::fromRequest($request)->paginate()',
                 ],
                 [
@@ -36,7 +36,7 @@ return [
             'source_checks' => [
                 [
                     'file'   => 'app/Http/Controllers/CustomerController.php',
-                    'line'   => 28,
+                    'line'   => 29,
                     'needle' => 'CustomerFilter::fromRequest($request)->paginate()',
                 ],
                 [
@@ -59,12 +59,12 @@ return [
             'source_checks' => [
                 [
                     'file'   => 'app/Http/Controllers/ProductController.php',
-                    'line'   => 48,
+                    'line'   => 49,
                     'needle' => 'ProductFilter::fromRequest($request)->paginate()',
                 ],
                 [
                     'file'   => 'app/Http/Controllers/ProductController.php',
-                    'line'   => 52,
+                    'line'   => 53,
                     'needle' => 'AttributeHelper::attachVariationDisplayTitles',
                 ],
                 [

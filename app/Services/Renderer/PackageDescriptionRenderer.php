@@ -111,11 +111,11 @@ class PackageDescriptionRenderer
             return;
         }
 
-        $defaultVariant = $defaultVariant ?: $this->resolveDefaultVariant();
+        $defaultVariant = $defaultVariant ?: ProductRenderer::startingVariant($this->product);
 
         foreach ($variants as $v) {
             $isHidden = ($defaultVariant && $defaultVariant->id != $v->id) ? ' is-hidden' : '';
-            $variantExtraAttributes = ' data-variation-id="' . esc_attr($v->id) . '"';
+            $variantExtraAttributes = ' data-product-id="' . esc_attr($this->product->ID) . '" data-variation-id="' . esc_attr($v->id) . '"';
 
             if ($wrapper_attributes) {
                 $variantWrapper = preg_replace(
@@ -130,45 +130,6 @@ class PackageDescriptionRenderer
 
             $this->renderPackageDescriptionForVariant($v, $variantWrapper, $showName, $showDimensions, $showProductWeight, $showTotalWeight);
         }
-    }
-
-    /**
-     * Query-free default-variant resolution mirroring ProductRenderer's
-     * constructor logic, so package-description rendering doesn't need to
-     * construct the heavyweight ProductRenderer just to know which variant
-     * should render visible initially.
-     */
-    private function resolveDefaultVariant()
-    {
-        $variants = $this->product->variants;
-        $defaultVariationId = Arr::get($this->product->detail, 'default_variation_id');
-
-        $isAdvanced = $this->product->detail
-            && Arr::get($this->product->detail, 'variation_type') === Helper::PRODUCT_TYPE_ADVANCE_VARIATION;
-        $eligibleVariants = $isAdvanced
-            ? $variants->where('item_status', 'active')
-            : $variants;
-
-        if ($eligibleVariants->isEmpty()) {
-            $eligibleVariants = $variants;
-        }
-
-        $eligibleIds = $eligibleVariants->pluck('id')->toArray();
-
-        if (!$defaultVariationId || !in_array($defaultVariationId, $eligibleIds)) {
-            $firstBySerial = $eligibleVariants
-                ->sortBy(function ($variant) {
-                    return is_null($variant->serial_index) ? PHP_INT_MAX : (int) $variant->serial_index;
-                })
-                ->first();
-            $defaultVariationId = $firstBySerial ? $firstBySerial->id : Arr::get($eligibleIds, '0');
-        }
-
-        $resolved = $variants->first(function ($v) use ($defaultVariationId) {
-            return $v->id == $defaultVariationId;
-        });
-
-        return $resolved ?: $variants->first();
     }
 
     private function renderPackageDescriptionForVariant(

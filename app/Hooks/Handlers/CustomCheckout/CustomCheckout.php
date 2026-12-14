@@ -9,6 +9,7 @@ use FluentCart\App\Helpers\CartHelper;
 use FluentCart\App\Helpers\Status;
 use FluentCart\App\Models\Cart;
 use FluentCart\App\Models\Order;
+use FluentCart\App\Services\CheckoutCustomFieldService;
 use FluentCart\App\Services\ProductItemService;
 use FluentCart\Framework\Support\Arr;
 
@@ -115,6 +116,11 @@ class CustomCheckout
         if ($order->billing_address) {
             $primaryBillingAddress = $order->billing_address
                 ->getFormattedDataForCheckout('billing_');
+        }
+        // Prefilled like the address; the customer can edit them before paying.
+        $customFields = CheckoutCustomFieldService::getOrderFormValues($order);
+        if ($customFields) {
+            $primaryBillingAddress['custom_fields'] = $customFields;
         }
         $instantCart->cart_group = 'instant';
         $instantCart->first_name = $order->customer->first_name;

@@ -13,11 +13,14 @@ use FluentCart\App\Helpers\CartCheckoutHelper;
 use FluentCart\App\Helpers\CartHelper;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Helpers\UtmHelper;
+use FluentCart\App\Models\Cart;
 use FluentCart\App\Models\Product;
 use FluentCart\App\Models\ProductVariation;
 use FluentCart\App\Models\ShippingMethod;
 use FluentCart\App\Modules\PaymentMethods\Core\GatewayManager;
 use FluentCart\App\Modules\Tax\TaxModule;
+use FluentCart\App\Services\CheckoutCustomFieldService;
+use FluentCart\App\Services\Checkout\CheckoutService;
 use FluentCart\App\Services\Localization\LocalizationManager;
 use FluentCart\App\Services\Payments\PaymentHelper;
 use FluentCart\App\Services\Renderer\AddressSelectRenderer;
@@ -293,6 +296,8 @@ class WebCheckoutHandler
             'type'     => 'replace'
         ];
 
+        $fragments = array_merge($fragments, $this->getCustomCardFragments($cart));
+
         return [
             'fragments' => $fragments,
             'cart' => $cart,
@@ -361,6 +366,7 @@ class WebCheckoutHandler
             'type'     => 'replace'
         ];
 
+        $fragments = array_merge($fragments, $this->getCustomCardFragments($cart));
 
         return [
             'fragments' => $fragments,
@@ -471,6 +477,9 @@ class WebCheckoutHandler
                 'type' => 'replace'
             ];
         }
+
+        // The checkout calls this view after an item add, remove or quantity change.
+        $fragments = array_merge($fragments, $this->getCustomCardFragments($cart));
 
         return [
             'fragments' => $fragments,
@@ -850,128 +859,18 @@ class WebCheckoutHandler
         $rawValue = (string) Arr::get($allData, 'data_value');
         $dataValue = $dataKey === 'order_notes' ? sanitize_textarea_field($rawValue) : sanitize_text_field($rawValue);
 
-        if ($dataKey) {
-            $allData[$dataKey] = $dataValue;
-        }
-
-        $allData = AddressHelper::maybePushAddressDataForCheckout($allData, 'billing');
-
-        if (Arr::get($allData, 'ship_to_different') === 'yes') {
-            $allData = AddressHelper::maybePushAddressDataForCheckout($allData, 'shipping');
-        } else {
-            $allData = AddressHelper::mergeBillingWithShipping($allData);
-        }
-
-        $validKeys = AddressHelper::quoteFormFields() + [
-            'shipping_method_id' => 'shipping_data.shipping_method_id',
-            '_fct_pay_method'    => 'form_data._fct_pay_method',
-        ];
-
-        $prevFlatData = [];
-        $prevCheckoutData = $cart->checkout_data;
-        foreach ($validKeys as $dataName => $dataPath) {
-            $prevFlatData[$dataName] = Arr::get($prevCheckoutData, $dataPath, null);
-        }
-        // $prevFlatData = array_filter($prevFlatData);
-        $prevFlatData = array_filter($prevFlatData, function ($value) {
-            return $value !== null;
-        });
-        $validData = Arr::only($allData, array_keys($validKeys));
-
-
-        $normalizeData = [];
-
-        foreach ($validData as $key => $value) {
-            $prevValue = Arr::get($prevFlatData, $key, null);
-            if ($prevValue != $value) {
-                $normalizeData[$key] = $value;
-            }
-        }
-
-        // Force-check the explicit data_key field — bulk POST may have already stored it as a side-effect.
-        if ($dataKey && isset($validKeys[$dataKey]) && !isset($normalizeData[$dataKey])) {
-            $storedValue = (string) Arr::get($prevCheckoutData, $validKeys[$dataKey], '');
-            if ($storedValue !== $dataValue) {
-                $normalizeData[$dataKey] = $dataValue;
-            }
-        }
-
-        if (!$normalizeData) {
+        $result = $this->applyCheckoutChanges($cart, $allData, $dataKey, $dataValue);
+        if (!$result) {
             return [
                 'message' => __('No changes detected', 'fluent-cart')
             ];
         }
 
-        $normalizeData = $this->normalizeCheckoutChangeData($normalizeData, $allData, $cart);
-
-        if (!$normalizeData) {
-            return [
-                'message' => __('No changes detected', 'fluent-cart')
-            ];
-        }
-
-        // Validate these data and filter out invalid data points and also push the
-        // address data into this array.
-
-
-        $checkoutData = $cart->checkout_data;
-        foreach ($normalizeData as $normalizeKey => $normalizeValue) {
-            Arr::set($checkoutData, $validKeys[$normalizeKey], $normalizeValue);
-        }
-
-        $oldTaxTotal = (int) Arr::get($cart->checkout_data, 'tax_data.tax_total', 0);
-        $wasGatewayTax = !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax'));
-        $fillData = [
-            'checkout_data' => $checkoutData,
-            'cart_data' => $cart->cart_data,
-            'hook_changes' => [
-                'shipping' => false,
-                'tax' => false
-            ]
-        ];
-
-
-        $fillData = apply_filters('fluent_cart/checkout/before_patch_checkout_data', $fillData, [
-            'cart' => $cart,
-            'prev_data' => $prevFlatData,
-            'changes' => $normalizeData,
-            'all_data' => $allData
-        ]);
-
-        $hookChanges = Arr::get($fillData, 'hook_changes', []);
-        unset($fillData['hook_changes']);
-
-        if (isset($normalizeData['billing_email'])) {
-            $cart->email = $normalizeData['billing_email'];
-        }
-
-        if (isset($normalizeData['billing_full_name'])) {
-            $fullName = $normalizeData['billing_full_name'];
-            $nameParts = explode(' ', $fullName);
-            $cart->first_name = array_shift($nameParts);
-            $cart->last_name = implode(' ', $nameParts);
-        }
-
-        if (isset($normalizeData['billing_first_name'])) {
-            $cart->first_name = $normalizeData['billing_first_name'];
-        }
-
-        if (isset($normalizeData['billing_last_name'])) {
-            $cart->last_name = $normalizeData['billing_last_name'];
-        }
-
-        $cart->fill($fillData);
-        $newTaxTotal = (int) Arr::get($cart->checkout_data, 'tax_data.tax_total', 0);
-        // A zero-tax cart can flip the gateway gate with the total unchanged; the modal still needs its notice.
-        $taxAmountChanged = $oldTaxTotal !== $newTaxTotal
-            || $wasGatewayTax !== !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax'));
-        $cart->clearFeeCache();
-
-        $cart = CartHelper::getCart();
-        $sanitizedUtmData = UtmHelper::getUtmDataOfRequest();
-        $cart->utm_data = $sanitizedUtmData;
-
-        $cart->save();
+        $cart = $result['cart'];
+        $allData = $result['all_data'];
+        $normalizeData = $result['changes'];
+        $hookChanges = $result['hook_changes'];
+        $taxAmountChanged = $result['tax_changed'];
 
         $fragments = [];
 
@@ -1109,6 +1008,11 @@ class WebCheckoutHandler
             ];
         }
 
+        // A custom-field-only save changes no cart data, so typed inputs are not swapped.
+        if ($normalizeData) {
+            $fragments = array_merge($fragments, $this->getCustomCardFragments($cart));
+        }
+
         $fragments = apply_filters('fluent_cart/checkout/after_patch_checkout_data_fragments', $fragments, [
             'cart' => $cart,
             'changes' => $normalizeData
@@ -1120,6 +1024,227 @@ class WebCheckoutHandler
             'fragments' => $fragments,
             'cart' => $cart
         ];
+    }
+
+    /**
+     * Saves checkout form changes on the cart and recalculates shipping and tax through
+     * fluent_cart/checkout/before_patch_checkout_data. The theme checkout AJAX patch and
+     * other callers that bring their own cart use it.
+     *
+     * @param Cart  $cart
+     * @param array $allData the submitted form fields
+     * @return array|null null when nothing changed, else cart, all_data, changes, hook_changes, tax_changed
+     */
+    public function applyCheckoutChanges($cart, array $allData, string $dataKey = '', string $dataValue = '', &$errors = [])
+    {
+        // Read before data_value overwrites a key: a checkbox group posts an array.
+        $customValues = CheckoutCustomFieldService::getFormValues($allData, $cart);
+
+        if ($dataKey) {
+            $allData[$dataKey] = $dataValue;
+        }
+
+        $allData = AddressHelper::maybePushAddressDataForCheckout($allData, 'billing');
+
+        if (Arr::get($allData, 'ship_to_different') === 'yes') {
+            $allData = AddressHelper::maybePushAddressDataForCheckout($allData, 'shipping');
+        } else {
+            $allData = AddressHelper::mergeBillingWithShipping($allData);
+        }
+
+        $validKeys = AddressHelper::quoteFormFields() + [
+            'shipping_method_id' => 'shipping_data.shipping_method_id',
+            '_fct_pay_method'    => 'form_data._fct_pay_method',
+        ];
+
+        $prevFlatData = [];
+        $prevCheckoutData = $cart->checkout_data;
+        foreach ($validKeys as $dataName => $dataPath) {
+            $prevFlatData[$dataName] = Arr::get($prevCheckoutData, $dataPath, null);
+        }
+        // $prevFlatData = array_filter($prevFlatData);
+        $prevFlatData = array_filter($prevFlatData, function ($value) {
+            return $value !== null;
+        });
+        $validData = Arr::only($allData, array_keys($validKeys));
+
+
+        $normalizeData = [];
+
+        foreach ($validData as $key => $value) {
+            $prevValue = Arr::get($prevFlatData, $key, null);
+            if ($prevValue != $value) {
+                $normalizeData[$key] = $value;
+            }
+        }
+
+        // Force-check the explicit data_key field — bulk POST may have already stored it as a side-effect.
+        if ($dataKey && isset($validKeys[$dataKey]) && !isset($normalizeData[$dataKey])) {
+            $storedValue = (string) Arr::get($prevCheckoutData, $validKeys[$dataKey], '');
+            if ($storedValue !== $dataValue) {
+                $normalizeData[$dataKey] = $dataValue;
+            }
+        }
+
+        $prevFormData = (array) Arr::get($prevCheckoutData, 'form_data', []);
+        // Strict compare: removed answers, new answers and "01" vs "1" all count as a change.
+        $prevCustom = (array) Arr::get($prevFormData, 'custom_fields', []);
+        ksort($prevCustom);
+        $newCustom = $customValues;
+        ksort($newCustom);
+        $customChanged = $prevCustom !== $newCustom;
+
+        $saveStamp = $this->saveStamp($allData);
+        if ($this->isOlderSave($cart, $saveStamp)) {
+            return null;
+        }
+
+        if (!$normalizeData && !$customChanged) {
+            // Recorded anyway, so an older save still running cannot land after this one.
+            if ($saveStamp) {
+                $stampedData = $cart->checkout_data;
+                $stampedData['save_stamp'] = $saveStamp;
+                $cart->checkout_data = $stampedData;
+                $cart->save();
+            }
+            return null;
+        }
+
+        // $errors names the refused values: a refused payment method is skipped, other refused fields are cleared
+        $normalizeData = $this->normalizeCheckoutChangeData($normalizeData, $allData, $cart, $errors);
+
+        if (!$normalizeData && !$customChanged) {
+            return null;
+        }
+
+        // Validate these data and filter out invalid data points and also push the
+        // address data into this array.
+
+
+        $checkoutData = $cart->checkout_data;
+        foreach ($normalizeData as $normalizeKey => $normalizeValue) {
+            Arr::set($checkoutData, $validKeys[$normalizeKey], $normalizeValue);
+        }
+
+        // Replaced whole, so answers of fields removed or disabled since the last save drop.
+        $checkoutData['form_data']['custom_fields'] = $customValues;
+
+        $oldTaxTotal = (int) Arr::get($cart->checkout_data, 'tax_data.tax_total', 0);
+        $wasGatewayTax = !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax'));
+        $fillData = [
+            'checkout_data' => $checkoutData,
+            'cart_data' => $cart->cart_data,
+            'hook_changes' => [
+                'shipping' => false,
+                'tax' => false
+            ]
+        ];
+
+
+        $fillData = apply_filters('fluent_cart/checkout/before_patch_checkout_data', $fillData, [
+            'cart' => $cart,
+            'prev_data' => $prevFlatData,
+            'changes' => $normalizeData,
+            'all_data' => $allData
+        ]);
+
+        $hookChanges = Arr::get($fillData, 'hook_changes', []);
+        unset($fillData['hook_changes']);
+
+        // Checked again: a newer save may have landed while this one re-quoted.
+        if ($this->isOlderSave($cart, $saveStamp)) {
+            return null;
+        }
+        if ($saveStamp) {
+            $fillData['checkout_data']['save_stamp'] = $saveStamp;
+        }
+
+        if (isset($normalizeData['billing_email'])) {
+            $cart->email = CheckoutService::getCustomerEmail(['email' => $normalizeData['billing_email']]);
+        }
+
+        if (isset($normalizeData['billing_full_name'])) {
+            $fullName = $normalizeData['billing_full_name'];
+            $nameParts = explode(' ', $fullName);
+            $cart->first_name = array_shift($nameParts);
+            $cart->last_name = implode(' ', $nameParts);
+        }
+
+        if (isset($normalizeData['billing_first_name'])) {
+            $cart->first_name = $normalizeData['billing_first_name'];
+        }
+
+        if (isset($normalizeData['billing_last_name'])) {
+            $cart->last_name = $normalizeData['billing_last_name'];
+        }
+
+        $cart->fill($fillData);
+        $newTaxTotal = (int) Arr::get($cart->checkout_data, 'tax_data.tax_total', 0);
+        // A zero-tax cart can flip the gateway gate with the total unchanged; the modal still needs its notice.
+        $taxAmountChanged = $oldTaxTotal !== $newTaxTotal
+            || $wasGatewayTax !== !empty(Arr::get($cart->checkout_data, 'gateway_collects_tax'));
+        $cart->clearFeeCache();
+
+        // Save the cart this call was given; for the theme checkout it is the request's cart
+        $sanitizedUtmData = UtmHelper::getUtmDataOfRequest();
+        $cart->utm_data = $sanitizedUtmData;
+
+        $cart->save();
+
+        return [
+            'cart'         => $cart,
+            'all_data'     => $allData,
+            'changes'      => $normalizeData,
+            'hook_changes' => $hookChanges,
+            'tax_changed'  => $taxAmountChanged,
+        ];
+    }
+
+    // Conditional custom cards re-rendered, since their conditions may read the cart (items, coupons, address).
+    // The page id and number every checkout save posts; null when the request carries none.
+    private function saveStamp($data)
+    {
+        $page = substr(preg_replace('/[^a-z0-9]/', '', strtolower((string) Arr::get($data, 'fct_save_page', ''))), 0, 40);
+        $seq = (int) Arr::get($data, 'fct_save_seq', 0);
+
+        return ($page && $seq > 0) ? ['page' => $page, 'seq' => $seq] : null;
+    }
+
+    // A timed-out save the browser gave up on can still reach PHP after a newer one from the same page.
+    private function isOlderSave($cart, $stamp)
+    {
+        if (!$stamp) {
+            return false;
+        }
+        $stored = Cart::query()->where('cart_hash', $cart->cart_hash)->first();
+        $last = $stored ? Arr::get($stored->checkout_data, 'save_stamp') : null;
+
+        return is_array($last) && Arr::get($last, 'page') === $stamp['page'] && (int) Arr::get($last, 'seq') >= $stamp['seq'];
+    }
+
+    private function getCustomCardFragments($cart): array
+    {
+        $fragments = [];
+        foreach (CheckoutCustomFieldService::getConditionalSections() as $section) {
+            $fragments[] = [
+                'selector' => '[data-fct-custom-card="' . $section . '"]',
+                'content'  => (new CheckoutRenderer($cart))->getCustomCardFragment($section),
+                'type'     => 'replace',
+                // The checkout keeps the card when this matches its data-fct-visible, so typing survives.
+                'visible'  => CheckoutCustomFieldService::getVisibleKey($cart, $section),
+            ];
+        }
+        // A field in a built-in card or no card swaps alone: those cards hold core inputs and are never re-rendered.
+        foreach (CheckoutCustomFieldService::getSlots($cart) as $name => $key) {
+            $fragments[] = [
+                'selector' => '[data-fct-cf-slot="' . $name . '"]',
+                'content'  => (new CheckoutRenderer($cart))->getCustomFieldSlot($name),
+                'type'     => 'outer',
+                'visible'  => $key,
+            ];
+        }
+
+        return $fragments;
     }
 
     public function handleOrderBumpRequest()
@@ -1163,6 +1288,14 @@ class WebCheckoutHandler
 
         if (!$productVariation || !$productVariation->canPurchase()) {
             return new \WP_Error('invalid_variation', __('The selected product variation is not available for purchase.', 'fluent-cart'));
+        }
+
+        if ($productVariation->payment_type === 'subscription') {
+            foreach ((array) $cart->cart_data as $cartItem) {
+                if ((int) Arr::get($cartItem, 'object_id') !== $upgradeFromVariationId && Arr::get($cartItem, 'other_info.payment_type') === 'subscription') {
+                    return new \WP_Error('subscription_items_can_not_combined', __('Only one subscription can be purchased per order.', 'fluent-cart'));
+                }
+            }
         }
 
         $cart->removeItem($upgradeFromVariationId);
@@ -1221,7 +1354,10 @@ class WebCheckoutHandler
     }
 
 
-    public function normalizeCheckoutChangeData($changedData, $allData, $cart = null): array
+    /**
+     * @param array $errors set to field => message for each value it refused
+     */
+    public function normalizeCheckoutChangeData($changedData, $allData, $cart = null, &$errors = []): array
     {
 
         $sanitizedData = [];
@@ -1284,7 +1420,7 @@ class WebCheckoutHandler
                 $stateKey = $prefix . 'state';
                 $shippingCountry = Arr::has($changedData, $countryKey) ? Arr::get($changedData, $countryKey) : Arr::get($allData, $countryKey);
                 $shippingState = Arr::has($changedData, $stateKey) ? Arr::get($changedData, $stateKey) : Arr::get($allData, $stateKey);
-                $availableShippingMethods = AddressHelper::getShippingMethods($shippingCountry, $shippingState, null, null, [
+                $availableShippingMethods = AddressHelper::getShippingMethods($shippingCountry, $shippingState, null, $cart ? (array) $cart->cart_data : null, [
                     'postcode'  => Arr::has($changedData, $prefix . 'postcode') ? Arr::get($changedData, $prefix . 'postcode') : Arr::get($allData, $prefix . 'postcode'),
                     'city'      => Arr::has($changedData, $prefix . 'city') ? Arr::get($changedData, $prefix . 'city') : Arr::get($allData, $prefix . 'city'),
                     'form_data' => array_merge($allData, $changedData),

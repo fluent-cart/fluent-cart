@@ -252,4 +252,40 @@ class FrontendThemeTest extends WPTestCase
         $this->assertStringNotContainsString('<script', $css, 'a style-element breakout is refused');
         $this->assertStringNotContainsString('</style', $css, 'including the closing tag');
     }
+
+    public function test_the_block_editor_gets_the_same_colours(): void
+    {
+        update_option(self::OPTION, [
+            'appearance_source' => ColorPalette::SOURCE_CUSTOM,
+            'appearance_colors' => ['btn_bg_color' => '#b91c1c'],
+        ]);
+        StoreSettings::clearCache();
+
+        $this->assertNotFalse(
+            has_action('enqueue_block_assets', [FrontendTheme::class, 'enqueueEditorColors']),
+            'the editor canvas asks for its assets on this hook'
+        );
+
+        // The hook runs every block-asset callback; fresh registries keep that out of other tests.
+        $savedStyles = $GLOBALS['wp_styles'] ?? null;
+        $savedScripts = $GLOBALS['wp_scripts'] ?? null;
+        $GLOBALS['wp_styles'] = new \WP_Styles();
+        $GLOBALS['wp_scripts'] = new \WP_Scripts();
+
+        try {
+            do_action('enqueue_block_assets');
+            $this->assertFalse(wp_style_is(FrontendTheme::STYLE_ID), 'the storefront gets its colours from wp_head instead');
+
+            set_current_screen('post');
+            do_action('enqueue_block_assets');
+            $inline = implode('', (array)wp_styles()->get_data(FrontendTheme::STYLE_ID, 'after'));
+
+            $this->assertTrue(wp_style_is(FrontendTheme::STYLE_ID), 'the editor canvas loads the colour block');
+            $this->assertSame(FrontendTheme::buildCss(), $inline, 'with the storefront declarations');
+        } finally {
+            set_current_screen('front');
+            $GLOBALS['wp_styles'] = $savedStyles;
+            $GLOBALS['wp_scripts'] = $savedScripts;
+        }
+    }
 }

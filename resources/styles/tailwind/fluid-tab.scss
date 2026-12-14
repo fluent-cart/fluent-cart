@@ -58,8 +58,16 @@
       }
 
       .el-select {
+        // Element Plus takes the placeholder out of flow, so the box ignored the label's width.
+        @apply min-w-[120px] max-w-[240px];
+        .el-select__placeholder {
+          position: static;
+          // Drop its translateY(-50%): it centred the label only while it was absolute.
+          transform: none;
+        }
         .el-select__wrapper {
-          @apply py-[9px] px-3 border-0 bg-transparent min-h-[auto] text-[13px] leading-5;
+          // 6px + the 20px label = the 32px the select had while its label was absolute.
+          @apply py-1.5 px-3 border-0 bg-transparent min-h-[auto] text-[13px] leading-5;
           .el-select__placeholder {
             @apply text-primary-500;
           }

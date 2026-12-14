@@ -7,6 +7,7 @@ use FluentCart\App\Hooks\Handlers\ShortCodes\ProductCardShortCode;
 use FluentCart\App\Models\Product;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Support\Arr;
+use FluentCart\App\Services\Renderer\RenderHelper;
 use FluentCart\App\Helpers\Helper;
 use FluentCart\App\Modules\Templating\AssetLoader;
 use FluentCart\App\Services\Renderer\ProductCardLayoutPresets;
@@ -119,7 +120,7 @@ class ProductCardBlockEditor extends BlockEditor
             $GLOBALS['post'] = get_post($product->ID);
             setup_postdata($GLOBALS['post']);
             foreach ($block->inner_blocks as $child) {
-                $instance = new \WP_Block($child->parsed_block, array_merge($child->context, $context));
+                $instance = RenderHelper::buildInnerBlock($child->parsed_block, $block, array_merge($child->context, $context));
                 $html .= $instance->render();
             }
         } finally {

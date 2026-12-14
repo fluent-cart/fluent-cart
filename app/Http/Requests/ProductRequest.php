@@ -6,6 +6,7 @@ use FluentCart\App\Models\ShippingClass;
 use FluentCart\App\Services\DateTime\DateTime;
 use FluentCart\App\Http\Rules\RequiredWhenRule;
 use FluentCart\Framework\Foundation\RequestGuard;
+use FluentCart\Database\Migrations\ProductVariationMigrator;
 use FluentCart\Framework\Support\Arr;
 
 class ProductRequest extends RequestGuard
@@ -190,7 +191,7 @@ class ProductRequest extends RequestGuard
 
         $variationType = Arr::get($this->all(), 'detail.variation_type', 'simple');
         $rules = [
-            'post_title'                          => 'required|sanitizeText|maxLength:200',
+            'post_title'                          => 'required|sanitizeText|' . ProductVariationMigrator::titleLengthRule(),
             'post_excerpt'                        => [
                 'nullable',
                 'string',
@@ -236,7 +237,7 @@ class ProductRequest extends RequestGuard
             'product_terms.*.*'                   => 'nullable|numeric',
 
             // 'variants' => 'required_if:post_status,publish,future',
-            'variants.*.variation_title'          => 'required|sanitizeText|maxLength:200',
+            'variants.*.variation_title'          => 'required|sanitizeText|' . ProductVariationMigrator::titleLengthRule(),
             'variants.*.post_id'                  => 'required|numeric',
             'variants.*.item_price'               => 'nullable|numeric|min:0',
             'variants.*.compare_price'            => [
@@ -352,12 +353,12 @@ class ProductRequest extends RequestGuard
     {
         $messages = [
             'post_title.required'                 => esc_html__('Title is required.', 'fluent-cart'),
-            'post_title.max'                      => esc_html__('Title may not be greater than 200 characters.', 'fluent-cart'),
+            'post_title.max'                      => esc_html__('Title may not be greater than 255 characters.', 'fluent-cart'),
             'detail.fulfillment_type.required'    => esc_html__('Fulfilment Type is required.', 'fluent-cart'),
             'detail.variation_type.required'      => esc_html__('Variation Type is required.', 'fluent-cart'),
             'variants.required_if'                => esc_html__('Pricing is required when status is publish or scheduled.', 'fluent-cart'),
             'variants.*.variation_title.required' => esc_html__('Title is required.', 'fluent-cart'),
-            'variants.*.variation_title.max'      => esc_html__('Title may not be greater than 200 characters.', 'fluent-cart'),
+            'variants.*.variation_title.max'      => esc_html__('Title may not be greater than 255 characters.', 'fluent-cart'),
             'variants.*.item_price.required'      => esc_html__('Price is required.', 'fluent-cart'),
             'variants.*.item_price.numeric'       => esc_html__('Price must be a number.', 'fluent-cart'),
             'variants.*.item_price.min'           => esc_html__('Price must be a positive number greater than 0.', 'fluent-cart'),

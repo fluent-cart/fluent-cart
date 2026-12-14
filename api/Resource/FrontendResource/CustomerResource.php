@@ -107,7 +107,8 @@ class CustomerResource extends BaseResourceApi
         $customer = $ownerId ? static::getQuery()->where('user_id', $ownerId)->orderBy('id')->first() : null;
         if (!$customer) {
             // Matching an existing email never changes its owner or profile.
-            $customer = static::getQuery()->firstOrCreate(['email' => $email], $data);
+            $customer = \FluentCart\App\Services\CustomerIdentity\CustomerMergeState::unmapped(static::getQuery())
+                ->firstOrCreate(['email' => $email], $data);
         }
 
         if ($customer) {

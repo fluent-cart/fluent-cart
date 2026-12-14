@@ -7,6 +7,7 @@ use FluentCart\App\Models\AppliedCoupon;
 use FluentCart\App\Models\Customer;
 use FluentCart\App\Models\Order;
 use FluentCart\App\Models\Subscription;
+use FluentCart\App\Services\AdvancedVariationLinkRepair;
 use FluentCart\App\Services\Email\EmailNotificationMailer;
 use FluentCart\App\Services\Email\EmailNotifications;
 use FluentCart\App\Services\Email\Mailer;
@@ -1523,6 +1524,60 @@ class Commands
         ]);
 
         \WP_CLI::success('Tax configuration has been fully reset. Visit the Tax settings page to reconfigure.');
+    }
+
+    /**
+     * Adds advanced-variation attribute links lost to the 1.0.3 to 1.7.0 detail delete bug.
+     *
+     * ## OPTIONS
+     *
+     * [--dry-run]
+     * : Report what would change without writing.
+     *
+     * [--product=<id>]
+     * : Repair one product only.
+     *
+     * ## EXAMPLES
+     *
+     *     wp fluent_cart repair_variation_links --dry-run
+     */
+    public function repair_variation_links($args, $assoc_args)
+    {
+        $dryRun = (bool) \WP_CLI\Utils\get_flag_value($assoc_args, 'dry-run', false);
+        try {
+            // Raw args: WP-CLI drops a bare --product with only a warning, which would repair every product.
+            $report = AdvancedVariationLinkRepair::run($dryRun, Arr::get(\WP_CLI::get_runner()->assoc_args, 'product'));
+        } catch (\InvalidArgumentException $e) {
+            \WP_CLI::error($e->getMessage());
+        }
+        if (!$report && Arr::has($assoc_args, 'product')) {
+            \WP_CLI::error('No advanced-variation product has that id.');
+        }
+
+        $rows = [];
+        foreach ($report as $row) {
+            $rows[] = [
+                'product'       => $row['product_id'],
+                'variants'      => $row['variants'],
+                'links_added'   => $row['links_added'],
+                'default_fixed' => $row['default_fixed'] ?: '-',
+                'skipped'       => implode('; ', $row['skipped']) ?: '-',
+            ];
+        }
+        \WP_CLI\Utils\format_items('table', $rows, ['product', 'variants', 'links_added', 'default_fixed', 'skipped']);
+
+        $failed = count(array_filter(array_column($report, 'write_failed')));
+        if ($failed) {
+            \WP_CLI::error(sprintf('%d products failed to write and were rolled back; see "write failed" above.', $failed));
+        }
+
+        \WP_CLI::success(sprintf(
+            '%s%d links added, %d defaults fixed across %d products.',
+            $dryRun ? 'Dry run, nothing written: ' : '',
+            array_sum(array_column($report, 'links_added')),
+            count(array_filter(array_column($report, 'default_fixed'))),
+            count($report)
+        ));
     }
 
     public function sync_stripe_renwals($args, $assoc_args)

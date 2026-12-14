@@ -45,7 +45,6 @@ class Lightbox {
             showImageNumberLabel: true,
             wrapAround: false,
             disableScrolling: false,
-            sanitizeTitle: false,
             maxHeightPercentage: 80
         };
     }
@@ -570,11 +569,8 @@ class Lightbox {
         if (typeof this.album[this.currentImageIndex].title !== 'undefined' &&
             this.album[this.currentImageIndex].title !== '') {
             const caption = this.lightbox.querySelector('.lb-caption');
-            if (this.options.sanitizeTitle) {
-                caption.textContent = this.album[this.currentImageIndex].title;
-            } else {
-                caption.innerHTML = this.album[this.currentImageIndex].title;
-            }
+            // The title comes from a decoded attribute, so it may hold markup: show it as text only.
+            caption.textContent = this.album[this.currentImageIndex].title;
             this.fadeIn(caption, 300); // 'fast' equivalent
         }
 

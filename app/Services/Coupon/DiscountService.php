@@ -7,6 +7,7 @@ use FluentCart\App\Models\AppliedCoupon;
 use FluentCart\App\Models\Cart;
 use FluentCart\App\Models\Coupon;
 use FluentCart\App\Models\Customer;
+use FluentCart\App\Services\Checkout\CheckoutService;
 use FluentCart\App\Services\Money;
 use FluentCart\Api\CurrencySettings;
 use FluentCart\Framework\Support\Arr;
@@ -246,7 +247,14 @@ class DiscountService
         $currentItemsTotalAfterDiscount = $currentItemsSubtotal - $currentItemsDiscountTotal;
 
         if ($currentItemsTotalAfterDiscount <= 0) {
-            return new \WP_Error('items_already_discounted', __('The eligible items are already fully discounted by another coupon.', 'fluent-cart'));
+            // A free trial with no signup fee: nothing is due today, but a recurring coupon still discounts the renewals.
+            if ($currentItemsSubtotal > 0 || !$this->hasTrialItem($preValidatedItems)) {
+                return new \WP_Error('items_already_discounted', __('The eligible items are already fully discounted by another coupon.', 'fluent-cart'));
+            }
+
+            if (!$coupon->isRecurringDiscount()) {
+                return new \WP_Error('trial_nothing_due', __("This coupon discounts today's payment only, and nothing is due today during the free trial.", 'fluent-cart'));
+            }
         }
 
         $percent = $this->calculateDiscountPercent($coupon, $currentItemsTotalAfterDiscount);
@@ -299,7 +307,15 @@ class DiscountService
 
         $cartItems = $this->mergeValidatedItems($cartItems, $preValidatedItems);
 
-        if (!$couponDiscountTotal) {
+        $renewalDiscountAdded = false;
+        foreach ($preValidatedItems as $index => $item) {
+            if ((int) Arr::get($item, 'recurring_discounts.amount', 0) > (int) Arr::get($preRecurringDiscounts, $index, 0)) {
+                $renewalDiscountAdded = true;
+                break;
+            }
+        }
+
+        if (!$couponDiscountTotal && !$renewalDiscountAdded) {
             return new \WP_Error('no_discount_applied', __('This coupon does not provide any additional discount on your order.', 'fluent-cart'));
         }
 
@@ -420,6 +436,17 @@ class DiscountService
         }, $items));
     }
 
+    private function hasTrialItem(array $items)
+    {
+        foreach ($items as $item) {
+            if (Arr::get($item, 'other_info.payment_type') === 'subscription' && (int) Arr::get($item, 'other_info.trial_days', 0) > 0) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function calculateExistingCouponDiscount(array $items)
     {
         return array_sum(array_map(function ($item) {
@@ -447,8 +474,6 @@ class DiscountService
         foreach ($items as $index => $item) {
             $existingAmount = (int) Arr::get($item, 'coupon_discount', 0);
             $itemSubtotal = $this->getItemEffectiveSubtotal($item);
-            $hasTrialDays = Arr::get($item, 'other_info.payment_type') === 'subscription'
-                && Arr::get($item, 'other_info.trial_days', 0) > 0;
 
             $remainingTotal = max(0, $itemSubtotal - $existingAmount);
             $currentDiscount = (int) round(Money::roundIfZeroDecimal($remainingTotal * ($percent / 100), $currency));
@@ -458,8 +483,7 @@ class DiscountService
             $couponDiscountTotal += $netDiscount;
             $items[$index]['coupon_discount'] = $discountTotal;
 
-            // Apply recurring discount for non-trial subscriptions
-            if (Arr::get($item, 'other_info.payment_type') === 'subscription' && !$hasTrialDays) {
+            if (Arr::get($item, 'other_info.payment_type') === 'subscription') {
                 if (!isset($items[$index]['recurring_discounts'])) {
                     $items[$index]['recurring_discounts'] = [
                         'signup' => 0,
@@ -778,22 +802,10 @@ class DiscountService
 
     protected function resolveCustomerForUsageLimit()
     {
-        if (!is_user_logged_in()) {
-            return null;
-        }
-
-        $customer = $this->getCustomer();
-        if ($customer) {
-            return $customer;
-        }
-
-        $customer = Customer::query()->where('user_id', get_current_user_id())->first();
-        if ($customer) {
-            $this->customer = $customer;
-            return $customer;
-        }
-
-        return null;
+        // Not the cart's stored customer: another account may have left this device's cart.
+        return $this->customer ?: CheckoutService::getCheckoutCustomer(
+            CheckoutService::getCustomerEmail(['email' => $this->cart ? $this->cart->email : ''])
+        );
     }
 
     public function setCustomer(Customer $customer)

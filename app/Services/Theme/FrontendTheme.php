@@ -63,6 +63,7 @@ class FrontendTheme
     public static function applyTheme(): void
     {
         add_action('wp_head', [__CLASS__, 'printColors'], 100);
+        add_action('enqueue_block_assets', [__CLASS__, 'enqueueEditorColors']);
         add_filter('body_class', [__CLASS__, 'bodyClasses']);
         add_filter('fluent_cart/stripe_appearance', [__CLASS__, 'filterStripeAppearance'], 5);
     }
@@ -256,12 +257,22 @@ class FrontendTheme
             // Nothing readable means nothing written, and the stylesheets have
             // to know that: their colour declarations must not exist for the
             // theme's own rules to apply, and only a class can express that.
-            if (!self::getThemeColors()) {
+            if (self::suppliesNoColors()) {
                 $classes[] = self::CLASS_NO_COLORS;
             }
         }
 
         return $classes;
+    }
+
+    /**
+     * Whether the store follows the theme but read no colours from it.
+     *
+     * @return bool
+     */
+    public static function suppliesNoColors(): bool
+    {
+        return self::getSource() === ColorPalette::SOURCE_THEME && !self::getThemeColors();
     }
 
     /**
@@ -319,6 +330,29 @@ class FrontendTheme
          * `--fct-name:#rrggbb;`, `--fct-name:var(--x);` or `--fct-name:8px;`.
          */
         echo '<style id="' . esc_attr(self::STYLE_ID) . '">' . $css . '</style>' . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+    }
+
+    /**
+     * The same custom-property block in the block editor canvas, so blocks
+     * preview in the store's colours. The storefront gets it from wp_head.
+     *
+     * @return void
+     */
+    public static function enqueueEditorColors(): void
+    {
+        if (!is_admin()) {
+            return;
+        }
+
+        $css = self::buildCss();
+
+        if ($css === '') {
+            return;
+        }
+
+        wp_register_style(self::STYLE_ID, false, [], FLUENTCART_VERSION);
+        wp_enqueue_style(self::STYLE_ID);
+        wp_add_inline_style(self::STYLE_ID, $css);
     }
 
     /**

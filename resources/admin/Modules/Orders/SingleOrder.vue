@@ -108,6 +108,7 @@
             </fct-button>
             <order-bulk-actions
                 @reload="reloadOrder()"
+                @refresh="fetch"
                 @addItem="fetchBySearch"
                 @addProduct="addProduct"
                 @enableItemEditing="enableItemEditing"
@@ -914,6 +915,8 @@
                     @onOrderUpdated="onBusinessInfoOrderUpdated"
                 />
 
+                <CustomFieldAnswers :answers="order.custom_fields" :order-id="order.id"/>
+
                 <notes
                     :orderId="order.id"
                     :note="order.note"
@@ -1138,6 +1141,7 @@ import Asset from "@/utils/support/Asset";
 import Alert from "@/Bits/Components/Alert.vue";
 import Rest from "@/utils/http/Rest";
 import UtmDetails from "@/Modules/Orders/Components/UtmDetails.vue";
+import CustomFieldAnswers from "@/Modules/Orders/Components/CustomFieldAnswers.vue";
 import TaxBreakdownBox from "@/Modules/Orders/Components/TaxBreakdownBox.vue";
 import OrderUpDownIndicator from "@/Bits/Components/OrderUpDownIndicator.vue";
 import TransactionMobile from "./_TransactionMobile.vue";
@@ -1167,6 +1171,7 @@ export default {
     OrderCustomerInformation,
     ShippingComponent,
     UtmDetails,
+    CustomFieldAnswers,
     TaxBreakdownBox,
     OrderUpDownIndicator,
     TransactionMobile,
@@ -1648,6 +1653,8 @@ export default {
     },
     resetUnsaved() {
       this.changes_made = 0;
+      // Queued deletions are unsaved too; a later save must not delete restored items.
+      this.deletedItems = [];
       // jQuery('.fct-save-wrap').removeClass('fc_unsaved');
     },
     updateCustomModal(val) {

@@ -70,13 +70,16 @@ class CartSummaryRender
 
         ?>
         <div class="fct_form_section_header" role="heading" aria-level="2">
+            <?php // Not a <button>: theme button styles would restyle it. Checkout JS handles the keys ?>
             <div
                 data-fluent-cart-checkout-cart-items-toggle
                 class="fct_toggle_content"
+                role="button"
+                tabindex="0"
                 aria-expanded="true"
                 aria-controls="order_summary_panel"
             >
-                <h4 id="order_summary_label"><?php echo esc_html($label); ?></h4>
+                <span id="order_summary_label" class="fct_form_section_header_label"><?php echo esc_html($label); ?></span>
                 <div class="fct_toggle_icon" aria-hidden="true">
                     <svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6"
                             fill="none">
@@ -156,7 +159,7 @@ class CartSummaryRender
         ]);
         ?>
         <?php // A long list scrolls; checkout JS adds tabindex only while it does. ?>
-        <div class="fct_line_items" role="group" aria-label="<?php esc_attr_e('Cart items', 'fluent-cart'); ?>">
+        <div class="fct_line_items" role="list" aria-label="<?php esc_attr_e('Cart items', 'fluent-cart'); ?>">
             <?php foreach ($items as $item) {
                 (new CartItemRenderer($item, $this->cart))->render();
             }

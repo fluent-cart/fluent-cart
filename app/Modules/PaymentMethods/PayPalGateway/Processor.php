@@ -291,8 +291,14 @@ class Processor
 
         $paypalOrderId = Arr::get($paypalOrder, 'id');
 
+        // Open checkouts reuse this transaction: keep every id so paying an older one still counts.
+        $meta = $this->storedMeta($transaction);
+        $orderIds = array_values(array_unique(array_filter(array_merge(
+            (array) Arr::get($meta, 'paypal_order_ids', []),
+            [Arr::get($meta, 'paypal_order_id', ''), $paypalOrderId]
+        ))));
         $transaction->update([
-            'meta' => array_merge($transaction->meta ?? [], ['paypal_order_id' => $paypalOrderId])
+            'meta' => array_merge($meta, ['paypal_order_id' => $paypalOrderId, 'paypal_order_ids' => $orderIds])
         ]);
 
         return [
@@ -690,26 +696,23 @@ class Processor
         }
 
         // Verify the PayPal subscription's plan matches the expected plan
-        if ($subscriptionModel->vendor_plan_id) {
-            $paypalPlanId = Arr::get($paypalSubscription, 'plan_id', '');
-            if ($paypalPlanId && $paypalPlanId !== $subscriptionModel->vendor_plan_id) {
-                fluent_cart_add_log(
-                    __('PayPal Subscription Plan Mismatch', 'fluent-cart'),
-                    sprintf(
-                        /* translators: %1$s: expected plan ID, %2$s: received plan ID */
-                        __('PayPal subscription plan mismatch. Expected: %1$s, Received: %2$s. Subscription not activated.', 'fluent-cart'),
-                        $subscriptionModel->vendor_plan_id,
-                        $paypalPlanId
-                    ),
-                    'error',
-                    [
-                        'module_name' => 'order',
-                        'module_id'   => $order->id,
-                        'log_type'    => 'api'
-                    ]
-                );
-                return $subscriptionModel; // Do not activate
-            }
+        if (!PayPalHelper::isStorePlan($subscriptionModel, $paypalSubscription)) {
+            fluent_cart_add_log(
+                __('PayPal Subscription Plan Mismatch', 'fluent-cart'),
+                sprintf(
+                    /* translators: %1$s: expected plan ID, %2$s: received plan ID */
+                    __('PayPal subscription plan mismatch. Expected: %1$s, Received: %2$s. Subscription not activated.', 'fluent-cart'),
+                    $subscriptionModel->vendor_plan_id,
+                    Arr::get($paypalSubscription, 'plan_id', '')
+                ),
+                'error',
+                [
+                    'module_name' => 'order',
+                    'module_id'   => $order->id,
+                    'log_type'    => 'api'
+                ]
+            );
+            return $subscriptionModel; // Do not activate
         }
 
         if (PayPalHelper::isPlanOverridden($paypalSubscription, 'order', $order->id)) {
@@ -966,6 +969,39 @@ class Processor
         }
     }
 
+    // A checkout and a background charge can write the same row: merge into what is stored now.
+    private function storedMeta(OrderTransaction $transaction): array
+    {
+        $stored = OrderTransaction::query()->find($transaction->id);
+
+        return (array) (($stored ? $stored->meta : $transaction->meta) ?? []);
+    }
+
+    /**
+     * Create the PayPal order of a saved-account charge. The reply can be lost before the
+     * order id is saved, so the order carries a reference saved first: the capture webhook
+     * accepts the order by it. Same PayPal-Request-Id, same reference, so a replay keeps its body.
+     *
+     * @param OrderTransaction $transaction
+     * @param array            $purchaseUnit
+     * @param array            $extraBody
+     * @param array            $extraHeaders
+     * @return array|\WP_Error
+     */
+    public function createVaultChargeOrder(OrderTransaction $transaction, array $purchaseUnit, array $extraBody, array $extraHeaders = [])
+    {
+        $requestKey = (string) Arr::get($extraHeaders, 'PayPal-Request-Id', '');
+        $reference = 'fct-vault-' . substr(wp_hash('fct_paypal_vault_charge|' . ($requestKey ?: wp_generate_uuid4())), 0, 32);
+
+        $meta = $this->storedMeta($transaction);
+        $references = array_values(array_unique(array_merge((array) Arr::get($meta, 'paypal_vault_charge_refs', []), [$reference])));
+        $transaction->update(['meta' => array_merge($meta, ['paypal_vault_charge_refs' => $references])]);
+
+        $purchaseUnit['custom_id'] = $reference;
+
+        return API::createOrder($purchaseUnit, $extraBody, $extraHeaders);
+    }
+
     /**
      * Merchant-initiated off-session charge of a renewal invoice against the
      * vaulted PayPal token (Orders v2 create with payment_source.paypal.vault_id).
@@ -1005,7 +1041,7 @@ class Processor
             ],
         ];
 
-        $paypalOrder = API::createOrder($purchaseUnit, [
+        $paypalOrder = $this->createVaultChargeOrder($transaction, $purchaseUnit, [
             'payment_source' => ['paypal' => ['vault_id' => $token]],
         ], [
             // One vendor charge per (order, attempt) — a scheduler double-fire
@@ -1181,7 +1217,7 @@ class Processor
         $captureStatus = strtoupper((string) Arr::get($capture, 'status', ''));
 
         // Persist ids FIRST — the reconciliation loop and webhook dedup key on them.
-        $transactionMeta = array_merge($transaction->meta ?? [], [
+        $transactionMeta = array_merge($this->storedMeta($transaction), [
             'paypal_vault_order_id' => Arr::get($paypalOrder, 'id', ''),
         ]);
         $transactionUpdate = ['meta' => $transactionMeta];

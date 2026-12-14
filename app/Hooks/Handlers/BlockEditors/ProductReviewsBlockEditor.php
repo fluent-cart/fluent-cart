@@ -9,6 +9,7 @@ use FluentCart\App\Services\Renderer\ProductReviewRenderer;
 use FluentCart\App\Services\Reviews\LayoutPresets;
 use FluentCart\App\Services\Translations\TransStrings;
 use FluentCart\Framework\Support\Arr;
+use FluentCart\App\Services\Renderer\RenderHelper;
 
 class ProductReviewsBlockEditor extends BlockEditor
 {
@@ -166,7 +167,7 @@ class ProductReviewsBlockEditor extends BlockEditor
         if ($block instanceof \WP_Block && !empty($block->inner_blocks)) {
             $innerContent = '';
             foreach ($block->inner_blocks as $innerBlock) {
-                $innerContent .= $innerBlock->render();
+                $innerContent .= RenderHelper::filterInnerBlock($innerBlock, $block)->render();
             }
 
             $wrapper_attributes = get_block_wrapper_attributes([
@@ -202,7 +203,7 @@ class ProductReviewsBlockEditor extends BlockEditor
         $innerContent = '';
         foreach ($block->inner_blocks as $innerBlock) {
             if (isset($innerBlock->parsed_block)) {
-                $innerContent .= $innerBlock->render();
+                $innerContent .= RenderHelper::filterInnerBlock($innerBlock, $block)->render();
             }
         }
 

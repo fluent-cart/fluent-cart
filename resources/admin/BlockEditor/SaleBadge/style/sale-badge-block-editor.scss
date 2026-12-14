@@ -48,6 +48,11 @@
 
     // === Position classes (shared mixin with anchor positioning) ===
     @include badge-positions;
+
+    // Another variant's badge, until the variant switch shows it.
+    &.is-hidden {
+        @apply hidden;
+    }
 }
 
 // Default colors when user hasn't set custom colors via block supports

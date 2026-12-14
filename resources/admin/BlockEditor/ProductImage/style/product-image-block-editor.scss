@@ -50,7 +50,7 @@
     .fct-sale-badge--top-left {
         anchor-name: --fct-sale-badge;
     }
-    .fct-sale-badge--top-left ~ .fct-sold-out-badge--top-left {
+    .fct-sale-badge--top-left:not(.is-hidden) ~ .fct-sold-out-badge--top-left {
         top: 2.25rem;
         top: calc(anchor(--fct-sale-badge bottom, 29px) + 7px);
     }
